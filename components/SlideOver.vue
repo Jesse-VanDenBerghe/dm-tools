@@ -1,6 +1,6 @@
 <script setup lang="ts">
 const { state, close } = useSlideOver()
-const entity = ref<{ data: Record<string, unknown>; body: string } | null>(null)
+const entity = ref<{ data: Record<string, unknown>; body: string; obsidianUri?: string } | null>(null)
 const api = useApi()
 
 watch(() => [state.value.entityType, state.value.entitySlug], async ([type, slug]) => {
@@ -10,6 +10,11 @@ watch(() => [state.value.entityType, state.value.entitySlug], async ([type, slug
     entity.value = null
   }
 })
+
+const detailPath = computed(() => {
+  if (!state.value.entityType || !state.value.entitySlug) return null
+  return `/world/${state.value.entityType}/${state.value.entitySlug}`
+})
 </script>
 
 <template>
@@ -18,7 +23,11 @@ watch(() => [state.value.entityType, state.value.entitySlug], async ([type, slug
       <div class="slideover-header">
         <span class="slideover-type">{{ state.entityType }}</span>
         <span class="slideover-name">{{ entity?.data?.name ?? '...' }}</span>
-        <button class="slideover-close" @click="close">x</button>
+        <div class="slideover-actions">
+          <a v-if="entity?.obsidianUri" :href="entity.obsidianUri" class="btn-obsidian" title="Open in Obsidian">O</a>
+          <NuxtLink v-if="detailPath" :to="detailPath" class="btn-detail" title="Full detail page" @click="close">-></NuxtLink>
+          <button class="slideover-close" @click="close">x</button>
+        </div>
       </div>
       <div v-if="entity" class="slideover-body">
         <div class="slideover-fields">
@@ -49,7 +58,13 @@ watch(() => [state.value.entityType, state.value.entitySlug], async ([type, slug
 }
 .slideover-type { color: var(--accent); font-size: 11px; text-transform: uppercase; }
 .slideover-name { color: var(--text-primary); font-weight: 600; font-size: 14px; flex: 1; }
-.slideover-close { background: none; border: none; color: var(--text-muted); font-size: 14px; padding: 4px 8px; }
+.slideover-actions { display: flex; gap: 4px; align-items: center; }
+.btn-obsidian, .btn-detail {
+  font-size: 11px; color: var(--text-muted); text-decoration: none;
+  border: 1px solid var(--border); border-radius: 4px; padding: 2px 6px;
+}
+.btn-obsidian:hover, .btn-detail:hover { color: var(--accent); border-color: var(--accent); }
+.slideover-close { background: none; border: none; color: var(--text-muted); font-size: 14px; padding: 4px 8px; cursor: pointer; }
 .slideover-body { padding: 16px; }
 .slideover-fields { display: flex; flex-direction: column; gap: 8px; margin-bottom: 16px; }
 .field { display: flex; gap: 8px; }

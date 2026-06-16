@@ -5,7 +5,7 @@ const entityType = route.params.type as string
 const slug = route.params.slug as string
 
 const { data: entity } = await useAsyncData(`entity-${entityType}-${slug}`, () =>
-  api.get<{ data: Record<string, unknown>; body: string; slug: string }>(`/api/vault/${entityType}/${slug}`)
+  api.get<{ data: Record<string, unknown>; body: string; slug: string; obsidianUri?: string }>(`/api/vault/${entityType}/${slug}`)
 )
 </script>
 
@@ -15,7 +15,10 @@ const { data: entity } = await useAsyncData(`entity-${entityType}-${slug}`, () =
 
     <div v-if="entity" class="entity-content">
       <div class="entity-header">
-        <span class="entity-type">{{ entityType }}</span>
+        <div class="entity-header-top">
+          <span class="entity-type">{{ entityType }}</span>
+          <a v-if="entity.obsidianUri" :href="entity.obsidianUri" class="btn-obsidian">Open in Obsidian</a>
+        </div>
         <h1>{{ entity.data.name }}</h1>
       </div>
 
@@ -37,7 +40,13 @@ const { data: entity } = await useAsyncData(`entity-${entityType}-${slug}`, () =
 .entity-detail { padding: 32px; max-width: 800px; }
 .back-link { color: var(--text-muted); font-size: 13px; display: block; margin-bottom: 16px; }
 .entity-header { margin-bottom: 20px; }
+.entity-header-top { display: flex; justify-content: space-between; align-items: center; }
 .entity-type { color: var(--accent); font-size: 11px; text-transform: uppercase; }
+.btn-obsidian {
+  font-size: 12px; color: var(--text-muted); text-decoration: none;
+  border: 1px solid var(--border); border-radius: 6px; padding: 4px 10px;
+}
+.btn-obsidian:hover { color: var(--accent); border-color: var(--accent); }
 h1 { font-size: 24px; font-weight: 600; }
 .fields { background: var(--bg-secondary); border: 1px solid var(--border); border-radius: 8px; padding: 16px; margin-bottom: 20px; display: flex; flex-direction: column; gap: 10px; }
 .field { display: flex; gap: 12px; }

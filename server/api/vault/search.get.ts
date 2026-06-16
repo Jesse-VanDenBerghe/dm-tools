@@ -1,6 +1,7 @@
-import { vault } from '~/server/utils/vaultInstance'
+import type { VaultService } from '~/server/utils/vault'
 
 export default defineEventHandler(async (event) => {
+  const vault = event.context.vault as VaultService
   const { q } = getQuery(event)
 
   if (!q || typeof q !== 'string') {

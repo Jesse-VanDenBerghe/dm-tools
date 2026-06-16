@@ -11,7 +11,10 @@ campaign-vault/
 
 # SQLite
 *.db
+*.db-wal
+*.db-shm
 *.db-journal
+data/
 
 # IDE
 .idea/

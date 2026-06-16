@@ -14,11 +14,24 @@ const typeLabels: Record<string, string> = {
   item: 'Items',
   lore: 'Lore',
 }
+
+const singularLabels: Record<string, string> = {
+  npc: 'NPC',
+  location: 'Location',
+  faction: 'Faction',
+  item: 'Item',
+  lore: 'Lore',
+}
 </script>
 
 <template>
   <div class="entity-list-page">
-    <h1>{{ typeLabels[entityType] ?? entityType }}</h1>
+    <div class="page-header">
+      <h1>{{ typeLabels[entityType] ?? entityType }}</h1>
+      <NuxtLink :to="`/world/${entityType}/new`" class="btn-new">
+        + New {{ singularLabels[entityType] ?? entityType }}
+      </NuxtLink>
+    </div>
 
     <div v-if="entities?.length" class="entity-grid">
       <EntityCard
@@ -35,7 +48,14 @@ const typeLabels: Record<string, string> = {
 
 <style scoped>
 .entity-list-page { padding: 32px; max-width: 1000px; }
-h1 { font-size: 24px; font-weight: 600; margin-bottom: 24px; color: var(--accent); }
+.page-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 24px; }
+h1 { font-size: 24px; font-weight: 600; color: var(--accent); }
+.btn-new {
+  background: var(--accent-bg); border: 1px solid var(--accent-border); color: var(--accent);
+  padding: 6px 14px; border-radius: 6px; font-size: 13px; font-weight: 600;
+  text-decoration: none; white-space: nowrap;
+}
+.btn-new:hover { border-color: var(--accent); }
 .entity-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 12px; }
 .empty { color: var(--text-muted); font-size: 13px; }
 </style>

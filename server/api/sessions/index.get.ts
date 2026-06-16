@@ -1,5 +1,6 @@
-import { db } from '~/server/utils/dbInstance'
+import type { Database } from '~/server/utils/db'
 
-export default defineEventHandler(() => {
+export default defineEventHandler((event) => {
+  const db = event.context.db as Database
   return db.listSessions()
 })
