@@ -25,12 +25,12 @@ const { data: entity } = await useAsyncData(`entity-${entityType}-${slug}`, () =
       <div class="fields">
         <div v-for="(value, key) in entity.data" :key="key" class="field">
           <span class="field-key">{{ key }}</span>
-          <span class="field-value">{{ Array.isArray(value) ? value.join(', ') : value }}</span>
+          <span class="field-value"><WikilinkBody :text="String(Array.isArray(value) ? value.join(', ') : value)" /></span>
         </div>
       </div>
 
       <div v-if="entity.body" class="body-content">
-        {{ entity.body }}
+        <WikilinkBody :text="entity.body" />
       </div>
     </div>
   </div>
