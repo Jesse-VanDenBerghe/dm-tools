@@ -1,0 +1,17 @@
+import { vault } from '~/server/utils/vaultInstance'
+
+export default defineEventHandler(async (event) => {
+  const body = await readBody(event)
+  const { type, slug, data, content } = body
+
+  if (!type || !slug || !data) {
+    throw createError({
+      statusCode: 400,
+      statusMessage: 'Missing required fields: type, slug, data',
+    })
+  }
+
+  await vault.writeEntity(type, slug, data, content ?? '')
+  const entity = await vault.readEntity(type, slug)
+  return { ...entity, entityType: type }
+})
