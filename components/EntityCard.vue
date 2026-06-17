@@ -12,13 +12,7 @@ const entityColor = useEntityColor(props.entityType)
 </script>
 
 <template>
-  <component
-    :is="noLink ? 'div' : resolveComponent('NuxtLink')"
-    :to="noLink ? undefined : `/world/${entityType}/${slug}`"
-    class="entity-card"
-    :style="{ borderColor: entityColor.color }"
-    @click="noLink && emit('click')"
-  >
+  <div v-if="noLink" class="entity-card" :style="{ borderColor: entityColor.color }" @click="emit('click')">
     <div class="entity-header">
       <span class="entity-type" :style="{ color: entityColor.color }">{{ entityType }}</span>
       <span v-if="data.status" class="entity-status">{{ data.status }}</span>
@@ -27,7 +21,17 @@ const entityColor = useEntityColor(props.entityType)
     <div v-if="data.tags && (data.tags as string[]).length" class="entity-tags">
       <span v-for="tag in (data.tags as string[])" :key="tag" class="tag">{{ tag }}</span>
     </div>
-  </component>
+  </div>
+  <NuxtLink v-else :to="`/world/${entityType}/${slug}`" class="entity-card" :style="{ borderColor: entityColor.color }">
+    <div class="entity-header">
+      <span class="entity-type" :style="{ color: entityColor.color }">{{ entityType }}</span>
+      <span v-if="data.status" class="entity-status">{{ data.status }}</span>
+    </div>
+    <div class="entity-name">{{ data.name }}</div>
+    <div v-if="data.tags && (data.tags as string[]).length" class="entity-tags">
+      <span v-for="tag in (data.tags as string[])" :key="tag" class="tag">{{ tag }}</span>
+    </div>
+  </NuxtLink>
 </template>
 
 <style scoped>
