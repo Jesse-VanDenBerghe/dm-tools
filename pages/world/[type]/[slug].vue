@@ -40,7 +40,7 @@ const { data: entity } = await useAsyncData(`entity-${entityType}-${slug}`, () =
 </template>
 
 <style scoped>
-.entity-detail { padding: 32px; max-width: 800px; }
+.entity-detail { padding: 32px; }
 .back-link { color: var(--text-muted); font-size: 13px; display: inline-flex; align-items: center; gap: 4px; margin-bottom: 16px; text-decoration: none; }
 .entity-header { margin-bottom: 20px; }
 .entity-header-top { display: flex; justify-content: space-between; align-items: center; }

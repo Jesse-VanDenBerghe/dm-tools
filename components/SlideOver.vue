@@ -19,29 +19,33 @@ const detailPath = computed(() => {
 })
 
 const entityColor = useEntityColor(computed(() => state.value.entityType ?? ''))
+
+const entityKey = computed(() => `${state.value.entityType}-${state.value.entitySlug}`)
 </script>
 
 <template>
   <Transition name="slide">
     <div v-if="state.isOpen" class="slideover">
-      <div class="slideover-header">
-        <span class="slideover-type" :style="{ color: entityColor.color }">{{ state.entityType }}</span>
-        <span class="slideover-name">{{ entity?.data?.name ?? '...' }}</span>
-        <div class="slideover-actions">
-          <a v-if="entity?.obsidianUri" :href="entity.obsidianUri" class="btn-obsidian" title="Open in Obsidian"><ExternalLink :size="14" /></a>
-          <NuxtLink v-if="detailPath" :to="detailPath" class="btn-detail" title="Full detail page" @click="close"><ArrowRight :size="14" /></NuxtLink>
-          <button class="slideover-close" @click="close"><X :size="14" /></button>
-        </div>
-      </div>
-      <div v-if="entity" class="slideover-body">
-        <div class="slideover-fields">
-          <div v-for="(value, key) in entity.data" :key="key" class="field">
-            <span class="field-key">{{ key }}</span>
-            <span class="field-value"><WikilinkBody :text="String(Array.isArray(value) ? value.join(', ') : value)" /></span>
+      <div class="slideover-inner">
+        <div class="slideover-header">
+          <span class="slideover-type" :style="{ color: entityColor.color }">{{ state.entityType }}</span>
+          <span class="slideover-name">{{ entity?.data?.name ?? '...' }}</span>
+          <div class="slideover-actions">
+            <a v-if="entity?.obsidianUri" :href="entity.obsidianUri" class="btn-obsidian" title="Open in Obsidian"><ExternalLink :size="14" /></a>
+            <NuxtLink v-if="detailPath" :to="detailPath" class="btn-detail" title="Full detail page" @click="close"><ArrowRight :size="14" /></NuxtLink>
+            <button class="slideover-close" @click="close"><X :size="14" /></button>
           </div>
         </div>
-        <div v-if="entity.body" class="slideover-content">
-          <WikilinkBody :text="entity.body" />
+        <div v-if="entity" :key="entityKey" class="slideover-body">
+          <div class="slideover-fields">
+            <div v-for="(value, key) in entity.data" :key="key" class="field">
+              <span class="field-key">{{ key }}</span>
+              <span class="field-value"><WikilinkBody :text="String(Array.isArray(value) ? value.join(', ') : value)" /></span>
+            </div>
+          </div>
+          <div v-if="entity.body" class="slideover-content">
+            <WikilinkBody :text="entity.body" />
+          </div>
         </div>
       </div>
     </div>
@@ -50,19 +54,26 @@ const entityColor = useEntityColor(computed(() => state.value.entityType ?? ''))
 
 <style scoped>
 .slideover {
-  position: fixed; right: 0; top: 0; bottom: 0; width: 400px;
-  background: var(--bg-secondary); border-left: 1px solid var(--border);
-  z-index: 50; display: flex; flex-direction: column; overflow-y: auto;
+  width: 400px; background: var(--bg-secondary);
+  border-left: 1px solid var(--border);
+  display: flex; flex-direction: column;
+  flex-shrink: 0; height: 100vh;
+  overflow: hidden;
 }
-.slide-enter-active, .slide-leave-active { transition: transform 0.2s; }
-.slide-enter-from, .slide-leave-to { transform: translateX(100%); }
+.slideover-inner {
+  min-width: 400px; width: 400px;
+  flex: 1; overflow-y: auto;
+  display: flex; flex-direction: column;
+}
+.slide-enter-active, .slide-leave-active { transition: width 0.2s, opacity 0.2s; }
+.slide-enter-from, .slide-leave-to { width: 0; opacity: 0; }
 .slideover-header {
   display: flex; align-items: center; gap: 8px;
   padding: 14px 16px; border-bottom: 1px solid var(--border); flex-shrink: 0;
 }
 .slideover-type { font-size: 11px; text-transform: uppercase; }
-.slideover-name { color: var(--text-primary); font-weight: 600; font-size: 14px; flex: 1; }
-.slideover-actions { display: flex; gap: 4px; align-items: center; }
+.slideover-name { color: var(--text-primary); font-weight: 600; font-size: 14px; flex: 1; min-width: 0; }
+.slideover-actions { display: flex; gap: 4px; align-items: center; flex-shrink: 0; }
 .btn-obsidian, .btn-detail {
   color: var(--text-muted); text-decoration: none;
   border: 1px solid var(--border); border-radius: 4px; padding: 4px;
@@ -70,11 +81,11 @@ const entityColor = useEntityColor(computed(() => state.value.entityType ?? ''))
 }
 .btn-obsidian:hover, .btn-detail:hover { color: var(--accent); border-color: var(--accent); }
 .slideover-close { background: none; border: none; color: var(--text-muted); padding: 4px; cursor: pointer; display: inline-flex; align-items: center; }
-.slideover-body { padding: 16px; }
+.slideover-body { padding: 16px; overflow-wrap: break-word; }
 .slideover-fields { display: flex; flex-direction: column; gap: 8px; margin-bottom: 16px; }
 .field { display: flex; gap: 8px; }
-.field-key { color: var(--text-muted); font-size: 12px; text-transform: uppercase; min-width: 80px; }
-.field-value { color: var(--text-primary); font-size: 13px; }
+.field-key { color: var(--text-muted); font-size: 12px; text-transform: uppercase; min-width: 80px; flex-shrink: 0; }
+.field-value { color: var(--text-primary); font-size: 13px; min-width: 0; }
 .slideover-content {
   color: var(--text-secondary); font-size: 13px; line-height: 1.7;
   border-top: 1px solid var(--border); padding-top: 16px;

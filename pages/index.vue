@@ -27,7 +27,7 @@ const { data: sessions } = await useAsyncData('sessions', () =>
 </template>
 
 <style scoped>
-.dashboard { padding: 32px; max-width: 800px; }
+.dashboard { padding: 32px; }
 h1 { font-size: 24px; font-weight: 600; margin-bottom: 24px; color: var(--accent); }
 h2 { font-size: 16px; font-weight: 600; margin-bottom: 12px; }
 .section { background: var(--bg-secondary); border: 1px solid var(--border); border-radius: 8px; padding: 20px; }

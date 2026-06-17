@@ -46,7 +46,7 @@ async function startSession() {
 </template>
 
 <style scoped>
-.prep-page { padding: 24px; max-width: 900px; }
+.prep-page { padding: 24px; }
 .phase-header { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 24px; }
 h1 { font-size: 20px; font-weight: 600; margin-bottom: 4px; }
 .phase-badge { font-size: 11px; text-transform: uppercase; padding: 2px 10px; border-radius: 10px; }

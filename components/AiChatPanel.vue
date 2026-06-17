@@ -47,12 +47,20 @@ const activeConvoLabel = computed(() => {
   return convo?.label ?? 'No conversation'
 })
 
-watch(() => state.value.messages.length, () => {
+function scrollToBottom() {
   nextTick(() => {
     if (messagesContainer.value) {
       messagesContainer.value.scrollTop = messagesContainer.value.scrollHeight
     }
   })
+}
+
+watch(() => state.value.messages.length, scrollToBottom)
+watch(() => state.value.needsScroll, (v) => {
+  if (v) {
+    scrollToBottom()
+    state.value.needsScroll = false
+  }
 })
 
 const templates = [

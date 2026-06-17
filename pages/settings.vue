@@ -143,7 +143,7 @@ async function deleteCampaign(id: number) {
 </template>
 
 <style scoped>
-.settings-page { padding: 32px; max-width: 700px; }
+.settings-page { padding: 32px; }
 h1 { font-size: 24px; font-weight: 600; margin-bottom: 32px; color: var(--accent); }
 .settings-section { margin-bottom: 32px; }
 h2 { font-size: 16px; font-weight: 600; margin-bottom: 4px; }

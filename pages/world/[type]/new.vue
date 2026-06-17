@@ -189,7 +189,7 @@ async function create() {
 </template>
 
 <style scoped>
-.new-entity-page { padding: 32px; max-width: 700px; }
+.new-entity-page { padding: 32px; }
 .back-link { color: var(--text-muted); font-size: 13px; display: inline-flex; align-items: center; gap: 4px; margin-bottom: 16px; text-decoration: none; }
 .back-link:hover { color: var(--accent); }
 h1 { font-size: 24px; font-weight: 600; margin-bottom: 24px; }

@@ -52,7 +52,7 @@ const singularLabels: Record<string, string> = {
 </template>
 
 <style scoped>
-.entity-list-page { padding: 32px; max-width: 1000px; }
+.entity-list-page { padding: 32px; }
 .page-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 24px; }
 h1 { font-size: 24px; font-weight: 600; }
 .btn-new {

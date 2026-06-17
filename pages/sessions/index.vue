@@ -39,7 +39,7 @@ async function createSession() {
 </template>
 
 <style scoped>
-.sessions-page { padding: 32px; max-width: 800px; }
+.sessions-page { padding: 32px; }
 h1 { font-size: 24px; font-weight: 600; margin-bottom: 24px; color: var(--accent); }
 .create-form { display: flex; gap: 8px; margin-bottom: 24px; }
 .create-form input { flex: 1; }

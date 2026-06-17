@@ -80,7 +80,8 @@ function applyColors() {
   }
 }
 
-watch(renderedHtml, () => nextTick(resolveAndColor), { immediate: true })
+onMounted(() => resolveAndColor())
+watch(renderedHtml, () => nextTick(resolveAndColor))
 
 async function openLink(slug: string) {
   const entityType = resolvedTypes.value[slug]
