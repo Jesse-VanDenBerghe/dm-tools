@@ -9,6 +9,7 @@ const TYPE_DIRS: Record<string, string> = {
   faction: 'world/factions',
   item: 'world/items',
   lore: 'world/lore',
+  scene: 'world/scenes',
   session: 'sessions',
 }
 

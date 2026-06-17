@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import {
   LayoutDashboard, CalendarDays, Users, MapPin,
-  Shield, Sword, BookOpen, Settings, ChevronLeft,
+  Shield, Sword, BookOpen, Clapperboard, Settings, ChevronLeft,
   ChevronRight, ChevronUp, ChevronDown,
 } from '@lucide/vue'
 
@@ -36,6 +36,7 @@ async function switchCampaign(id: number) {
 const navItems = [
   { label: 'Dashboard', to: '/', icon: LayoutDashboard },
   { label: 'Sessions', to: '/sessions', icon: CalendarDays },
+  { label: 'Scenes', to: '/world/scene', icon: Clapperboard },
   { label: 'NPCs', to: '/world/npc', icon: Users },
   { label: 'Locations', to: '/world/location', icon: MapPin },
   { label: 'Factions', to: '/world/faction', icon: Shield },
