@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ArrowLeft, Check, X, Eye, Pencil } from '@lucide/vue'
 
-const { state, closeProposalReview } = useAiChat()
+const { state, closeProposalReview, notifyProposalApplied } = useAiChat()
 const api = useApi()
 
 interface Change {
@@ -94,6 +94,7 @@ async function apply() {
     acceptImage: attachImage.value ? imageDecision.value === 'accepted' : undefined,
   })
   await refreshNuxtData(`proposal-${proposal.value.id}`)
+  notifyProposalApplied()
   closeProposalReview()
 }
 

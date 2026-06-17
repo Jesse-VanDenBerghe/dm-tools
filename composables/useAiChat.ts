@@ -297,6 +297,18 @@ export function useAiChat() {
     state.value.reviewingProposalId = null
   }
 
+  function onProposalApplied(cb: () => void) {
+    if (import.meta.server) return
+    const handler = () => cb()
+    window.addEventListener('dm-proposal-applied', handler)
+    onUnmounted(() => window.removeEventListener('dm-proposal-applied', handler))
+  }
+
+  function notifyProposalApplied() {
+    if (import.meta.server) return
+    window.dispatchEvent(new Event('dm-proposal-applied'))
+  }
+
   return {
     state,
     loadConversations,
@@ -308,5 +320,7 @@ export function useAiChat() {
     toggle,
     openProposalReview,
     closeProposalReview,
+    onProposalApplied,
+    notifyProposalApplied,
   }
 }
