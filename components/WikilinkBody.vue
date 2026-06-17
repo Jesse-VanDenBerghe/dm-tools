@@ -17,7 +17,7 @@ const ENTITY_COLORS: Record<string, string> = {
   scene: 'var(--entity-scene)',
 }
 
-const resolvedTypes = ref<Record<string, string>>({})
+const resolvedEntities = ref<Record<string, { entityType: string; slug: string }>>({})
 
 const wikilinkExtension: TokenizerExtension & RendererExtension = {
   name: 'wikilink',
@@ -49,21 +49,21 @@ const renderedHtml = computed(() => md.parse(props.text) as string)
 
 const container = ref<HTMLElement>()
 
-function extractSlugs(): string[] {
+function extractUnresolvedNames(): string[] {
   if (!container.value) return []
   return Array.from(container.value.querySelectorAll('.wikilink[data-slug]'))
     .map(el => el.getAttribute('data-slug')!)
-    .filter(s => !(s in resolvedTypes.value))
+    .filter(name => !(name in resolvedEntities.value))
 }
 
 async function resolveAndColor() {
-  const slugs = extractSlugs()
-  for (const slug of slugs) {
+  const names = extractUnresolvedNames()
+  for (const name of names) {
     try {
-      const resolved = await api.get<{ entityType: string; slug: string }>(`/api/vault/resolve/${encodeURIComponent(slug)}`)
-      resolvedTypes.value[slug] = resolved.entityType
+      const resolved = await api.get<{ entityType: string; slug: string }>(`/api/vault/resolve/${encodeURIComponent(name)}`)
+      resolvedEntities.value[name] = resolved
     } catch {
-      resolvedTypes.value[slug] = ''
+      resolvedEntities.value[name] = { entityType: '', slug: '' }
     }
   }
   applyColors()
@@ -72,9 +72,9 @@ async function resolveAndColor() {
 function applyColors() {
   if (!container.value) return
   for (const el of container.value.querySelectorAll('.wikilink[data-slug]')) {
-    const slug = el.getAttribute('data-slug')!
-    const entityType = resolvedTypes.value[slug]
-    const color = ENTITY_COLORS[entityType] ?? 'var(--accent)'
+    const name = el.getAttribute('data-slug')!
+    const resolved = resolvedEntities.value[name]
+    const color = ENTITY_COLORS[resolved?.entityType] ?? 'var(--accent)'
     ;(el as HTMLElement).style.color = color
     ;(el as HTMLElement).style.textDecorationColor = color
   }
@@ -83,14 +83,14 @@ function applyColors() {
 onMounted(() => resolveAndColor())
 watch(renderedHtml, () => nextTick(resolveAndColor))
 
-async function openLink(slug: string) {
-  const entityType = resolvedTypes.value[slug]
-  if (entityType) {
-    slideOver.open(entityType, slug)
+async function openLink(name: string) {
+  const cached = resolvedEntities.value[name]
+  if (cached?.entityType) {
+    slideOver.open(cached.entityType, cached.slug)
   } else {
     try {
-      const resolved = await api.get<{ entityType: string; slug: string }>(`/api/vault/resolve/${encodeURIComponent(slug)}`)
-      resolvedTypes.value[slug] = resolved.entityType
+      const resolved = await api.get<{ entityType: string; slug: string }>(`/api/vault/resolve/${encodeURIComponent(name)}`)
+      resolvedEntities.value[name] = resolved
       slideOver.open(resolved.entityType, resolved.slug)
     } catch {}
   }
@@ -100,8 +100,8 @@ function handleClick(e: MouseEvent) {
   const target = (e.target as HTMLElement).closest('.wikilink')
   if (!target) return
   e.preventDefault()
-  const slug = target.getAttribute('data-slug')
-  if (slug) openLink(slug)
+  const name = target.getAttribute('data-slug')
+  if (name) openLink(name)
 }
 </script>
 
