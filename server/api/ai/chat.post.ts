@@ -1,6 +1,7 @@
 import type { Database } from '~/server/utils/db'
 import type { Campaign } from '~/server/utils/appDb'
-import { startSession, getActiveSession, sendMessage, buildPrompt } from '~/server/utils/aiSessionManager'
+import { startSession, getActiveSession, buildPrompt } from '~/server/utils/aiSessionManager'
+import { sendMessage } from '~/server/utils/cliManager'
 
 export default defineEventHandler(async (event) => {
   const db = event.context.db as Database

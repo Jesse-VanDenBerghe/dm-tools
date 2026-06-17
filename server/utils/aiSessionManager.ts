@@ -61,4 +61,3 @@ export function buildPrompt(opts: {
   })
 }
 
-export { sendMessage, terminateCli }
