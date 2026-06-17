@@ -100,8 +100,9 @@ function scheduleSave() {
 
 async function save() {
   try {
-    const data: Record<string, unknown> = { name: name.value }
+    const data: Record<string, unknown> = { ...raw.value?.data, name: name.value }
     if (sceneType.value) data.sceneType = sceneType.value
+    else delete data.sceneType
 
     await Promise.all([
       api.put(`/api/vault/scene/${slug}`, { data, content: body.value }),
