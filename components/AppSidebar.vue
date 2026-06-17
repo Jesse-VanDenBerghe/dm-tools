@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import {
-  LayoutDashboard, CalendarDays, Users, MapPin,
-  Shield, Sword, BookOpen, Clapperboard, Settings, ChevronLeft,
-  ChevronRight, ChevronUp, ChevronDown,
+  LayoutDashboard, BookOpen, Users, MapPin, Shield, Sword, ScrollText,
+  Settings, ChevronLeft, ChevronRight, ChevronUp, ChevronDown, Plus,
+  Clapperboard,
 } from '@lucide/vue'
+import type { FunctionalComponent } from 'vue'
 
 const api = useApi()
 const collapsed = useState('sidebarCollapsed', () => false)
@@ -33,15 +34,15 @@ async function switchCampaign(id: number) {
   reloadNuxtApp()
 }
 
-const navItems = [
+const navItems: Array<{ label: string; to: string; icon: FunctionalComponent }> = [
   { label: 'Dashboard', to: '/', icon: LayoutDashboard },
-  { label: 'Sessions', to: '/sessions', icon: CalendarDays },
+  { label: 'Sessions', to: '/sessions', icon: BookOpen },
   { label: 'Scenes', to: '/world/scene', icon: Clapperboard },
   { label: 'NPCs', to: '/world/npc', icon: Users },
   { label: 'Locations', to: '/world/location', icon: MapPin },
   { label: 'Factions', to: '/world/faction', icon: Shield },
   { label: 'Items', to: '/world/item', icon: Sword },
-  { label: 'Lore', to: '/world/lore', icon: BookOpen },
+  { label: 'Lore', to: '/world/lore', icon: ScrollText },
 ]
 </script>
 
@@ -50,16 +51,14 @@ const navItems = [
     <div class="sidebar-header">
       <span v-if="!collapsed" class="sidebar-title">DM Tools</span>
       <button class="sidebar-toggle" @click="collapsed = !collapsed">
-        <ChevronRight v-if="collapsed" :size="14" />
-        <ChevronLeft v-else :size="14" />
+        <component :is="collapsed ? ChevronRight : ChevronLeft" :size="14" />
       </button>
     </div>
 
     <div v-if="!collapsed && activeCampaign" class="campaign-switcher">
       <button class="campaign-btn" @click="switcherOpen = !switcherOpen">
         {{ activeCampaign.name }}
-        <ChevronUp v-if="switcherOpen" :size="12" class="caret" />
-        <ChevronDown v-else :size="12" class="caret" />
+        <component :is="switcherOpen ? ChevronUp : ChevronDown" :size="12" class="caret" />
       </button>
       <div v-if="switcherOpen" class="campaign-dropdown">
         <button
@@ -84,14 +83,14 @@ const navItems = [
         :to="item.to"
         class="sidebar-item"
       >
-        <span class="sidebar-icon"><component :is="item.icon" :size="16" /></span>
+        <component :is="item.icon" :size="16" class="sidebar-icon" />
         <span v-if="!collapsed" class="sidebar-label">{{ item.label }}</span>
       </NuxtLink>
     </div>
 
     <div class="sidebar-footer">
       <NuxtLink to="/settings" class="sidebar-item">
-        <span class="sidebar-icon"><Settings :size="16" /></span>
+        <Settings :size="16" class="sidebar-icon" />
         <span v-if="!collapsed" class="sidebar-label">Settings</span>
       </NuxtLink>
     </div>
@@ -118,7 +117,7 @@ const navItems = [
   border-bottom: 1px solid var(--border);
 }
 .sidebar-title { font-weight: 600; color: var(--accent); font-size: 14px; }
-.sidebar-toggle { background: none; border: none; color: var(--text-muted); padding: 4px; font-size: 12px; }
+.sidebar-toggle { background: none; border: none; color: var(--text-muted); padding: 4px; cursor: pointer; display: flex; align-items: center; }
 .campaign-switcher { padding: 8px 12px; border-bottom: 1px solid var(--border); position: relative; }
 .campaign-btn {
   width: 100%; display: flex; justify-content: space-between; align-items: center;
@@ -157,5 +156,5 @@ const navItems = [
   background: var(--bg-tertiary);
   border-left: 2px solid var(--accent);
 }
-.sidebar-icon { width: 20px; text-align: center; flex-shrink: 0; }
+.sidebar-icon { width: 20px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; }
 </style>

@@ -19,6 +19,19 @@
   --purple-bg: #1f1a2a;
   --green: #4caf50;
   --green-bg: #1a2a1a;
+
+  --entity-npc: var(--blue);
+  --entity-npc-bg: var(--blue-bg);
+  --entity-location: var(--orange);
+  --entity-location-bg: var(--orange-bg);
+  --entity-faction: var(--purple);
+  --entity-faction-bg: var(--purple-bg);
+  --entity-item: var(--red);
+  --entity-item-bg: var(--red-bg);
+  --entity-lore: var(--accent);
+  --entity-lore-bg: var(--accent-bg);
+  --entity-scene: var(--accent);
+  --entity-scene-bg: var(--accent-bg);
 }
 
 *,

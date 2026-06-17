@@ -1,6 +1,6 @@
 import type { VaultService } from '~/server/utils/vault'
 
-const ALL_TYPES = ['npc', 'location', 'faction', 'item', 'lore']
+const ALL_TYPES = ['npc', 'location', 'faction', 'item', 'lore', 'scene']
 
 export default defineEventHandler(async (event) => {
   const vault = event.context.vault as VaultService

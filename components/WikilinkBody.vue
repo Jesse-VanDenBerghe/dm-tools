@@ -8,6 +8,17 @@ const props = defineProps<{
 const api = useApi()
 const slideOver = useSlideOver()
 
+const ENTITY_COLORS: Record<string, string> = {
+  npc: 'var(--entity-npc)',
+  location: 'var(--entity-location)',
+  faction: 'var(--entity-faction)',
+  item: 'var(--entity-item)',
+  lore: 'var(--entity-lore)',
+  scene: 'var(--entity-scene)',
+}
+
+const resolvedTypes = ref<Record<string, string>>({})
+
 const wikilinkExtension: TokenizerExtension & RendererExtension = {
   name: 'wikilink',
   level: 'inline',
@@ -36,11 +47,52 @@ const md = new Marked({ breaks: false, gfm: true, extensions: [wikilinkExtension
 
 const renderedHtml = computed(() => md.parse(props.text) as string)
 
+const container = ref<HTMLElement>()
+
+function extractSlugs(): string[] {
+  if (!container.value) return []
+  return Array.from(container.value.querySelectorAll('.wikilink[data-slug]'))
+    .map(el => el.getAttribute('data-slug')!)
+    .filter(s => !(s in resolvedTypes.value))
+}
+
+async function resolveAndColor() {
+  const slugs = extractSlugs()
+  for (const slug of slugs) {
+    try {
+      const resolved = await api.get<{ entityType: string; slug: string }>(`/api/vault/resolve/${slug}`)
+      resolvedTypes.value[slug] = resolved.entityType
+    } catch {
+      resolvedTypes.value[slug] = ''
+    }
+  }
+  applyColors()
+}
+
+function applyColors() {
+  if (!container.value) return
+  for (const el of container.value.querySelectorAll('.wikilink[data-slug]')) {
+    const slug = el.getAttribute('data-slug')!
+    const entityType = resolvedTypes.value[slug]
+    const color = ENTITY_COLORS[entityType] ?? 'var(--accent)'
+    ;(el as HTMLElement).style.color = color
+    ;(el as HTMLElement).style.textDecorationColor = color
+  }
+}
+
+watch(renderedHtml, () => nextTick(resolveAndColor), { immediate: true })
+
 async function openLink(slug: string) {
-  try {
-    const resolved = await api.get<{ entityType: string; slug: string }>(`/api/vault/resolve/${slug}`)
-    slideOver.open(resolved.entityType, resolved.slug)
-  } catch {}
+  const entityType = resolvedTypes.value[slug]
+  if (entityType) {
+    slideOver.open(entityType, slug)
+  } else {
+    try {
+      const resolved = await api.get<{ entityType: string; slug: string }>(`/api/vault/resolve/${slug}`)
+      resolvedTypes.value[slug] = resolved.entityType
+      slideOver.open(resolved.entityType, resolved.slug)
+    } catch {}
+  }
 }
 
 function handleClick(e: MouseEvent) {
@@ -53,7 +105,7 @@ function handleClick(e: MouseEvent) {
 </script>
 
 <template>
-  <div class="wikilink-body" v-html="renderedHtml" @click="handleClick" @keydown.enter="handleClick" />
+  <div ref="container" class="wikilink-body" v-html="renderedHtml" @click="handleClick" @keydown.enter="handleClick" />
 </template>
 
 <style scoped>

@@ -1,7 +1,10 @@
 <script setup lang="ts">
+import { Plus } from '@lucide/vue'
+
 const route = useRoute()
 const api = useApi()
 const entityType = route.params.type as string
+const entityColor = useEntityColor(entityType)
 
 const { data: entities } = await useAsyncData(`entities-${entityType}`, () =>
   api.get<Array<{ data: Record<string, unknown>; slug: string }>>(`/api/vault/entities?type=${entityType}`)
@@ -13,6 +16,7 @@ const typeLabels: Record<string, string> = {
   faction: 'Factions',
   item: 'Items',
   lore: 'Lore',
+  scene: 'Scenes',
 }
 
 const singularLabels: Record<string, string> = {
@@ -21,15 +25,16 @@ const singularLabels: Record<string, string> = {
   faction: 'Faction',
   item: 'Item',
   lore: 'Lore',
+  scene: 'Scene',
 }
 </script>
 
 <template>
   <div class="entity-list-page">
     <div class="page-header">
-      <h1>{{ typeLabels[entityType] ?? entityType }}</h1>
-      <NuxtLink :to="`/world/${entityType}/new`" class="btn-new">
-        + New {{ singularLabels[entityType] ?? entityType }}
+      <h1 :style="{ color: entityColor.color }">{{ typeLabels[entityType] ?? entityType }}</h1>
+      <NuxtLink :to="`/world/${entityType}/new`" class="btn-new" :style="{ color: entityColor.color, borderColor: entityColor.color }">
+        <Plus :size="14" /> New {{ singularLabels[entityType] ?? entityType }}
       </NuxtLink>
     </div>
 
@@ -49,11 +54,11 @@ const singularLabels: Record<string, string> = {
 <style scoped>
 .entity-list-page { padding: 32px; max-width: 1000px; }
 .page-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 24px; }
-h1 { font-size: 24px; font-weight: 600; color: var(--accent); }
+h1 { font-size: 24px; font-weight: 600; }
 .btn-new {
   background: var(--accent-bg); border: 1px solid var(--accent-border); color: var(--accent);
   padding: 6px 14px; border-radius: 6px; font-size: 13px; font-weight: 600;
-  text-decoration: none; white-space: nowrap;
+  text-decoration: none; white-space: nowrap; display: inline-flex; align-items: center; gap: 4px;
 }
 .btn-new:hover { border-color: var(--accent); }
 .entity-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 12px; }

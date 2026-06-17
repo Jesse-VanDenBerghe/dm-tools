@@ -1,8 +1,11 @@
 <script setup lang="ts">
+import { ArrowLeft, ExternalLink } from '@lucide/vue'
+
 const route = useRoute()
 const api = useApi()
 const entityType = route.params.type as string
 const slug = route.params.slug as string
+const entityColor = useEntityColor(entityType)
 
 const { data: entity } = await useAsyncData(`entity-${entityType}-${slug}`, () =>
   api.get<{ data: Record<string, unknown>; body: string; slug: string; obsidianUri?: string }>(`/api/vault/${entityType}/${slug}`)
@@ -11,13 +14,13 @@ const { data: entity } = await useAsyncData(`entity-${entityType}-${slug}`, () =
 
 <template>
   <div class="entity-detail">
-    <NuxtLink :to="`/world/${entityType}`" class="back-link">&larr; Back to list</NuxtLink>
+    <NuxtLink :to="`/world/${entityType}`" class="back-link"><ArrowLeft :size="14" /> Back to list</NuxtLink>
 
     <div v-if="entity" class="entity-content">
       <div class="entity-header">
         <div class="entity-header-top">
-          <span class="entity-type">{{ entityType }}</span>
-          <a v-if="entity.obsidianUri" :href="entity.obsidianUri" class="btn-obsidian">Open in Obsidian</a>
+          <span class="entity-type" :style="{ color: entityColor.color }">{{ entityType }}</span>
+          <a v-if="entity.obsidianUri" :href="entity.obsidianUri" class="btn-obsidian"><ExternalLink :size="14" /> Open in Obsidian</a>
         </div>
         <h1>{{ entity.data.name }}</h1>
       </div>
@@ -38,13 +41,14 @@ const { data: entity } = await useAsyncData(`entity-${entityType}-${slug}`, () =
 
 <style scoped>
 .entity-detail { padding: 32px; max-width: 800px; }
-.back-link { color: var(--text-muted); font-size: 13px; display: block; margin-bottom: 16px; }
+.back-link { color: var(--text-muted); font-size: 13px; display: inline-flex; align-items: center; gap: 4px; margin-bottom: 16px; text-decoration: none; }
 .entity-header { margin-bottom: 20px; }
 .entity-header-top { display: flex; justify-content: space-between; align-items: center; }
-.entity-type { color: var(--accent); font-size: 11px; text-transform: uppercase; }
+.entity-type { font-size: 11px; text-transform: uppercase; }
 .btn-obsidian {
   font-size: 12px; color: var(--text-muted); text-decoration: none;
   border: 1px solid var(--border); border-radius: 6px; padding: 4px 10px;
+  display: inline-flex; align-items: center; gap: 4px;
 }
 .btn-obsidian:hover { color: var(--accent); border-color: var(--accent); }
 h1 { font-size: 24px; font-weight: 600; }

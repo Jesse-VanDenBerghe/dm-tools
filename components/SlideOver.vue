@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { ExternalLink, ArrowRight, X } from '@lucide/vue'
+
 const { state, close } = useSlideOver()
 const entity = ref<{ data: Record<string, unknown>; body: string; obsidianUri?: string } | null>(null)
 const api = useApi()
@@ -15,18 +17,20 @@ const detailPath = computed(() => {
   if (!state.value.entityType || !state.value.entitySlug) return null
   return `/world/${state.value.entityType}/${state.value.entitySlug}`
 })
+
+const entityColor = useEntityColor(computed(() => state.value.entityType ?? ''))
 </script>
 
 <template>
   <Transition name="slide">
     <div v-if="state.isOpen" class="slideover">
       <div class="slideover-header">
-        <span class="slideover-type">{{ state.entityType }}</span>
+        <span class="slideover-type" :style="{ color: entityColor.color }">{{ state.entityType }}</span>
         <span class="slideover-name">{{ entity?.data?.name ?? '...' }}</span>
         <div class="slideover-actions">
-          <a v-if="entity?.obsidianUri" :href="entity.obsidianUri" class="btn-obsidian" title="Open in Obsidian">O</a>
-          <NuxtLink v-if="detailPath" :to="detailPath" class="btn-detail" title="Full detail page" @click="close">-></NuxtLink>
-          <button class="slideover-close" @click="close">x</button>
+          <a v-if="entity?.obsidianUri" :href="entity.obsidianUri" class="btn-obsidian" title="Open in Obsidian"><ExternalLink :size="14" /></a>
+          <NuxtLink v-if="detailPath" :to="detailPath" class="btn-detail" title="Full detail page" @click="close"><ArrowRight :size="14" /></NuxtLink>
+          <button class="slideover-close" @click="close"><X :size="14" /></button>
         </div>
       </div>
       <div v-if="entity" class="slideover-body">
@@ -56,15 +60,16 @@ const detailPath = computed(() => {
   display: flex; align-items: center; gap: 8px;
   padding: 14px 16px; border-bottom: 1px solid var(--border); flex-shrink: 0;
 }
-.slideover-type { color: var(--accent); font-size: 11px; text-transform: uppercase; }
+.slideover-type { font-size: 11px; text-transform: uppercase; }
 .slideover-name { color: var(--text-primary); font-weight: 600; font-size: 14px; flex: 1; }
 .slideover-actions { display: flex; gap: 4px; align-items: center; }
 .btn-obsidian, .btn-detail {
-  font-size: 11px; color: var(--text-muted); text-decoration: none;
-  border: 1px solid var(--border); border-radius: 4px; padding: 2px 6px;
+  color: var(--text-muted); text-decoration: none;
+  border: 1px solid var(--border); border-radius: 4px; padding: 4px;
+  display: inline-flex; align-items: center; justify-content: center;
 }
 .btn-obsidian:hover, .btn-detail:hover { color: var(--accent); border-color: var(--accent); }
-.slideover-close { background: none; border: none; color: var(--text-muted); font-size: 14px; padding: 4px 8px; cursor: pointer; }
+.slideover-close { background: none; border: none; color: var(--text-muted); padding: 4px; cursor: pointer; display: inline-flex; align-items: center; }
 .slideover-body { padding: 16px; }
 .slideover-fields { display: flex; flex-direction: column; gap: 8px; margin-bottom: 16px; }
 .field { display: flex; gap: 8px; }

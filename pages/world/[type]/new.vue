@@ -1,8 +1,11 @@
 <script setup lang="ts">
+import { ArrowLeft, X } from '@lucide/vue'
+
 const route = useRoute()
 const router = useRouter()
 const api = useApi()
 const entityType = route.params.type as string
+const entityColor = useEntityColor(entityType)
 
 const typeLabels: Record<string, string> = {
   npc: 'NPC',
@@ -10,6 +13,7 @@ const typeLabels: Record<string, string> = {
   faction: 'Faction',
   item: 'Item',
   lore: 'Lore',
+  scene: 'Scene',
 }
 
 interface FieldDef {
@@ -41,6 +45,9 @@ const typeFields: Record<string, FieldDef[]> = {
   ],
   lore: [
     { key: 'category', label: 'Category', type: 'text', placeholder: 'e.g. History, Religion, Magic' },
+  ],
+  scene: [
+    { key: 'sceneType', label: 'Scene Type', type: 'select', options: ['combat', 'social', 'exploration', 'puzzle', 'roleplay', 'travel'] },
   ],
 }
 
@@ -107,9 +114,9 @@ async function create() {
 
 <template>
   <div class="new-entity-page">
-    <NuxtLink :to="`/world/${entityType}`" class="back-link">&larr; Back to list</NuxtLink>
+    <NuxtLink :to="`/world/${entityType}`" class="back-link"><ArrowLeft :size="14" /> Back to list</NuxtLink>
 
-    <h1>New {{ typeLabels[entityType] ?? entityType }}</h1>
+    <h1 :style="{ color: entityColor.color }">New {{ typeLabels[entityType] ?? entityType }}</h1>
 
     <form class="entity-form" @submit.prevent="create">
       <div class="form-group">
@@ -148,7 +155,7 @@ async function create() {
           <div v-if="tags.length" class="tag-list">
             <span v-for="tag in tags" :key="tag" class="tag">
               {{ tag }}
-              <button type="button" class="tag-remove" @click="removeTag(tag)">x</button>
+              <button type="button" class="tag-remove" @click="removeTag(tag)"><X :size="10" /></button>
             </span>
           </div>
           <input
@@ -183,9 +190,9 @@ async function create() {
 
 <style scoped>
 .new-entity-page { padding: 32px; max-width: 700px; }
-.back-link { color: var(--text-muted); font-size: 13px; display: block; margin-bottom: 16px; text-decoration: none; }
+.back-link { color: var(--text-muted); font-size: 13px; display: inline-flex; align-items: center; gap: 4px; margin-bottom: 16px; text-decoration: none; }
 .back-link:hover { color: var(--accent); }
-h1 { font-size: 24px; font-weight: 600; margin-bottom: 24px; color: var(--accent); }
+h1 { font-size: 24px; font-weight: 600; margin-bottom: 24px; }
 
 .entity-form { display: flex; flex-direction: column; gap: 20px; }
 
