@@ -54,7 +54,7 @@ const entityKey = computed(() => `${state.value.entityType}-${state.value.entity
 
 <style scoped>
 .slideover {
-  width: 400px; background: var(--bg-secondary);
+  width: 680px; background: var(--bg-secondary);
   border-left: 1px solid var(--border);
   box-shadow: -4px 0 16px rgba(0, 0, 0, 0.3);
   display: flex; flex-direction: column;
@@ -62,7 +62,7 @@ const entityKey = computed(() => `${state.value.entityType}-${state.value.entity
   overflow: hidden;
 }
 .slideover-inner {
-  min-width: 400px; width: 400px;
+  min-width: 680px; width: 680px;
   flex: 1; overflow-y: auto;
   display: flex; flex-direction: column;
 }
