@@ -5,6 +5,7 @@ interface ChatMessage {
   tool?: string
   args?: Record<string, unknown>
   proposalId?: number
+  images?: Array<{ id: string; filename: string; url: string }>
   timestamp: number
 }
 
@@ -92,13 +93,43 @@ export function useAiChat() {
     }
   }
 
-  async function sendMessage(message: string, templateId?: string) {
+  async function uploadImage(file: File): Promise<{ id: string; filename: string }> {
+    const formData = new FormData()
+    formData.append('image', file)
+    const result = await $fetch<{ id: string; filename: string }>('/api/ai/upload', {
+      method: 'POST',
+      body: formData,
+    })
+    return result
+  }
+
+  async function sendMessage(message: string, templateId?: string, image?: File) {
     if (!state.value.activeConversationId) return
+
+    let imageId: string | undefined
+    let messageImages: ChatMessage['images']
+
+    if (image) {
+      try {
+        const uploaded = await uploadImage(image)
+        imageId = uploaded.id
+        messageImages = [{ id: uploaded.id, filename: uploaded.filename, url: `/api/ai/upload/${uploaded.id}` }]
+      } catch (err) {
+        state.value.messages.push({
+          id: `error-${Date.now()}`,
+          role: 'error',
+          content: `Failed to upload image: ${err instanceof Error ? err.message : 'Unknown error'}`,
+          timestamp: Date.now(),
+        })
+        return
+      }
+    }
 
     state.value.messages.push({
       id: `user-${Date.now()}`,
       role: 'user',
       content: message,
+      images: messageImages,
       timestamp: Date.now(),
     })
 
@@ -109,6 +140,7 @@ export function useAiChat() {
         conversationId: state.value.activeConversationId,
         message,
         templateId,
+        imageId,
       })
     } catch (err) {
       state.value.isStreaming = false
@@ -210,6 +242,7 @@ export function useAiChat() {
     switchConversation,
     deleteConversation,
     sendMessage,
+    uploadImage,
     toggle,
     openProposalReview,
     closeProposalReview,
