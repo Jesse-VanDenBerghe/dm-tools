@@ -11,7 +11,7 @@ export interface AiConversation {
 
 export interface AiProposal {
   id: number
-  conversationId: number
+  conversationId: number | null
   entityType: string
   slug: string
   changes: string
@@ -73,7 +73,7 @@ export function createAiTables(sqlite: BetterSqlite3.Database): AiDatabase {
 
     CREATE TABLE IF NOT EXISTS ai_proposals (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
-      conversation_id INTEGER NOT NULL REFERENCES ai_conversations(id),
+      conversation_id INTEGER REFERENCES ai_conversations(id),
       entity_type TEXT NOT NULL,
       slug TEXT NOT NULL,
       changes TEXT NOT NULL,

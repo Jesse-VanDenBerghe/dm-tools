@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { Marked, type TokenizerExtension, type RendererExtension } from 'marked'
+
 const props = defineProps<{
   text: string
 }>()
@@ -6,71 +8,94 @@ const props = defineProps<{
 const api = useApi()
 const slideOver = useSlideOver()
 
-interface Segment {
-  type: 'text' | 'link'
-  content: string
-  slug?: string
-  display?: string
-}
-
-const segments = computed<Segment[]>(() => {
-  const result: Segment[] = []
-  const re = /\[\[([^\]]+)\]\]/g
-  let lastIndex = 0
-  let match: RegExpExecArray | null
-
-  while ((match = re.exec(props.text)) !== null) {
-    if (match.index > lastIndex) {
-      result.push({ type: 'text', content: props.text.slice(lastIndex, match.index) })
-    }
-
+const wikilinkExtension: TokenizerExtension & RendererExtension = {
+  name: 'wikilink',
+  level: 'inline',
+  start(src) { return src.indexOf('[[') },
+  tokenizer(src) {
+    const match = /^\[\[([^\]]+)\]\]/.exec(src)
+    if (!match) return undefined
     const inner = match[1]
     const pipeIndex = inner.indexOf('|')
-    const slug = pipeIndex >= 0 ? inner.slice(0, pipeIndex) : inner
-    const display = pipeIndex >= 0 ? inner.slice(pipeIndex + 1) : inner
+    return {
+      type: 'wikilink',
+      raw: match[0],
+      slug: pipeIndex >= 0 ? inner.slice(0, pipeIndex) : inner,
+      display: pipeIndex >= 0 ? inner.slice(pipeIndex + 1) : inner,
+    }
+  },
+  renderer(token) {
+    const slug = (token as any).slug as string
+    const display = (token as any).display as string
+    const escaped = slug.replace(/"/g, '&quot;')
+    return `<a class="wikilink" data-slug="${escaped}" role="button" tabindex="0">${display}</a>`
+  },
+}
 
-    result.push({ type: 'link', content: match[0], slug, display })
-    lastIndex = re.lastIndex
-  }
+const md = new Marked({ breaks: false, gfm: true, extensions: [wikilinkExtension] })
 
-  if (lastIndex < props.text.length) {
-    result.push({ type: 'text', content: props.text.slice(lastIndex) })
-  }
-
-  return result
-})
+const renderedHtml = computed(() => md.parse(props.text) as string)
 
 async function openLink(slug: string) {
   try {
     const resolved = await api.get<{ entityType: string; slug: string }>(`/api/vault/resolve/${slug}`)
     slideOver.open(resolved.entityType, resolved.slug)
-  } catch {
-    // Entity not found -- ignore
-  }
+  } catch {}
+}
+
+function handleClick(e: MouseEvent) {
+  const target = (e.target as HTMLElement).closest('.wikilink')
+  if (!target) return
+  e.preventDefault()
+  const slug = target.getAttribute('data-slug')
+  if (slug) openLink(slug)
 }
 </script>
 
 <template>
-  <span class="wikilink-body">
-    <template v-for="(seg, i) in segments" :key="i">
-      <span v-if="seg.type === 'text'">{{ seg.content }}</span>
-      <span
-        v-else
-        class="wikilink"
-        role="button"
-        tabindex="0"
-        @click="openLink(seg.slug!)"
-        @keydown.enter="openLink(seg.slug!)"
-      >{{ seg.display }}</span>
-    </template>
-  </span>
+  <div class="wikilink-body" v-html="renderedHtml" @click="handleClick" @keydown.enter="handleClick" />
 </template>
 
 <style scoped>
-.wikilink-body { white-space: pre-wrap; }
-.wikilink {
+.wikilink-body :deep(p) { margin: 0 0 8px; }
+.wikilink-body :deep(p:last-child) { margin-bottom: 0; }
+.wikilink-body :deep(strong) { color: var(--text-primary); font-weight: 600; }
+.wikilink-body :deep(em) { color: var(--text-secondary); }
+.wikilink-body :deep(h1),
+.wikilink-body :deep(h2),
+.wikilink-body :deep(h3),
+.wikilink-body :deep(h4) {
+  margin: 12px 0 4px; color: var(--text-primary); font-weight: 700;
+}
+.wikilink-body :deep(h1) { font-size: 18px; }
+.wikilink-body :deep(h2) { font-size: 16px; }
+.wikilink-body :deep(h3) { font-size: 14px; }
+.wikilink-body :deep(h4) { font-size: 13px; color: var(--text-secondary); }
+.wikilink-body :deep(ul), .wikilink-body :deep(ol) {
+  margin: 2px 0 8px; padding-left: 22px;
+}
+.wikilink-body :deep(li) { margin-bottom: 2px; }
+.wikilink-body :deep(li p) { margin: 0; }
+.wikilink-body :deep(li::marker) { color: var(--text-muted); }
+.wikilink-body :deep(code) {
+  background: var(--bg-tertiary); padding: 1px 5px; border-radius: 3px;
+  font-size: 12px; color: var(--accent);
+}
+.wikilink-body :deep(pre) {
+  background: var(--bg-tertiary); padding: 12px 14px; border-radius: 6px;
+  margin: 8px 0; overflow-x: auto;
+}
+.wikilink-body :deep(pre code) { background: none; padding: 0; }
+.wikilink-body :deep(hr) {
+  border: none; border-top: 1px solid var(--border); margin: 14px 0;
+}
+.wikilink-body :deep(blockquote) {
+  border-left: 3px solid var(--accent); margin: 8px 0; padding: 4px 14px;
+  color: var(--text-secondary); font-style: italic;
+}
+.wikilink-body :deep(.wikilink) {
   color: var(--accent); cursor: pointer; text-decoration: underline;
   text-decoration-style: dotted; text-underline-offset: 2px;
 }
-.wikilink:hover { text-decoration-style: solid; }
+.wikilink-body :deep(.wikilink:hover) { text-decoration-style: solid; }
 </style>

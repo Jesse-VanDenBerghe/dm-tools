@@ -52,5 +52,5 @@ h1 { font-size: 24px; font-weight: 600; }
 .field { display: flex; gap: 12px; }
 .field-key { color: var(--text-muted); font-size: 12px; text-transform: uppercase; min-width: 100px; }
 .field-value { color: var(--text-primary); font-size: 13px; }
-.body-content { color: var(--text-secondary); font-size: 14px; line-height: 1.7; white-space: pre-wrap; background: var(--bg-secondary); border: 1px solid var(--border); border-radius: 8px; padding: 20px; }
+.body-content { color: var(--text-secondary); font-size: 14px; line-height: 1.7; background: var(--bg-secondary); border: 1px solid var(--border); border-radius: 8px; padding: 20px; }
 </style>

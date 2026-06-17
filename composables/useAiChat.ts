@@ -17,7 +17,26 @@ interface AiChatState {
   reviewingProposalId: number | null
 }
 
-const messageCache = new Map<number, ChatMessage[]>()
+const STORAGE_KEY = 'dm-tools-chat-messages'
+
+function saveToStorage(conversationId: number, messages: ChatMessage[]) {
+  if (!import.meta.client) return
+  try {
+    const store = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}')
+    store[conversationId] = messages
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(store))
+  } catch {}
+}
+
+function loadFromStorage(conversationId: number): ChatMessage[] {
+  if (!import.meta.client) return []
+  try {
+    const store = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}')
+    return store[conversationId] ?? []
+  } catch {
+    return []
+  }
+}
 
 export function useAiChat() {
   const state = useState<AiChatState>('aiChat', () => ({
@@ -31,30 +50,37 @@ export function useAiChat() {
 
   const api = useApi()
 
-  function cacheMessages() {
+  function persistMessages() {
     if (state.value.activeConversationId && state.value.messages.length > 0) {
-      messageCache.set(state.value.activeConversationId, [...state.value.messages])
+      saveToStorage(state.value.activeConversationId, state.value.messages)
     }
   }
 
   function restoreMessages(conversationId: number) {
-    state.value.messages = messageCache.get(conversationId) ?? []
+    state.value.messages = loadFromStorage(conversationId)
   }
 
   async function loadConversations() {
     state.value.conversations = await api.get('/api/ai/conversations')
+    if (!state.value.activeConversationId && state.value.conversations.length > 0) {
+      const mostRecent = state.value.conversations[0]
+      state.value.activeConversationId = mostRecent.id
+      restoreMessages(mostRecent.id)
+    } else if (state.value.activeConversationId) {
+      restoreMessages(state.value.activeConversationId)
+    }
   }
 
   async function createConversation(label: string) {
     const convo = await api.post<{ id: number; label: string; cliSessionId: string; lastUsedAt: string }>('/api/ai/conversations', { label })
     state.value.conversations.unshift(convo)
-    cacheMessages()
+    persistMessages()
     state.value.activeConversationId = convo.id
     state.value.messages = []
   }
 
   function switchConversation(id: number) {
-    cacheMessages()
+    persistMessages()
     state.value.activeConversationId = id
     restoreMessages(id)
   }
@@ -70,6 +96,7 @@ export function useAiChat() {
     })
 
     state.value.isStreaming = true
+    persistMessages()
 
     try {
       await api.post('/api/ai/chat', {
@@ -85,7 +112,7 @@ export function useAiChat() {
         content: `Failed to send: ${err instanceof Error ? err.message : 'Unknown error'}. Is the Claude CLI available?`,
         timestamp: Date.now(),
       })
-      cacheMessages()
+      persistMessages()
       return
     }
 
@@ -144,7 +171,7 @@ export function useAiChat() {
         state.value.isStreaming = false
         currentAssistantMsg = null
         eventSource.close()
-        cacheMessages()
+        persistMessages()
       }
     }
 
@@ -157,7 +184,7 @@ export function useAiChat() {
         timestamp: Date.now(),
       })
       eventSource.close()
-      cacheMessages()
+      persistMessages()
     }
   }
 

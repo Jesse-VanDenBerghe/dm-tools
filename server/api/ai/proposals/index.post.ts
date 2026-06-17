@@ -1,7 +1,10 @@
 import type { Database } from '~/server/utils/db'
+import type { Campaign } from '~/server/utils/appDb'
+import { getActiveSession, dispatchEvent } from '~/server/utils/aiSessionManager'
 
 export default defineEventHandler(async (event) => {
   const db = event.context.db as Database
+  const campaign = event.context.campaign as Campaign
   const body = await readBody(event)
   const { conversationId, entityType, slug, changes, reasoning } = body
 
@@ -10,11 +13,17 @@ export default defineEventHandler(async (event) => {
   }
 
   const proposal = db.ai.createProposal({
-    conversationId: conversationId ?? 0,
+    conversationId: conversationId ?? null,
     entityType,
     slug,
     changes: typeof changes === 'string' ? changes : JSON.stringify(changes),
     reasoning: reasoning ?? '',
   })
+
+  const active = getActiveSession(campaign.slug)
+  if (active) {
+    dispatchEvent(active, { type: 'proposal', proposalId: proposal.id })
+  }
+
   return proposal
 })

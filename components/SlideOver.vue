@@ -72,6 +72,6 @@ const detailPath = computed(() => {
 .field-value { color: var(--text-primary); font-size: 13px; }
 .slideover-content {
   color: var(--text-secondary); font-size: 13px; line-height: 1.7;
-  white-space: pre-wrap; border-top: 1px solid var(--border); padding-top: 16px;
+  border-top: 1px solid var(--border); padding-top: 16px;
 }
 </style>

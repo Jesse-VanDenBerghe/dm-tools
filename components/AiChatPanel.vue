@@ -1,5 +1,12 @@
 <script setup lang="ts">
 import { MessageSquare, Plus, ChevronDown, Send } from '@lucide/vue'
+import { marked } from 'marked'
+
+marked.setOptions({ breaks: true, gfm: true })
+
+function renderMarkdown(text: string): string {
+  return marked.parse(text) as string
+}
 
 const {
   state,
@@ -94,7 +101,7 @@ const templates = [
 
           <div v-else-if="msg.role === 'assistant'" class="msg msg-assistant">
             <div class="msg-label">Claude</div>
-            <div class="msg-bubble msg-bubble-assistant">{{ msg.content }}</div>
+            <div class="msg-bubble msg-bubble-assistant markdown-body" v-html="renderMarkdown(msg.content)" />
           </div>
 
           <div v-else-if="msg.role === 'tool'" class="msg msg-tool">
@@ -149,7 +156,7 @@ const templates = [
 
 <style scoped>
 .chat-panel {
-  width: 380px; background: var(--bg-secondary);
+  width: 680px; background: var(--bg-secondary);
   border-left: 1px solid var(--border);
   display: flex; flex-direction: column; flex-shrink: 0; height: 100vh;
 }
@@ -203,7 +210,7 @@ const templates = [
 }
 .msg-bubble-assistant {
   background: var(--bg-tertiary); border: 1px solid var(--border);
-  border-radius: 12px 12px 12px 4px; white-space: pre-wrap;
+  border-radius: 12px 12px 12px 4px;
 }
 .msg-label {
   color: var(--accent); font-size: 11px; font-weight: 600;
@@ -259,4 +266,37 @@ const templates = [
 }
 .send-btn:hover { filter: brightness(1.1); }
 .send-btn:disabled { opacity: 0.5; cursor: default; filter: none; }
+
+.markdown-body :deep(p) { margin: 0 0 8px; }
+.markdown-body :deep(p:last-child) { margin-bottom: 0; }
+.markdown-body :deep(strong) { color: var(--text-primary); font-weight: 600; }
+.markdown-body :deep(em) { color: var(--text-secondary); }
+.markdown-body :deep(h1),
+.markdown-body :deep(h2),
+.markdown-body :deep(h3),
+.markdown-body :deep(h4) {
+  margin: 12px 0 6px; font-size: 13px; font-weight: 700; color: var(--accent);
+}
+.markdown-body :deep(h3) { font-size: 12px; }
+.markdown-body :deep(ul), .markdown-body :deep(ol) {
+  margin: 4px 0 8px; padding-left: 20px;
+}
+.markdown-body :deep(li) { margin-bottom: 4px; }
+.markdown-body :deep(li::marker) { color: var(--text-muted); }
+.markdown-body :deep(code) {
+  background: var(--bg-primary); padding: 1px 5px; border-radius: 3px;
+  font-size: 12px; color: var(--accent);
+}
+.markdown-body :deep(pre) {
+  background: var(--bg-primary); padding: 10px 12px; border-radius: 6px;
+  margin: 8px 0; overflow-x: auto;
+}
+.markdown-body :deep(pre code) { background: none; padding: 0; }
+.markdown-body :deep(hr) {
+  border: none; border-top: 1px solid var(--border); margin: 12px 0;
+}
+.markdown-body :deep(blockquote) {
+  border-left: 3px solid var(--accent); margin: 8px 0; padding: 4px 12px;
+  color: var(--text-secondary); font-style: italic;
+}
 </style>

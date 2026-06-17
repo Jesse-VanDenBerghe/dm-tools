@@ -1,11 +1,14 @@
-import { spawnCli, sendMessage, terminateCli, type CliSession, type SseEvent } from './cliManager'
+import { runCliMessage, terminateCliProcess, type SseEvent } from './cliManager'
 import { loadTemplate, populateTemplate } from './promptTemplates'
 import { join } from 'path'
+import type { ChildProcess } from 'child_process'
 
 interface ActiveSession {
-  cliSession: CliSession
+  activeProcess: ChildProcess | null
   conversationId: number
+  resumeSessionId: string | null
   listeners: Array<(event: SseEvent) => void>
+  eventBuffer: SseEvent[]
 }
 
 const activeSessions = new Map<string, ActiveSession>()
@@ -16,36 +19,66 @@ export function getActiveSession(campaignSlug: string): ActiveSession | undefine
   return activeSessions.get(campaignSlug)
 }
 
+export function addSessionListener(session: ActiveSession, listener: (event: SseEvent) => void): void {
+  for (const buffered of session.eventBuffer) {
+    listener(buffered)
+  }
+  session.eventBuffer = []
+  session.listeners.push(listener)
+}
+
 export function startSession(opts: {
   campaignSlug: string
   conversationId: number
   resumeSessionId?: string
 }): ActiveSession {
   const existing = activeSessions.get(opts.campaignSlug)
-  if (existing) {
-    terminateCli(existing.cliSession)
-    activeSessions.delete(opts.campaignSlug)
+  if (existing?.activeProcess) {
+    terminateCliProcess(existing.activeProcess)
   }
 
-  const listeners: Array<(event: SseEvent) => void> = []
+  const session: ActiveSession = {
+    activeProcess: null,
+    conversationId: opts.conversationId,
+    resumeSessionId: opts.resumeSessionId ?? null,
+    listeners: [],
+    eventBuffer: [],
+  }
 
-  const cliSession = spawnCli({
-    resume: opts.resumeSessionId,
+  activeSessions.set(opts.campaignSlug, session)
+  return session
+}
+
+export function dispatchEvent(session: ActiveSession, event: SseEvent): void {
+  if (session.listeners.length === 0) {
+    session.eventBuffer.push(event)
+  } else {
+    for (const listener of session.listeners) {
+      listener(event)
+    }
+  }
+}
+
+export function sendSessionMessage(session: ActiveSession, prompt: string): void {
+  if (session.activeProcess) {
+    terminateCliProcess(session.activeProcess)
+  }
+
+  session.eventBuffer = []
+
+  session.activeProcess = runCliMessage({
+    prompt,
+    resumeSessionId: session.resumeSessionId ?? undefined,
     onEvent: (event) => {
-      for (const listener of listeners) {
-        listener(event)
+      if (event.type === 'done' && event.sessionId) {
+        session.resumeSessionId = event.sessionId
       }
+      if (event.type === 'done') {
+        session.activeProcess = null
+      }
+      dispatchEvent(session, event)
     },
   })
-
-  const active: ActiveSession = {
-    cliSession,
-    conversationId: opts.conversationId,
-    listeners,
-  }
-
-  activeSessions.set(opts.campaignSlug, active)
-  return active
 }
 
 export function buildPrompt(opts: {
@@ -60,4 +93,3 @@ export function buildPrompt(opts: {
     user_input: opts.userInput,
   })
 }
-

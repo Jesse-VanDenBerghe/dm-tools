@@ -70,6 +70,7 @@ async function apply() {
   }
 
   await api.put(`/api/ai/proposals/${proposal.value.id}`, { decisions: resolvedDecisions })
+  await refreshNuxtData(`proposal-${proposal.value.id}`)
   closeProposalReview()
 }
 

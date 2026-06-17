@@ -1,5 +1,5 @@
 import type { Campaign } from '~/server/utils/appDb'
-import { getActiveSession } from '~/server/utils/aiSessionManager'
+import { getActiveSession, addSessionListener } from '~/server/utils/aiSessionManager'
 import type { Database } from '~/server/utils/db'
 import type { SseEvent } from '~/server/utils/cliManager'
 
@@ -35,7 +35,7 @@ export default defineEventHandler(async (event) => {
     }
   }
 
-  active.listeners.push(listener)
+  addSessionListener(active, listener)
 
   const cleanup = () => {
     const idx = active.listeners.indexOf(listener)

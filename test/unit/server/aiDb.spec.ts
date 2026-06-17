@@ -82,6 +82,19 @@ describe('AI Database', () => {
       expect(aiDb.listProposals({ status: 'accepted' })).toHaveLength(1)
     })
 
+    it('creates a proposal without a conversation', () => {
+      const proposal = aiDb.createProposal({
+        conversationId: null,
+        entityType: 'npc',
+        slug: 'norris-blackthorn',
+        changes: JSON.stringify([{ field: 'name', old: null, new: 'Norris Blackthorn' }]),
+        reasoning: 'New NPC via MCP tool',
+      })
+      expect(proposal.id).toBeDefined()
+      expect(proposal.conversationId).toBeNull()
+      expect(proposal.slug).toBe('norris-blackthorn')
+    })
+
     it('resolves a proposal', () => {
       const convo = aiDb.createConversation({ cliSessionId: 's1', label: 'Test' })
       const proposal = aiDb.createProposal({ conversationId: convo.id, entityType: 'npc', slug: 'a', changes: '[]', reasoning: '' })

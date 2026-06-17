@@ -12,43 +12,58 @@ export interface SseEvent {
   message?: string
 }
 
-export function parseSdkMessage(msg: Record<string, unknown>): SseEvent {
+export function parseStreamMessage(msg: Record<string, unknown>): SseEvent | null {
+  if (msg.type === 'system') {
+    return null
+  }
+
   if (msg.type === 'result') {
     return { type: 'done', sessionId: msg.session_id as string }
   }
 
   if (msg.type === 'assistant') {
-    const message = msg.message as Record<string, unknown>
-    const content = message.content as Array<Record<string, unknown>>
-    if (!content || content.length === 0) return { type: 'text', content: '' }
-
-    const block = content[0]
-    if (block.type === 'text') {
-      return { type: 'text', content: block.text as string }
+    let content: Array<Record<string, unknown>> | undefined
+    if (Array.isArray(msg.content)) {
+      content = msg.content as Array<Record<string, unknown>>
+    } else if (msg.message && typeof msg.message === 'object') {
+      const message = msg.message as Record<string, unknown>
+      if (Array.isArray(message.content)) {
+        content = message.content as Array<Record<string, unknown>>
+      }
     }
-    if (block.type === 'tool_use') {
-      return { type: 'tool_call', tool: block.name as string, args: block.input as Record<string, unknown> }
+
+    if (!content || content.length === 0) return null
+
+    for (const block of content) {
+      if (block.type === 'text') {
+        return { type: 'text', content: block.text as string }
+      }
+      if (block.type === 'tool_use') {
+        return { type: 'tool_call', tool: block.name as string, args: block.input as Record<string, unknown> }
+      }
     }
   }
 
-  return { type: 'text', content: '' }
-}
+  if (msg.type === 'content_block_delta') {
+    const delta = msg.delta as Record<string, unknown> | undefined
+    if (delta?.type === 'text_delta') {
+      return { type: 'text', content: delta.text as string }
+    }
+  }
 
-export interface CliSession {
-  process: ChildProcess
-  sessionId: string | null
-  onEvent: (event: SseEvent) => void
+  return null
 }
 
 const MCP_CONFIG_PATH = join(process.cwd(), 'mcp', 'config.json')
 
-export function spawnCli(opts: {
-  resume?: string
+export function runCliMessage(opts: {
+  prompt: string
+  resumeSessionId?: string
   onEvent: (event: SseEvent) => void
-}): CliSession {
-  const args = ['--sdk', '--output-format', 'json', '--mcp-config', MCP_CONFIG_PATH]
-  if (opts.resume) {
-    args.push('--resume', opts.resume)
+}): ChildProcess {
+  const args = ['-p', '--output-format', 'stream-json', '--verbose', '--mcp-config', MCP_CONFIG_PATH]
+  if (opts.resumeSessionId) {
+    args.push('--resume', opts.resumeSessionId)
   }
 
   const child = spawn('claude', args, {
@@ -56,10 +71,17 @@ export function spawnCli(opts: {
     cwd: process.cwd(),
   })
 
-  const session: CliSession = {
-    process: child,
-    sessionId: null,
-    onEvent: opts.onEvent,
+  child.stdin?.write(opts.prompt)
+  child.stdin?.end()
+
+  let doneEmitted = false
+
+  const emit = (event: SseEvent) => {
+    if (event.type === 'done') {
+      if (doneEmitted) return
+      doneEmitted = true
+    }
+    opts.onEvent(event)
   }
 
   const rl = createInterface({ input: child.stdout! })
@@ -67,11 +89,8 @@ export function spawnCli(opts: {
     if (!line.trim()) return
     try {
       const msg = JSON.parse(line)
-      const event = parseSdkMessage(msg)
-      if (event.type === 'done' && event.sessionId) {
-        session.sessionId = event.sessionId
-      }
-      session.onEvent(event)
+      const event = parseStreamMessage(msg)
+      if (event) emit(event)
     } catch {
       // ignore non-JSON lines
     }
@@ -80,22 +99,17 @@ export function spawnCli(opts: {
   child.stderr?.on('data', (data) => {
     const text = data.toString().trim()
     if (text) {
-      session.onEvent({ type: 'error', message: text })
+      emit({ type: 'error', message: text })
     }
   })
 
   child.on('exit', () => {
-    session.onEvent({ type: 'done' })
+    emit({ type: 'done' })
   })
 
-  return session
+  return child
 }
 
-export function sendMessage(session: CliSession, message: string): void {
-  const payload = JSON.stringify({ type: 'user', message }) + '\n'
-  session.process.stdin?.write(payload)
-}
-
-export function terminateCli(session: CliSession): void {
-  session.process.kill('SIGTERM')
+export function terminateCliProcess(child: ChildProcess): void {
+  child.kill('SIGTERM')
 }

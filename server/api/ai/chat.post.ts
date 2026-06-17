@@ -1,7 +1,6 @@
 import type { Database } from '~/server/utils/db'
 import type { Campaign } from '~/server/utils/appDb'
-import { startSession, getActiveSession, buildPrompt } from '~/server/utils/aiSessionManager'
-import { sendMessage } from '~/server/utils/cliManager'
+import { startSession, getActiveSession, buildPrompt, sendSessionMessage } from '~/server/utils/aiSessionManager'
 
 export default defineEventHandler(async (event) => {
   const db = event.context.db as Database
@@ -34,7 +33,7 @@ export default defineEventHandler(async (event) => {
     campaignName: campaign.name,
   })
 
-  sendMessage(active.cliSession, prompt)
+  sendSessionMessage(active, prompt)
   db.ai.touchConversation(conversationId)
 
   return { success: true }
