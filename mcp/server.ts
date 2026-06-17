@@ -66,7 +66,7 @@ server.tool(
 
 server.tool(
   'propose_entity_update',
-  'Propose changes to an entity for the DM to review. For new entities, set all old values to null.',
+  'Propose changes to an entity for the DM to review. For new entities, set all old values to null. Use attachImage to associate an uploaded image with the entity.',
   {
     entityType: z.enum(['npc', 'location', 'faction', 'item', 'lore', 'scene']),
     slug: z.string().describe('Entity slug (existing or proposed for new entities)'),
@@ -76,13 +76,18 @@ server.tool(
       new: z.unknown().describe('Proposed new value'),
     })),
     reasoning: z.string().describe('Brief explanation of why these changes make sense'),
+    attachImage: z.object({
+      sourceId: z.string().describe('Upload UUID from the attached image'),
+      filename: z.string().describe('Desired filename in the vault (e.g. map.png)'),
+    }).optional().describe('Attach an uploaded image to this entity'),
   },
-  async ({ entityType, slug, changes, reasoning }) => {
+  async ({ entityType, slug, changes, reasoning, attachImage }) => {
     const proposal = await apiPost('/api/ai/proposals', {
       entityType,
       slug,
       changes: JSON.stringify(changes),
       reasoning,
+      attachImage: attachImage ? JSON.stringify(attachImage) : undefined,
     })
     return {
       content: [{
