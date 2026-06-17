@@ -81,11 +81,19 @@ export function sendSessionMessage(session: ActiveSession, prompt: string): void
   })
 }
 
+export type FileCategory = 'image' | 'pdf' | 'text'
+
+export function getFileCategory(mimeType: string): FileCategory {
+  if (mimeType.startsWith('image/')) return 'image'
+  if (mimeType === 'application/pdf') return 'pdf'
+  return 'text'
+}
+
 export function buildPrompt(opts: {
   templateId?: string
   userInput: string
   campaignName: string
-  imageContext?: { id: string; filename: string; path: string }
+  fileContext?: { id: string; filename: string; path: string; type: FileCategory }
 }): string {
   const tplId = opts.templateId || 'freeform'
   const tpl = loadTemplate(tplId, PROMPTS_DIR)
@@ -94,8 +102,15 @@ export function buildPrompt(opts: {
     user_input: opts.userInput,
   })
   prompt += `\n\nIMPORTANT: When writing wikilinks in entity bodies or frontmatter, always use the entity's display name, NOT the slug. For example, write [[Mother Tusk]] not [[mother-tusk]], and [[Icewind Dale]] not [[icewind-dale]]. The slug field is only used for API routing -- wikilinks must use the human-readable name to match the filename in the vault.`
-  if (opts.imageContext) {
-    prompt += `\n\n[Attached image: "${opts.imageContext.filename}" at ${opts.imageContext.path} (upload ID: ${opts.imageContext.id}). You can reference this ID in attachImage.sourceId when proposing entity updates.]`
+  if (opts.fileContext) {
+    const { id, filename, path, type } = opts.fileContext
+    if (type === 'image') {
+      prompt += `\n\n[Attached image: "${filename}" at ${path} (upload ID: ${id}). You can reference this ID in attachImage.sourceId when proposing entity updates.]`
+    } else if (type === 'pdf') {
+      prompt += `\n\n[Attached PDF: "${filename}" at ${path} (upload ID: ${id}). Read this file to answer the user's question.]`
+    } else {
+      prompt += `\n\n[Attached file: "${filename}" at ${path} (upload ID: ${id}). Read this file to answer the user's question.]`
+    }
   }
   return prompt
 }

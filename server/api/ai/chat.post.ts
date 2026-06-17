@@ -1,13 +1,13 @@
 import type { Database } from '~/server/utils/db'
 import type { Campaign } from '~/server/utils/appDb'
-import { startSession, getActiveSession, buildPrompt, sendSessionMessage } from '~/server/utils/aiSessionManager'
+import { startSession, getActiveSession, buildPrompt, sendSessionMessage, getFileCategory } from '~/server/utils/aiSessionManager'
 import { uploadManager } from '~/server/api/ai/upload.post'
 
 export default defineEventHandler(async (event) => {
   const db = event.context.db as Database
   const campaign = event.context.campaign as Campaign
   const body = await readBody(event)
-  const { conversationId, message, templateId, imageId } = body
+  const { conversationId, message, templateId, fileId, imageId } = body
 
   if (!conversationId || !message) {
     throw createError({ statusCode: 400, statusMessage: 'Missing required fields: conversationId, message' })
@@ -28,21 +28,27 @@ export default defineEventHandler(async (event) => {
     })
   }
 
-  let imageContext: { id: string; filename: string; path: string } | undefined
+  let fileContext: { id: string; filename: string; path: string; type: 'image' | 'pdf' | 'text' } | undefined
 
-  if (imageId) {
-    const resolved = uploadManager.resolve(imageId)
+  const uploadId = fileId || imageId
+  if (uploadId) {
+    const resolved = uploadManager.resolve(uploadId)
     if (!resolved) {
-      throw createError({ statusCode: 400, statusMessage: 'Image not found or expired' })
+      throw createError({ statusCode: 400, statusMessage: 'File not found or expired' })
     }
-    imageContext = { id: imageId, filename: resolved.path.split('/').pop() || 'image', path: resolved.path }
+    fileContext = {
+      id: uploadId,
+      filename: resolved.path.split('/').pop() || 'file',
+      path: resolved.path,
+      type: getFileCategory(resolved.mimeType),
+    }
   }
 
   const prompt = buildPrompt({
     templateId,
     userInput: message,
     campaignName: campaign.name,
-    imageContext,
+    fileContext,
   })
 
   sendSessionMessage(active, prompt)
