@@ -1,6 +1,6 @@
 interface ChatMessage {
   id: string
-  role: 'user' | 'assistant' | 'tool' | 'proposal'
+  role: 'user' | 'assistant' | 'tool' | 'proposal' | 'error'
   content: string
   tool?: string
   args?: Record<string, unknown>
@@ -17,6 +17,8 @@ interface AiChatState {
   reviewingProposalId: number | null
 }
 
+const messageCache = new Map<number, ChatMessage[]>()
+
 export function useAiChat() {
   const state = useState<AiChatState>('aiChat', () => ({
     isOpen: false,
@@ -29,6 +31,16 @@ export function useAiChat() {
 
   const api = useApi()
 
+  function cacheMessages() {
+    if (state.value.activeConversationId && state.value.messages.length > 0) {
+      messageCache.set(state.value.activeConversationId, [...state.value.messages])
+    }
+  }
+
+  function restoreMessages(conversationId: number) {
+    state.value.messages = messageCache.get(conversationId) ?? []
+  }
+
   async function loadConversations() {
     state.value.conversations = await api.get('/api/ai/conversations')
   }
@@ -36,13 +48,15 @@ export function useAiChat() {
   async function createConversation(label: string) {
     const convo = await api.post<{ id: number; label: string; cliSessionId: string; lastUsedAt: string }>('/api/ai/conversations', { label })
     state.value.conversations.unshift(convo)
+    cacheMessages()
     state.value.activeConversationId = convo.id
     state.value.messages = []
   }
 
   function switchConversation(id: number) {
+    cacheMessages()
     state.value.activeConversationId = id
-    state.value.messages = []
+    restoreMessages(id)
   }
 
   async function sendMessage(message: string, templateId?: string) {
@@ -57,11 +71,23 @@ export function useAiChat() {
 
     state.value.isStreaming = true
 
-    await api.post('/api/ai/chat', {
-      conversationId: state.value.activeConversationId,
-      message,
-      templateId,
-    })
+    try {
+      await api.post('/api/ai/chat', {
+        conversationId: state.value.activeConversationId,
+        message,
+        templateId,
+      })
+    } catch (err) {
+      state.value.isStreaming = false
+      state.value.messages.push({
+        id: `error-${Date.now()}`,
+        role: 'error',
+        content: `Failed to send: ${err instanceof Error ? err.message : 'Unknown error'}. Is the Claude CLI available?`,
+        timestamp: Date.now(),
+      })
+      cacheMessages()
+      return
+    }
 
     const eventSource = new EventSource('/api/ai/chat/stream')
     let currentAssistantMsg: ChatMessage | null = null
@@ -105,16 +131,33 @@ export function useAiChat() {
         })
       }
 
+      if (event.type === 'error') {
+        state.value.messages.push({
+          id: `error-${Date.now()}`,
+          role: 'error',
+          content: event.message || 'An error occurred',
+          timestamp: Date.now(),
+        })
+      }
+
       if (event.type === 'done' || event.type === 'error') {
         state.value.isStreaming = false
         currentAssistantMsg = null
         eventSource.close()
+        cacheMessages()
       }
     }
 
     eventSource.onerror = () => {
       state.value.isStreaming = false
+      state.value.messages.push({
+        id: `error-${Date.now()}`,
+        role: 'error',
+        content: 'Connection lost. The AI session may have ended.',
+        timestamp: Date.now(),
+      })
       eventSource.close()
+      cacheMessages()
     }
   }
 

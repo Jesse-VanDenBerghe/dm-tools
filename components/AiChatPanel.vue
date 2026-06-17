@@ -107,10 +107,15 @@ const templates = [
           <div v-else-if="msg.role === 'proposal'" class="msg msg-proposal">
             <AiProposalCard :proposal-id="msg.proposalId!" />
           </div>
+
+          <div v-else-if="msg.role === 'error'" class="msg msg-error">
+            <div class="msg-bubble msg-bubble-error">{{ msg.content }}</div>
+          </div>
         </template>
 
         <div v-if="state.isStreaming" class="streaming-indicator">
           <span class="dot" /><span class="dot" /><span class="dot" />
+          <span class="streaming-label">Claude is thinking...</span>
         </div>
       </div>
 
@@ -187,6 +192,7 @@ const templates = [
 .msg-assistant { align-self: flex-start; max-width: 90%; }
 .msg-tool { align-self: flex-start; max-width: 90%; }
 .msg-proposal { align-self: flex-start; width: 100%; }
+.msg-error { align-self: flex-start; max-width: 90%; }
 
 .msg-bubble {
   border-radius: 12px; padding: 10px 14px; font-size: 13px; line-height: 1.6;
@@ -211,7 +217,17 @@ const templates = [
 }
 .tool-icon { color: var(--accent); }
 
-.streaming-indicator { display: flex; gap: 4px; align-self: flex-start; padding: 8px 12px; }
+.msg-bubble-error {
+  background: var(--red-bg); border: 1px solid var(--red);
+  border-radius: 12px 12px 12px 4px; color: var(--red);
+  font-size: 12px; padding: 10px 14px; line-height: 1.6;
+}
+.streaming-indicator {
+  display: flex; gap: 6px; align-items: center; align-self: flex-start;
+  padding: 10px 14px; background: var(--bg-tertiary); border: 1px solid var(--border);
+  border-radius: 12px;
+}
+.streaming-label { font-size: 12px; color: var(--text-muted); margin-left: 4px; }
 .dot {
   width: 6px; height: 6px; border-radius: 50%; background: var(--text-muted);
   animation: blink 1.4s infinite;
