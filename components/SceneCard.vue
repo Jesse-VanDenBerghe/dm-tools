@@ -106,9 +106,11 @@ const leftBorderColor = computed(() =>
 )
 
 const linkedEntities = computed(() => {
-  const raw = props.scene.data.linkedEntities
-  if (!Array.isArray(raw)) return []
-  return (raw as string[]).map((w) => w.replace(/^\[\[|\]\]$/g, ''))
+  const body = props.scene.body ?? ''
+  const matches = body.match(/\[\[([^\]]+)\]\]/g)
+  if (!matches) return []
+  const unique = new Set(matches.map(m => m.replace(/^\[\[|\]\]$/g, '')))
+  return [...unique]
 })
 
 // Truncated body excerpt

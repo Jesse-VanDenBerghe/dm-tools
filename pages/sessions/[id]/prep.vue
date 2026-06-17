@@ -108,11 +108,11 @@ async function resolveLinkedEntities() {
   const allLinked = new Set<string>()
   for (const slug of targetSlugs) {
     const sceneData = sceneDataMap.value[slug]
-    if (!sceneData?.data.linkedEntities) continue
-    const raw = sceneData.data.linkedEntities as string[]
-    for (const wikilink of raw) {
-      const entitySlug = wikilink.replace(/^\[\[|\]\]$/g, '')
-      allLinked.add(entitySlug)
+    if (!sceneData?.body) continue
+    const matches = sceneData.body.match(/\[\[([^\]]+)\]\]/g)
+    if (!matches) continue
+    for (const m of matches) {
+      allLinked.add(m.replace(/^\[\[|\]\]$/g, ''))
     }
   }
 
