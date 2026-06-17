@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { MessageSquare, Plus, ChevronDown, Send, Trash2, ImagePlus, X } from '@lucide/vue'
+import { MessageSquare, Plus, ChevronDown, Send, Trash2, ImagePlus, X, Link } from '@lucide/vue'
 import { marked } from 'marked'
 
 marked.setOptions({ breaks: true, gfm: true })
@@ -106,6 +106,39 @@ const templates = [
   { id: 'flesh-out-entity', label: 'Flesh Out', icon: '+' },
   { id: 'generate-scene', label: 'Scene', icon: '#' },
 ]
+
+const attachingImageId = ref<string | null>(null)
+const attachingImageFilename = ref<string | null>(null)
+const entitySearchQuery = ref('')
+const entitySearchResults = ref<Array<{ entityType: string; slug: string; data: { name: string } }>>([])
+const showEntityPicker = ref(false)
+
+async function searchEntities(query: string) {
+  if (!query.trim()) {
+    entitySearchResults.value = []
+    return
+  }
+  entitySearchResults.value = await $fetch('/api/vault/search', { params: { q: query } })
+}
+
+async function attachImageToEntity(imageId: string, entityType: string, slug: string, originalFilename: string) {
+  const ext = originalFilename.includes('.') ? originalFilename.split('.').pop() : 'png'
+  await $fetch(`/api/vault/entities/${entityType}/${slug}/attach-image`, {
+    method: 'POST',
+    body: { uploadId: imageId, filename: `image-${Date.now()}.${ext}` },
+  })
+  showEntityPicker.value = false
+  attachingImageId.value = null
+  attachingImageFilename.value = null
+  entitySearchQuery.value = ''
+  entitySearchResults.value = []
+}
+
+function openEntityPicker(imageId: string, filename: string) {
+  attachingImageId.value = imageId
+  attachingImageFilename.value = filename
+  showEntityPicker.value = true
+}
 </script>
 
 <template>
@@ -165,6 +198,14 @@ const templates = [
               </div>
               {{ msg.content }}
             </div>
+            <button
+              v-if="msg.images?.length && !brokenImages.has(msg.images[0].id)"
+              class="attach-button"
+              @click="openEntityPicker(msg.images[0].id, msg.images[0].filename)"
+            >
+              <Link :size="14" />
+              Attach to entity
+            </button>
           </div>
 
           <div v-else-if="msg.role === 'assistant'" class="msg msg-assistant">
@@ -241,6 +282,32 @@ const templates = [
       </div>
     </aside>
   </Transition>
+
+  <div v-if="showEntityPicker" class="entity-picker-overlay" @click.self="showEntityPicker = false">
+    <div class="entity-picker">
+      <h4>Attach image to entity</h4>
+      <input
+        v-model="entitySearchQuery"
+        class="entity-search-input"
+        placeholder="Search entities..."
+        @input="searchEntities(entitySearchQuery)"
+      />
+      <div class="entity-search-results">
+        <button
+          v-for="entity in entitySearchResults"
+          :key="`${entity.entityType}-${entity.slug}`"
+          class="entity-result"
+          @click="attachImageToEntity(attachingImageId!, entity.entityType, entity.slug, attachingImageFilename!)"
+        >
+          <span class="entity-type-badge">{{ entity.entityType }}</span>
+          {{ entity.data.name }}
+        </button>
+        <div v-if="entitySearchQuery && !entitySearchResults.length" class="no-results">
+          No entities found
+        </div>
+      </div>
+    </div>
+  </div>
 </template>
 
 <style scoped>
@@ -473,5 +540,96 @@ const templates = [
   color: var(--text-muted);
   font-size: 0.85em;
   font-style: italic;
+}
+.attach-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  background: none;
+  border: none;
+  color: var(--text-muted);
+  font-size: 0.8em;
+  cursor: pointer;
+  padding: 2px 6px;
+  border-radius: 4px;
+  margin-top: 4px;
+  align-self: flex-end;
+}
+.attach-button:hover {
+  color: var(--text-primary);
+  background: var(--bg-tertiary);
+}
+</style>
+
+<style>
+.entity-picker-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.5);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 1000;
+}
+.entity-picker {
+  background: var(--bg-primary);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 16px;
+  width: 340px;
+  max-height: 400px;
+  display: flex;
+  flex-direction: column;
+}
+.entity-picker h4 {
+  margin: 0 0 12px;
+  color: var(--text-primary);
+}
+.entity-search-input {
+  width: 100%;
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg-secondary);
+  color: var(--text-primary);
+  font-size: 0.9em;
+  margin-bottom: 8px;
+  box-sizing: border-box;
+}
+.entity-search-results {
+  overflow-y: auto;
+  flex: 1;
+}
+.entity-result {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 8px 10px;
+  background: none;
+  border: none;
+  border-radius: 4px;
+  color: var(--text-primary);
+  cursor: pointer;
+  text-align: left;
+  font-size: 0.9em;
+}
+.entity-result:hover {
+  background: var(--bg-tertiary);
+}
+.entity-type-badge {
+  font-size: 0.75em;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: var(--accent-bg);
+  color: var(--accent);
+  text-transform: uppercase;
+  font-weight: 600;
+}
+.no-results {
+  padding: 12px;
+  color: var(--text-muted);
+  text-align: center;
+  font-size: 0.85em;
 }
 </style>
