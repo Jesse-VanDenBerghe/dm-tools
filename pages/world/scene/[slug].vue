@@ -252,7 +252,7 @@ const sceneTypes = ['combat', 'social', 'exploration', 'puzzle', 'roleplay', 'tr
 </template>
 
 <style scoped>
-.scene-builder { padding: 28px; max-width: 860px; }
+.scene-builder { padding: 28px; }
 .back-link {
   color: var(--text-muted); font-size: 13px; display: inline-flex; align-items: center;
   gap: 4px; margin-bottom: 16px; text-decoration: none;
