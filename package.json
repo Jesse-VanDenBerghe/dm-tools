@@ -12,6 +12,7 @@
     "test:run": "vitest run"
   },
   "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.29.0",
     "better-sqlite3": "^12.11.1",
     "gray-matter": "^4.0.3",
     "nuxt": "^4.4.8",
@@ -23,6 +24,7 @@
     "@types/better-sqlite3": "^7.6.13",
     "@vue/test-utils": "^2.4.11",
     "happy-dom": "^20.10.4",
+    "tsx": "^4.22.4",
     "typescript": "^6.0.3",
     "vitest": "^4.1.9"
   },

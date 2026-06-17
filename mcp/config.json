@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "dm-tools": {
+      "command": "npx",
+      "args": ["tsx", "mcp/server.ts"],
+      "cwd": "..",
+      "env": {
+        "NUXT_BASE_URL": "http://localhost:3000"
+      }
+    }
+  }
+}
