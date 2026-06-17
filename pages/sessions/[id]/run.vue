@@ -26,8 +26,8 @@ async function endSession() {
     <div class="run-layout">
       <div class="run-main">
         <div class="placeholder-section">
-          <h2>Situation Toolkit</h2>
-          <p class="placeholder">Your prepared situations as a toolkit. Activate, skip, or improvise.</p>
+          <h2>Scene Toolkit</h2>
+          <p class="placeholder">Your prepared scenes as a toolkit. Activate, skip, or improvise.</p>
         </div>
       </div>
 

@@ -1,7 +1,0 @@
-import type { Database } from '~/server/utils/db'
-
-export default defineEventHandler((event) => {
-  const db = event.context.db as Database
-  const slug = getRouterParam(event, 'slug')!
-  return db.getSceneMeta(slug)
-})
