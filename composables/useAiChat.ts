@@ -1,3 +1,10 @@
+interface Attachment {
+  id: string
+  filename: string
+  url: string
+  type: 'image' | 'pdf' | 'text'
+}
+
 interface ChatMessage {
   id: string
   role: 'user' | 'assistant' | 'tool' | 'proposal' | 'error'
@@ -5,7 +12,7 @@ interface ChatMessage {
   tool?: string
   args?: Record<string, unknown>
   proposalId?: number
-  images?: Array<{ id: string; filename: string; url: string }>
+  attachments?: Attachment[]
   timestamp: number
 }
 
@@ -19,6 +26,42 @@ interface AiChatState {
   needsScroll: boolean
 }
 
+function getAttachmentType(mimeType: string): Attachment['type'] {
+  if (mimeType.startsWith('image/')) return 'image'
+  if (mimeType === 'application/pdf') return 'pdf'
+  return 'text'
+}
+
+function parseAttachmentFromHistory(content: string): { cleanContent: string; attachment?: Attachment } {
+  const imageMatch = content.match(/\n\n\[Attached image: "([^"]+)" at [^\]]*\(upload ID: ([^)]+)\)\.[^\]]*\]$/)
+  if (imageMatch) {
+    const [, filename, uploadId] = imageMatch
+    return {
+      cleanContent: content.slice(0, imageMatch.index),
+      attachment: { id: uploadId, filename, url: `/api/ai/upload/${uploadId}`, type: 'image' },
+    }
+  }
+
+  const pdfMatch = content.match(/\n\n\[Attached PDF: "([^"]+)" at [^\]]*\(upload ID: ([^)]+)\)\.[^\]]*\]$/)
+  if (pdfMatch) {
+    const [, filename, uploadId] = pdfMatch
+    return {
+      cleanContent: content.slice(0, pdfMatch.index),
+      attachment: { id: uploadId, filename, url: `/api/ai/upload/${uploadId}`, type: 'pdf' },
+    }
+  }
+
+  const fileMatch = content.match(/\n\n\[Attached file: "([^"]+)" at [^\]]*\(upload ID: ([^)]+)\)\.[^\]]*\]$/)
+  if (fileMatch) {
+    const [, filename, uploadId] = fileMatch
+    return {
+      cleanContent: content.slice(0, fileMatch.index),
+      attachment: { id: uploadId, filename, url: `/api/ai/upload/${uploadId}`, type: 'text' },
+    }
+  }
+
+  return { cleanContent: content }
+}
 
 export function useAiChat() {
   const state = useState<AiChatState>('aiChat', () => ({
@@ -46,14 +89,13 @@ export function useAiChat() {
 
       state.value.messages = history.map((msg, i) => {
         let content = msg.content
-        let images: ChatMessage['images']
+        let attachments: Attachment[] | undefined
 
         if (msg.role === 'user') {
-          const match = content.match(/\n\n\[Attached image: "([^"]+)" at [^\]]*\(upload ID: ([^)]+)\)\.[^\]]*\]$/)
-          if (match) {
-            content = content.slice(0, match.index)
-            const [, filename, uploadId] = match
-            images = [{ id: uploadId, filename, url: `/api/ai/upload/${uploadId}` }]
+          const parsed = parseAttachmentFromHistory(content)
+          content = parsed.cleanContent
+          if (parsed.attachment) {
+            attachments = [parsed.attachment]
           }
         }
 
@@ -64,7 +106,7 @@ export function useAiChat() {
           tool: msg.tool,
           args: msg.args,
           proposalId: msg.proposalId,
-          images,
+          attachments,
           timestamp: msg.timestamp ? new Date(msg.timestamp).getTime() : i,
         }
       })
@@ -108,9 +150,9 @@ export function useAiChat() {
     }
   }
 
-  async function uploadImage(file: File): Promise<{ id: string; filename: string }> {
+  async function uploadFile(file: File): Promise<{ id: string; filename: string }> {
     const formData = new FormData()
-    formData.append('image', file)
+    formData.append('file', file)
     const result = await $fetch<{ id: string; filename: string }>('/api/ai/upload', {
       method: 'POST',
       body: formData,
@@ -118,22 +160,27 @@ export function useAiChat() {
     return result
   }
 
-  async function sendMessage(message: string, templateId?: string, image?: File) {
+  async function sendMessage(message: string, templateId?: string, file?: File) {
     if (!state.value.activeConversationId) return
 
-    let imageId: string | undefined
-    let messageImages: ChatMessage['images']
+    let fileId: string | undefined
+    let messageAttachments: Attachment[] | undefined
 
-    if (image) {
+    if (file) {
       try {
-        const uploaded = await uploadImage(image)
-        imageId = uploaded.id
-        messageImages = [{ id: uploaded.id, filename: uploaded.filename, url: `/api/ai/upload/${uploaded.id}` }]
+        const uploaded = await uploadFile(file)
+        fileId = uploaded.id
+        messageAttachments = [{
+          id: uploaded.id,
+          filename: uploaded.filename,
+          url: `/api/ai/upload/${uploaded.id}`,
+          type: getAttachmentType(file.type),
+        }]
       } catch (err) {
         state.value.messages.push({
           id: `error-${Date.now()}`,
           role: 'error',
-          content: `Failed to upload image: ${err instanceof Error ? err.message : 'Unknown error'}`,
+          content: `Failed to upload file: ${err instanceof Error ? err.message : 'Unknown error'}`,
           timestamp: Date.now(),
         })
         return
@@ -144,7 +191,7 @@ export function useAiChat() {
       id: `user-${Date.now()}`,
       role: 'user',
       content: message,
-      images: messageImages,
+      attachments: messageAttachments,
       timestamp: Date.now(),
     })
 
@@ -155,7 +202,7 @@ export function useAiChat() {
         conversationId: state.value.activeConversationId,
         message,
         templateId,
-        imageId,
+        fileId,
       })
     } catch (err) {
       state.value.isStreaming = false
@@ -257,7 +304,7 @@ export function useAiChat() {
     switchConversation,
     deleteConversation,
     sendMessage,
-    uploadImage,
+    uploadFile,
     toggle,
     openProposalReview,
     closeProposalReview,
