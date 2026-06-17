@@ -87,7 +87,7 @@ async function create() {
   saving.value = true
   error.value = ''
 
-  const data: Record<string, unknown> = { name: trimmedName }
+  const data: Record<string, unknown> = { name: trimmedName, slug }
 
   for (const field of fields) {
     const val = fieldValues.value[field.key]?.trim()
@@ -128,7 +128,7 @@ async function create() {
           required
           autofocus
         />
-        <span v-if="name.trim()" class="slug-preview">slug: {{ slugify(name.trim()) }}</span>
+
       </div>
 
       <div v-for="field in fields" :key="field.key" class="form-group">
@@ -214,7 +214,6 @@ h1 { font-size: 22px; font-weight: 700; margin-bottom: 24px; }
 .form-group textarea { resize: vertical; line-height: 1.6; }
 .form-group select { cursor: pointer; }
 
-.slug-preview { font-size: 11px; color: var(--text-muted); }
 
 .tags-input { display: flex; flex-direction: column; gap: 6px; }
 .tag-list { display: flex; gap: 5px; flex-wrap: wrap; }

@@ -41,17 +41,17 @@ const entitySearch = ref('')
 const searchResults = ref<Array<{ slug: string; entityType: string; data: Record<string, unknown> }>>([])
 const showSearchDropdown = ref(false)
 
-function resolveEntityTypes(slugs: string[]) {
-  for (const s of slugs) {
-    if (entityTypes.value[s]) continue
-    api.get<{ entityType: string }>(`/api/vault/resolve/${s}`)
-      .then(r => { entityTypes.value[s] = r.entityType })
+function resolveEntityTypes(names: string[]) {
+  for (const name of names) {
+    if (entityTypes.value[name]) continue
+    api.get<{ entityType: string }>(`/api/vault/resolve/${encodeURIComponent(name)}`)
+      .then(r => { entityTypes.value[name] = r.entityType })
       .catch(() => {})
   }
 }
 
-function entityChipColor(entitySlug: string) {
-  const type = entityTypes.value[entitySlug]
+function entityChipColor(entityName: string) {
+  const type = entityTypes.value[entityName]
   if (!type) return {}
   const colors = useEntityColor(type)
   return { color: colors.value.color, borderColor: colors.value.color }
@@ -68,10 +68,10 @@ async function searchEntities() {
   showSearchDropdown.value = searchResults.value.length > 0
 }
 
-function addEntity(entitySlug: string, type?: string) {
-  if (!linkedEntities.value.includes(entitySlug)) {
-    linkedEntities.value.push(entitySlug)
-    if (type) entityTypes.value[entitySlug] = type
+function addEntity(entityName: string, type?: string) {
+  if (!linkedEntities.value.includes(entityName)) {
+    linkedEntities.value.push(entityName)
+    if (type) entityTypes.value[entityName] = type
     scheduleSave()
   }
   entitySearch.value = ''
@@ -79,13 +79,13 @@ function addEntity(entitySlug: string, type?: string) {
   showSearchDropdown.value = false
 }
 
-function removeEntity(entitySlug: string) {
-  linkedEntities.value = linkedEntities.value.filter(e => e !== entitySlug)
+function removeEntity(entityName: string) {
+  linkedEntities.value = linkedEntities.value.filter(e => e !== entityName)
   scheduleSave()
 }
 
-function openEntitySlideOver(entitySlug: string) {
-  api.get<{ entityType: string; slug: string }>(`/api/vault/resolve/${entitySlug}`)
+function openEntitySlideOver(entityName: string) {
+  api.get<{ entityType: string; slug: string }>(`/api/vault/resolve/${encodeURIComponent(entityName)}`)
     .then(resolved => slideOver.open(resolved.entityType, resolved.slug))
     .catch(() => {})
 }
@@ -135,7 +135,6 @@ const sceneTypes = ['combat', 'social', 'exploration', 'puzzle', 'roleplay', 'tr
           placeholder="Scene name..."
           @input="scheduleSave"
         />
-        <div class="slug-preview">slug: {{ slug }}</div>
       </div>
       <div class="header-actions">
         <a v-if="obsidianUri" :href="obsidianUri" class="btn-action"><ExternalLink :size="14" /> Open in Obsidian</a>
@@ -180,7 +179,7 @@ const sceneTypes = ['combat', 'social', 'exploration', 'puzzle', 'roleplay', 'tr
             v-for="r in searchResults"
             :key="r.slug"
             class="search-result"
-            @mousedown.prevent="addEntity(r.slug, r.entityType)"
+            @mousedown.prevent="addEntity(String(r.data.name), r.entityType)"
           >
             <span class="result-name">{{ r.data.name }}</span>
             <span class="result-type">{{ r.entityType }}</span>
@@ -226,7 +225,7 @@ const sceneTypes = ['combat', 'social', 'exploration', 'puzzle', 'roleplay', 'tr
   transition: border-bottom-color var(--transition-fast);
 }
 .name-input:focus { border-bottom-color: var(--accent); box-shadow: none; }
-.slug-preview { color: var(--text-muted); font-size: 11px; margin-top: 4px; }
+
 .header-actions { display: flex; gap: 6px; flex-shrink: 0; margin-left: 16px; }
 .btn-action {
   background: var(--bg-tertiary); border: 1px solid var(--border); border-radius: var(--radius-md);

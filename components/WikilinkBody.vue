@@ -60,7 +60,7 @@ async function resolveAndColor() {
   const slugs = extractSlugs()
   for (const slug of slugs) {
     try {
-      const resolved = await api.get<{ entityType: string; slug: string }>(`/api/vault/resolve/${slug}`)
+      const resolved = await api.get<{ entityType: string; slug: string }>(`/api/vault/resolve/${encodeURIComponent(slug)}`)
       resolvedTypes.value[slug] = resolved.entityType
     } catch {
       resolvedTypes.value[slug] = ''
@@ -89,7 +89,7 @@ async function openLink(slug: string) {
     slideOver.open(entityType, slug)
   } else {
     try {
-      const resolved = await api.get<{ entityType: string; slug: string }>(`/api/vault/resolve/${slug}`)
+      const resolved = await api.get<{ entityType: string; slug: string }>(`/api/vault/resolve/${encodeURIComponent(slug)}`)
       resolvedTypes.value[slug] = resolved.entityType
       slideOver.open(resolved.entityType, resolved.slug)
     } catch {}

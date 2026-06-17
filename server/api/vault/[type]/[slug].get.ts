@@ -20,11 +20,12 @@ export default defineEventHandler(async (event) => {
 
   try {
     const entity = await vault.readEntity(type, slug)
+    const name = String(entity.data.name ?? slug)
 
     const vaultPath = appDb.getSetting('vault_path') ?? ''
     const vaultName = basename(vaultPath)
     const typeDir = TYPE_DIRS[type] ?? type
-    const filePath = `${campaign.vaultSubPath}/${typeDir}/${slug}`
+    const filePath = `${campaign.vaultSubPath}/${typeDir}/${name}`
     const obsidianUri = `obsidian://open?vault=${encodeURIComponent(vaultName)}&file=${encodeURIComponent(filePath)}`
 
     return { ...entity, entityType: type, obsidianUri }

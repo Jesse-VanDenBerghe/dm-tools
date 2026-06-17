@@ -93,6 +93,7 @@ export function buildPrompt(opts: {
     campaign_name: opts.campaignName,
     user_input: opts.userInput,
   })
+  prompt += `\n\nIMPORTANT: When writing wikilinks in entity bodies or frontmatter, always use the entity's display name, NOT the slug. For example, write [[Mother Tusk]] not [[mother-tusk]], and [[Icewind Dale]] not [[icewind-dale]]. The slug field is only used for API routing -- wikilinks must use the human-readable name to match the filename in the vault.`
   if (opts.imageContext) {
     prompt += `\n\n[Attached image: "${opts.imageContext.filename}" at ${opts.imageContext.path} (upload ID: ${opts.imageContext.id}). You can reference this ID in attachImage.sourceId when proposing entity updates.]`
   }

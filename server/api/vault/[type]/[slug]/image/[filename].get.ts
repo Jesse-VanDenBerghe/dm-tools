@@ -1,5 +1,5 @@
 import { existsSync, createReadStream } from 'fs'
-import { join, extname } from 'path'
+import { extname } from 'path'
 import type { VaultService } from '~/server/utils/vault'
 
 const MIME_TYPES: Record<string, string> = {
@@ -10,13 +10,15 @@ const MIME_TYPES: Record<string, string> = {
   '.gif': 'image/gif',
 }
 
-export default defineEventHandler((event) => {
+export default defineEventHandler(async (event) => {
   const vault = event.context.vault as VaultService
   const type = getRouterParam(event, 'type')!
   const slug = getRouterParam(event, 'slug')!
   const filename = getRouterParam(event, 'filename')!
 
-  const imagePath = vault.entityImagePath(type, slug, filename)
+  const entity = await vault.readEntity(type, slug)
+  const name = String(entity.data.name ?? slug)
+  const imagePath = vault.entityImagePath(type, name, filename)
 
   if (!existsSync(imagePath)) {
     throw createError({ statusCode: 404, statusMessage: 'Image not found' })

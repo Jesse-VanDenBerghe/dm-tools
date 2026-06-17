@@ -27,6 +27,10 @@ const proposal = ref<{
 } | null>(null)
 
 const changes = ref<Change[]>([])
+const entityName = computed(() => {
+  const nameChange = changes.value.find(c => c.field === 'name')
+  return nameChange ? String(nameChange.new) : proposal.value?.slug ?? ''
+})
 const decisions = ref<Map<string, FieldDecision>>(new Map())
 const editedValues = ref<Map<string, string>>(new Map())
 const bodyViewMode = ref<'edit' | 'view'>('view')
@@ -118,7 +122,7 @@ function onFieldInput(field: string, event: Event) {
         <span class="overlay-badge" :style="{ color: entityColor.color, background: entityColor.bg }">
           {{ proposal.entityType }}
         </span>
-        {{ proposal.slug }}
+        {{ entityName }}
       </div>
       <span v-if="proposal.status === 'pending'" class="overlay-status">Pending review</span>
       <div class="overlay-actions">

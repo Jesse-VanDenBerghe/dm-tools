@@ -11,6 +11,7 @@ function createVault() {
   mkdirSync(join(TEST_VAULT, 'world', 'factions'), { recursive: true })
   mkdirSync(join(TEST_VAULT, 'world', 'items'), { recursive: true })
   mkdirSync(join(TEST_VAULT, 'world', 'lore'), { recursive: true })
+  mkdirSync(join(TEST_VAULT, 'world', 'scenes'), { recursive: true })
   mkdirSync(join(TEST_VAULT, 'sessions'), { recursive: true })
   mkdirSync(join(TEST_VAULT, 'templates'), { recursive: true })
   mkdirSync(join(TEST_VAULT, '_config'), { recursive: true })
@@ -28,7 +29,20 @@ describe('VaultService', () => {
     rmSync(TEST_VAULT, { recursive: true, force: true })
   })
 
-  it('creates and reads an entity', async () => {
+  it('creates files named by entity name with slug in frontmatter', async () => {
+    const data = { type: 'npc', name: 'Goblin King', tags: ['villain'], status: 'alive' }
+    const body = '# Goblin King\n\nDescription here.'
+    await vault.writeEntity('npc', 'goblin-king', data, body)
+
+    const expectedPath = join(TEST_VAULT, 'world', 'npcs', 'Goblin King.md')
+    expect(existsSync(expectedPath)).toBe(true)
+
+    const content = readFileSync(expectedPath, 'utf-8')
+    expect(content).toContain('slug: goblin-king')
+    expect(content).toContain('name: Goblin King')
+  })
+
+  it('reads entity by slug via frontmatter lookup', async () => {
     const data = { type: 'npc', name: 'Goblin King', tags: ['villain'], status: 'alive' }
     const body = '# Goblin King\n\nDescription here.'
     await vault.writeEntity('npc', 'goblin-king', data, body)
@@ -36,6 +50,18 @@ describe('VaultService', () => {
     const entity = await vault.readEntity('npc', 'goblin-king')
     expect(entity.data.name).toBe('Goblin King')
     expect(entity.data.type).toBe('npc')
+    expect(entity.slug).toBe('goblin-king')
+    expect(entity.body).toContain('Description here.')
+  })
+
+  it('reads entity by name directly', async () => {
+    const data = { type: 'npc', name: 'Goblin King', tags: ['villain'], status: 'alive' }
+    const body = '# Goblin King\n\nDescription here.'
+    await vault.writeEntity('npc', 'goblin-king', data, body)
+
+    const entity = await vault.readEntityByName('npc', 'Goblin King')
+    expect(entity.data.name).toBe('Goblin King')
+    expect(entity.slug).toBe('goblin-king')
     expect(entity.body).toContain('Description here.')
   })
 
@@ -46,6 +72,7 @@ describe('VaultService', () => {
     const npcs = await vault.listEntities('npc')
     expect(npcs).toHaveLength(2)
     expect(npcs.map(e => e.data.name).sort()).toEqual(['Goblin King', 'Maren'])
+    expect(npcs.map(e => e.slug).sort()).toEqual(['goblin-king', 'maren'])
   })
 
   it('updates an existing entity', async () => {
@@ -55,11 +82,32 @@ describe('VaultService', () => {
     const entity = await vault.readEntity('npc', 'goblin-king')
     expect(entity.data.status).toBe('dead')
     expect(entity.body).toContain('Updated body.')
+
+    // Should still be only one file
+    const npcs = await vault.listEntities('npc')
+    expect(npcs).toHaveLength(1)
   })
 
-  it('deletes an entity', async () => {
+  it('renames file when entity name changes', async () => {
+    await vault.writeEntity('npc', 'goblin-king', { type: 'npc', name: 'Goblin King', status: 'alive' }, 'Original.')
+    await vault.writeEntity('npc', 'goblin-king', { type: 'npc', name: 'Hobgoblin King', status: 'alive' }, 'Renamed.')
+
+    const oldPath = join(TEST_VAULT, 'world', 'npcs', 'Goblin King.md')
+    const newPath = join(TEST_VAULT, 'world', 'npcs', 'Hobgoblin King.md')
+    expect(existsSync(oldPath)).toBe(false)
+    expect(existsSync(newPath)).toBe(true)
+
+    const entity = await vault.readEntity('npc', 'goblin-king')
+    expect(entity.data.name).toBe('Hobgoblin King')
+    expect(entity.body).toContain('Renamed.')
+  })
+
+  it('deletes an entity by slug', async () => {
     await vault.writeEntity('npc', 'goblin-king', { type: 'npc', name: 'Goblin King' }, '')
     await vault.deleteEntity('npc', 'goblin-king')
+
+    const expectedPath = join(TEST_VAULT, 'world', 'npcs', 'Goblin King.md')
+    expect(existsSync(expectedPath)).toBe(false)
 
     await expect(vault.readEntity('npc', 'goblin-king')).rejects.toThrow()
   })
@@ -82,13 +130,7 @@ describe('VaultService', () => {
     expect(results).toHaveLength(2)
   })
 
-  it('resolves entity path for each type', () => {
-    expect(vault.entityPath('npc', 'goblin-king')).toBe(join(TEST_VAULT, 'world', 'npcs', 'goblin-king.md'))
-    expect(vault.entityPath('location', 'thornfield')).toBe(join(TEST_VAULT, 'world', 'locations', 'thornfield.md'))
-    expect(vault.entityPath('session', 'session-001')).toBe(join(TEST_VAULT, 'sessions', 'session-001.md'))
-  })
-
-  it('attaches an image to an entity', async () => {
+  it('attaches an image to an entity using name-based path', async () => {
     await vault.writeEntity('location', 'test-cave', { type: 'location', name: 'Test Cave', tags: [] }, 'A dark cave.')
 
     const sourceDir = join(TEST_VAULT, '_tmp')
@@ -98,11 +140,13 @@ describe('VaultService', () => {
 
     await vault.attachImage('location', 'test-cave', sourcePath, 'map.png')
 
-    const expectedImagePath = join(TEST_VAULT, 'world', 'locations', 'test-cave', 'map.png')
+    // Image should be stored under entity NAME directory, not slug
+    const expectedImagePath = join(TEST_VAULT, 'world', 'locations', 'Test Cave', 'map.png')
     expect(existsSync(expectedImagePath)).toBe(true)
     expect(readFileSync(expectedImagePath).toString()).toBe('fake-png')
 
     const entity = await vault.readEntity('location', 'test-cave')
     expect(entity.data.image).toBe('map.png')
+    expect(entity.body).toContain('![map.png](Test Cave/map.png)')
   })
 })

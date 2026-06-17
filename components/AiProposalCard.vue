@@ -16,7 +16,12 @@ const { data: proposal } = await useAsyncData(`proposal-${props.proposalId}`, ()
 
 const changes = computed(() => {
   if (!proposal.value) return []
-  return JSON.parse(proposal.value.changes) as Array<{ field: string }>
+  return JSON.parse(proposal.value.changes) as Array<{ field: string; new: unknown }>
+})
+
+const entityName = computed(() => {
+  const nameChange = changes.value.find(c => c.field === 'name')
+  return nameChange ? String(nameChange.new) : proposal.value?.slug ?? ''
 })
 
 const entityType = computed(() => proposal.value?.entityType ?? '')
@@ -29,7 +34,7 @@ const entityColor = useEntityColor(entityType)
       <span class="proposal-badge" :style="{ color: entityColor.color, background: entityColor.bg }">
         {{ proposal.entityType }}
       </span>
-      <span class="proposal-entity">{{ proposal.slug }}</span>
+      <span class="proposal-entity">{{ entityName }}</span>
     </div>
     <div v-if="proposal.reasoning" class="proposal-reasoning">{{ proposal.reasoning }}</div>
     <div class="proposal-chips">

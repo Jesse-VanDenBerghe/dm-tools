@@ -30,7 +30,7 @@ server.tool(
   'Read a single entity from the vault (frontmatter + body)',
   {
     entityType: z.enum(['npc', 'location', 'faction', 'item', 'lore', 'scene']),
-    slug: z.string().describe('The entity slug (filename without .md)'),
+    slug: z.string().describe('The entity slug (URL-safe identifier from frontmatter, not the filename)'),
   },
   async ({ entityType, slug }) => {
     const entity = await apiGet(`/api/vault/${entityType}/${slug}`)
@@ -69,7 +69,7 @@ server.tool(
   'Propose changes to an entity for the DM to review. For new entities, set all old values to null. Use attachImage to associate an uploaded image with the entity.',
   {
     entityType: z.enum(['npc', 'location', 'faction', 'item', 'lore', 'scene']),
-    slug: z.string().describe('Entity slug (existing or proposed for new entities)'),
+    slug: z.string().describe('Entity slug (URL-safe identifier, e.g. "goblin-king" for an entity named "Goblin King")'),
     changes: z.array(z.object({
       field: z.string().describe('Frontmatter field name, or "body" for the markdown body'),
       old: z.unknown().describe('Current value (null for new fields/entities)'),

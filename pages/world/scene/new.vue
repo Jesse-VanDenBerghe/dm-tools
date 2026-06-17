@@ -41,7 +41,7 @@ async function create() {
   saving.value = true
   error.value = ''
 
-  const data: Record<string, unknown> = { name: trimmedName }
+  const data: Record<string, unknown> = { name: trimmedName, slug }
   if (sceneType.value) data.sceneType = sceneType.value
   if (tags.value.length) data.tags = tags.value
 
@@ -78,7 +78,7 @@ async function create() {
           required
           autofocus
         />
-        <span v-if="name.trim()" class="slug-preview">slug: {{ slugify(name.trim()) }}</span>
+
       </div>
 
       <div class="form-group">
@@ -150,7 +150,6 @@ h1 { font-size: 24px; font-weight: 600; margin-bottom: 24px; }
 .form-group textarea { resize: vertical; line-height: 1.6; }
 .form-group select { cursor: pointer; }
 
-.slug-preview { font-size: 11px; color: var(--text-muted); }
 
 .tags-input { display: flex; flex-direction: column; gap: 6px; }
 .tag-list { display: flex; gap: 4px; flex-wrap: wrap; }
