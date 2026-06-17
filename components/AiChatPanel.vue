@@ -57,13 +57,13 @@ function onImageError(imageId: string) {
   brokenImages.value.add(imageId)
 }
 
-async function handleSend(templateId?: string) {
+async function handleSend() {
   const msg = messageInput.value.trim()
   if (!msg && !pendingFile.value) return
   const file = pendingFile.value
   clearPendingFile()
   messageInput.value = ''
-  await sendMessage(msg, templateId, file || undefined)
+  await sendMessage(msg, undefined, file || undefined)
 }
 
 async function handleNewConversation() {
@@ -106,12 +106,6 @@ function confirmDeleteConversation(id: number, label: string) {
     switcherOpen.value = false
   }
 }
-
-const templates = [
-  { id: 'generate-npc', label: 'Generate NPC', icon: '*' },
-  { id: 'flesh-out-entity', label: 'Flesh Out', icon: '+' },
-  { id: 'generate-scene', label: 'Scene', icon: '#' },
-]
 
 const attachingImageId = ref<string | null>(null)
 const attachingImageFilename = ref<string | null>(null)
@@ -257,16 +251,6 @@ function openEntityPicker(imageId: string, filename: string) {
           style="display: none"
           @change="onFileSelect"
         />
-        <div class="quick-actions">
-          <button
-            v-for="tpl in templates"
-            :key="tpl.id"
-            class="quick-action"
-            @click="handleSend(tpl.id)"
-          >
-            {{ tpl.icon }} {{ tpl.label }}
-          </button>
-        </div>
         <div v-if="pendingFile" class="file-preview">
           <template v-if="pendingFileUrl">
             <img :src="pendingFileUrl" alt="Upload preview" class="file-preview-image" />
@@ -335,13 +319,14 @@ function openEntityPicker(imageId: string, filename: string) {
 
 <style scoped>
 .chat-panel {
-  width: 680px; background: var(--bg-secondary);
+  background: var(--bg-secondary);
   border-left: 1px solid var(--border);
   box-shadow: -4px 0 20px rgba(0, 0, 0, 0.3);
-  display: flex; flex-direction: column; flex-shrink: 0; height: 100vh;
+  display: flex; flex-direction: column; height: 100vh;
+  overflow: hidden;
 }
-.slide-chat-enter-active, .slide-chat-leave-active { transition: width var(--transition-base) ease-out, opacity var(--transition-base) ease-out; }
-.slide-chat-enter-from, .slide-chat-leave-to { width: 0; opacity: 0; }
+.slide-chat-enter-active, .slide-chat-leave-active { transition: flex var(--transition-base) ease-out, opacity var(--transition-base) ease-out, min-width var(--transition-base) ease-out; }
+.slide-chat-enter-from, .slide-chat-leave-to { flex: 0; min-width: 0; opacity: 0; }
 
 .chat-header {
   padding: 14px 18px; border-bottom: 1px solid var(--border);
@@ -438,14 +423,6 @@ function openEntityPicker(imageId: string, filename: string) {
 @keyframes blink { 0%, 80%, 100% { opacity: 0.3; } 40% { opacity: 1; } }
 
 .chat-input-area { border-top: 1px solid var(--border); padding: 12px 16px; flex-shrink: 0; }
-.quick-actions { display: flex; gap: 6px; margin-bottom: 10px; flex-wrap: wrap; }
-.quick-action {
-  background: var(--bg-tertiary); border: 1px solid var(--border); border-radius: 16px;
-  padding: 5px 12px; font-size: 11px; color: var(--text-secondary);
-  cursor: pointer; white-space: nowrap;
-  transition: border-color var(--transition-fast), color var(--transition-fast);
-}
-.quick-action:hover { border-color: var(--accent); color: var(--accent); }
 .chat-input-row { display: flex; gap: 8px; align-items: flex-end; }
 .chat-input {
   flex: 1; background: var(--bg-tertiary); border: 1px solid var(--border);

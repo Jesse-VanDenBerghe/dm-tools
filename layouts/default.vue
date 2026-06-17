@@ -1,5 +1,5 @@
 <template>
-  <div class="app-layout">
+  <div class="app-layout" :class="layoutClass">
     <AppSidebar />
     <main class="app-main">
       <div class="app-topbar">
@@ -22,6 +22,16 @@
 <script setup lang="ts">
 import { MessageSquare } from '@lucide/vue'
 const aiChat = useAiChat()
+const slideOver = useSlideOver()
+
+const layoutClass = computed(() => {
+  const chat = aiChat.state.value.isOpen
+  const slide = slideOver.state.value.isOpen
+  if (chat && slide) return 'panels-both'
+  if (chat) return 'panels-chat'
+  if (slide) return 'panels-slide'
+  return ''
+})
 </script>
 
 <style scoped>
@@ -31,12 +41,21 @@ const aiChat = useAiChat()
   overflow: hidden;
 }
 .app-main {
-  flex: 1;
+  flex: 65;
   display: flex;
   flex-direction: column;
   overflow: hidden;
   min-width: 0;
 }
+.panels-chat .app-main { flex: 65; }
+.panels-slide .app-main { flex: 65; }
+.panels-both .app-main { flex: 40; }
+
+.app-layout :deep(.chat-panel) { flex: 35; min-width: 350px; }
+.panels-both :deep(.chat-panel) { flex: 30; }
+
+.app-layout :deep(.slideover) { flex: 35; min-width: 350px; }
+.panels-both :deep(.slideover) { flex: 30; }
 .app-topbar {
   display: flex;
   justify-content: flex-end;

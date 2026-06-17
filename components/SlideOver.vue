@@ -61,20 +61,20 @@ const entityKey = computed(() => `${state.value.entityType}-${state.value.entity
 
 <style scoped>
 .slideover {
-  width: 680px; background: var(--bg-secondary);
+  background: var(--bg-secondary);
   border-left: 1px solid var(--border);
   box-shadow: -4px 0 16px rgba(0, 0, 0, 0.3);
   display: flex; flex-direction: column;
-  flex-shrink: 0; height: 100vh;
+  height: 100vh;
   overflow: hidden;
 }
 .slideover-inner {
-  min-width: 680px; width: 680px;
+  min-width: 0; width: 100%;
   flex: 1; overflow-y: auto;
   display: flex; flex-direction: column;
 }
-.slide-enter-active, .slide-leave-active { transition: width var(--transition-base) ease-out, opacity var(--transition-base) ease-out; }
-.slide-enter-from, .slide-leave-to { width: 0; opacity: 0; }
+.slide-enter-active, .slide-leave-active { transition: flex var(--transition-base) ease-out, opacity var(--transition-base) ease-out, min-width var(--transition-base) ease-out; }
+.slide-enter-from, .slide-leave-to { flex: 0; min-width: 0; opacity: 0; }
 .slideover-header {
   display: flex; align-items: center; gap: 8px;
   padding: 14px 18px; border-bottom: 1px solid var(--border); flex-shrink: 0;
