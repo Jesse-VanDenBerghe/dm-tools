@@ -43,11 +43,11 @@ const entityColor = useEntityColor(entityType)
 
 <style scoped>
 .proposal-card {
-  border: 1px solid var(--accent-border); border-radius: 10px;
-  background: var(--bg-primary); padding: 12px 16px; cursor: pointer;
-  transition: border-color 0.15s;
+  border: 1px solid var(--accent-border); border-radius: var(--radius-lg);
+  background: var(--bg-primary); padding: 14px 16px; cursor: pointer;
+  transition: border-color var(--transition-fast), box-shadow var(--transition-fast);
 }
-.proposal-card:hover { border-color: var(--accent); }
+.proposal-card:hover { border-color: var(--accent); box-shadow: var(--shadow-sm); }
 .proposal-card-header { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
 .proposal-badge {
   font-size: 10px; font-weight: 700; text-transform: uppercase;
@@ -66,10 +66,11 @@ const entityColor = useEntityColor(entityType)
 }
 .proposal-review-btn {
   width: 100%; background: var(--accent); color: var(--bg-primary);
-  border: none; border-radius: 6px; padding: 8px 0;
+  border: none; border-radius: var(--radius-md); padding: 9px 0;
   font-size: 12px; font-weight: 600; cursor: pointer; text-align: center;
+  transition: filter var(--transition-fast);
 }
-.proposal-review-btn:hover { filter: brightness(1.1); }
+.proposal-review-btn:hover { filter: brightness(1.15); }
 .proposal-review-btn.resolved {
   background: var(--bg-tertiary); color: var(--text-secondary);
   text-transform: capitalize;

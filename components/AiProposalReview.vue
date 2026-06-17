@@ -182,7 +182,9 @@ function onFieldInput(field: string, event: Event) {
 .overlay {
   position: fixed; inset: 0; z-index: 100;
   background: var(--bg-primary); display: flex; flex-direction: column;
+  animation: fadeIn 0.15s ease;
 }
+@keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
 .overlay-topbar {
   padding: 14px 24px; border-bottom: 1px solid var(--border);
   display: flex; align-items: center; gap: 12px;
@@ -214,9 +216,10 @@ function onFieldInput(field: string, event: Event) {
 .btn-reject-all:hover { border-color: var(--red); color: var(--red); }
 .btn-apply {
   background: var(--accent); color: var(--bg-primary); border: none;
-  border-radius: 6px; padding: 8px 20px; font-size: 13px; font-weight: 600; cursor: pointer;
+  border-radius: var(--radius-md); padding: 8px 20px; font-size: 13px; font-weight: 600; cursor: pointer;
+  transition: filter var(--transition-fast);
 }
-.btn-apply:hover { filter: brightness(1.1); }
+.btn-apply:hover { filter: brightness(1.15); }
 
 .overlay-reasoning {
   padding: 14px 24px; background: var(--bg-secondary);
@@ -251,7 +254,7 @@ function onFieldInput(field: string, event: Event) {
   display: flex; align-items: center; justify-content: center;
   cursor: pointer; color: var(--text-muted); transition: all 0.15s;
 }
-.field-btn.accept:hover, .field-btn.accept.active { color: #4caf50; border-color: #4caf50; background: #1a2a1a; }
+.field-btn.accept:hover, .field-btn.accept.active { color: var(--green); border-color: var(--green); background: var(--green-bg); }
 .field-btn.reject:hover, .field-btn.reject.active { color: var(--red); border-color: var(--red); background: var(--red-bg); }
 .field-old {
   font-size: 12px; color: var(--red); text-decoration: line-through; opacity: 0.6;
@@ -261,7 +264,7 @@ function onFieldInput(field: string, event: Event) {
 .field-new {
   font-size: 12px; width: 100%; padding: 6px 10px;
   background: var(--bg-tertiary); border: 1px solid var(--border); border-radius: 4px;
-  color: #4caf50; resize: vertical; font-family: inherit;
+  color: var(--green); resize: vertical; font-family: inherit;
 }
 .field-new.rejected { opacity: 0.4; text-decoration: line-through; color: var(--text-muted); }
 .field-edit-hint { font-size: 10px; color: var(--text-muted); margin-top: 4px; font-style: italic; }

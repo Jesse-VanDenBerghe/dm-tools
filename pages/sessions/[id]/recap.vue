@@ -41,13 +41,26 @@ const { data: session } = await useAsyncData(`session-${sessionId}`, () =>
 </template>
 
 <style scoped>
-.recap-page { padding: 24px; }
-.phase-header { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 24px; }
-h1 { font-size: 20px; font-weight: 600; margin-bottom: 4px; }
-.phase-badge { font-size: 11px; text-transform: uppercase; padding: 2px 10px; border-radius: 10px; }
-.phase-badge.recap { background: var(--purple-bg); color: var(--purple); }
-.next-btn { background: var(--accent-bg); border: 1px solid var(--accent-border); color: var(--accent); padding: 8px 20px; border-radius: 6px; font-size: 13px; display: inline-block; }
-.placeholder-section { background: var(--bg-secondary); border: 1px solid var(--border); border-radius: 8px; padding: 20px; margin-bottom: 16px; }
-.placeholder-section h2 { font-size: 15px; font-weight: 600; margin-bottom: 8px; }
+.recap-page { padding: 28px; max-width: 860px; }
+.phase-header { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 28px; }
+h1 { font-size: 20px; font-weight: 700; margin-bottom: 6px; }
+.phase-badge {
+  font-size: 10px; text-transform: uppercase; padding: 3px 10px;
+  border-radius: 10px; font-weight: 600; letter-spacing: 0.5px;
+  display: inline-block;
+}
+.phase-badge.recap { background: var(--purple-bg); color: var(--purple); border: 1px solid #2a2238; }
+.next-btn {
+  background: var(--accent-bg); border: 1px solid var(--accent-border); color: var(--accent);
+  padding: 9px 22px; border-radius: var(--radius-md); font-size: 13px; font-weight: 500;
+  display: inline-block; text-decoration: none;
+  transition: border-color var(--transition-fast);
+}
+.next-btn:hover { border-color: var(--accent); text-decoration: none; }
+.placeholder-section {
+  background: var(--bg-secondary); border: 1px solid var(--border);
+  border-radius: var(--radius-lg); padding: 22px; margin-bottom: 14px;
+}
+.placeholder-section h2 { font-size: 14px; font-weight: 600; margin-bottom: 8px; color: var(--text-primary); }
 .placeholder { color: var(--text-muted); font-size: 13px; font-style: italic; }
 </style>

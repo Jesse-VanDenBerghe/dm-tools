@@ -54,13 +54,14 @@ const singularLabels: Record<string, string> = {
 <style scoped>
 .entity-list-page { padding: 32px; }
 .page-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 24px; }
-h1 { font-size: 24px; font-weight: 600; }
+h1 { font-size: 22px; font-weight: 700; }
 .btn-new {
   background: var(--accent-bg); border: 1px solid var(--accent-border); color: var(--accent);
-  padding: 6px 14px; border-radius: 6px; font-size: 13px; font-weight: 600;
-  text-decoration: none; white-space: nowrap; display: inline-flex; align-items: center; gap: 4px;
+  padding: 8px 16px; border-radius: var(--radius-md); font-size: 13px; font-weight: 600;
+  text-decoration: none; white-space: nowrap; display: inline-flex; align-items: center; gap: 6px;
+  transition: border-color var(--transition-fast), background var(--transition-fast);
 }
-.btn-new:hover { border-color: var(--accent); }
-.entity-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 12px; }
+.btn-new:hover { border-color: var(--accent); text-decoration: none; }
+.entity-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 14px; }
 .empty { color: var(--text-muted); font-size: 13px; }
 </style>

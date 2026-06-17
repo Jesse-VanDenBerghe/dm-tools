@@ -46,14 +46,26 @@ async function startSession() {
 </template>
 
 <style scoped>
-.prep-page { padding: 24px; }
-.phase-header { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 24px; }
-h1 { font-size: 20px; font-weight: 600; margin-bottom: 4px; }
-.phase-badge { font-size: 11px; text-transform: uppercase; padding: 2px 10px; border-radius: 10px; }
-.phase-badge.prep { background: var(--accent-bg); color: var(--accent); }
-.start-btn { background: var(--accent-bg); border-color: var(--accent-border); color: var(--accent); padding: 8px 20px; }
-.placeholder-section { background: var(--bg-secondary); border: 1px solid var(--border); border-radius: 8px; padding: 20px; margin-bottom: 16px; }
-.placeholder-section h2 { font-size: 15px; font-weight: 600; margin-bottom: 8px; }
+.prep-page { padding: 28px; max-width: 860px; }
+.phase-header { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 28px; }
+h1 { font-size: 20px; font-weight: 700; margin-bottom: 6px; }
+.phase-badge {
+  font-size: 10px; text-transform: uppercase; padding: 3px 10px;
+  border-radius: 10px; font-weight: 600; letter-spacing: 0.5px;
+  display: inline-block;
+}
+.phase-badge.prep { background: var(--accent-bg); color: var(--accent); border: 1px solid var(--accent-border); }
+.start-btn {
+  background: var(--accent-bg); border: 1px solid var(--accent-border); color: var(--accent);
+  padding: 9px 22px; border-radius: var(--radius-md); font-weight: 500;
+  transition: border-color var(--transition-fast), background var(--transition-fast);
+}
+.start-btn:hover { border-color: var(--accent); }
+.placeholder-section {
+  background: var(--bg-secondary); border: 1px solid var(--border);
+  border-radius: var(--radius-lg); padding: 22px; margin-bottom: 14px;
+}
+.placeholder-section h2 { font-size: 14px; font-weight: 600; margin-bottom: 8px; color: var(--text-primary); }
 .placeholder { color: var(--text-muted); font-size: 13px; font-style: italic; }
-.ai-placeholder { border-style: dashed; opacity: 0.6; }
+.ai-placeholder { border-style: dashed; opacity: 0.5; }
 </style>

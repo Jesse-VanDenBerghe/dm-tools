@@ -189,55 +189,64 @@ async function create() {
 </template>
 
 <style scoped>
-.new-entity-page { padding: 32px; }
-.back-link { color: var(--text-muted); font-size: 13px; display: inline-flex; align-items: center; gap: 4px; margin-bottom: 16px; text-decoration: none; }
-.back-link:hover { color: var(--accent); }
-h1 { font-size: 24px; font-weight: 600; margin-bottom: 24px; }
+.new-entity-page { padding: 32px; max-width: 640px; }
+.back-link {
+  color: var(--text-muted); font-size: 13px; display: inline-flex; align-items: center;
+  gap: 4px; margin-bottom: 16px; text-decoration: none;
+  transition: color var(--transition-fast);
+}
+.back-link:hover { color: var(--accent); text-decoration: none; }
+h1 { font-size: 22px; font-weight: 700; margin-bottom: 24px; }
 
-.entity-form { display: flex; flex-direction: column; gap: 20px; }
+.entity-form { display: flex; flex-direction: column; gap: 22px; }
 
 .form-group { display: flex; flex-direction: column; gap: 6px; }
-.form-group label { font-size: 12px; font-weight: 600; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.5px; }
+.form-group label { font-size: 11px; font-weight: 600; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.5px; }
 .form-group input,
 .form-group select,
 .form-group textarea {
-  background: var(--bg-secondary); border: 1px solid var(--border); border-radius: 6px;
-  color: var(--text-primary); padding: 8px 12px; font-size: 13px; font-family: inherit;
+  background: var(--bg-secondary); border: 1px solid var(--border); border-radius: var(--radius-md);
+  color: var(--text-primary); padding: 10px 12px; font-size: 13px; font-family: inherit;
 }
 .form-group input:focus,
 .form-group select:focus,
-.form-group textarea:focus { outline: none; border-color: var(--accent); }
+.form-group textarea:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 2px rgba(42, 181, 160, 0.15); }
 .form-group textarea { resize: vertical; line-height: 1.6; }
 .form-group select { cursor: pointer; }
 
 .slug-preview { font-size: 11px; color: var(--text-muted); }
 
 .tags-input { display: flex; flex-direction: column; gap: 6px; }
-.tag-list { display: flex; gap: 4px; flex-wrap: wrap; }
+.tag-list { display: flex; gap: 5px; flex-wrap: wrap; }
 .tag {
   display: flex; align-items: center; gap: 4px;
   background: var(--bg-tertiary); color: var(--text-secondary);
-  font-size: 11px; padding: 2px 8px; border-radius: 8px;
+  font-size: 11px; padding: 3px 10px; border-radius: 10px;
+  border: 1px solid var(--border);
 }
 .tag-remove {
   background: none; border: none; color: var(--text-muted);
   font-size: 10px; padding: 0 2px; cursor: pointer; line-height: 1;
+  transition: color var(--transition-fast);
 }
 .tag-remove:hover { color: var(--red); }
 
 .error { color: var(--red); font-size: 13px; }
 
-.form-actions { display: flex; gap: 8px; padding-top: 4px; }
+.form-actions { display: flex; gap: 10px; padding-top: 8px; }
 .btn-create {
   background: var(--accent-bg); border: 1px solid var(--accent-border);
-  color: var(--accent); padding: 8px 20px; border-radius: 6px;
+  color: var(--accent); padding: 10px 24px; border-radius: var(--radius-md);
   font-size: 13px; font-weight: 600; cursor: pointer;
+  transition: border-color var(--transition-fast), background var(--transition-fast);
 }
+.btn-create:hover { border-color: var(--accent); }
 .btn-create:disabled { opacity: 0.5; cursor: not-allowed; }
 .btn-cancel {
-  padding: 8px 20px; border-radius: 6px; font-size: 13px;
+  padding: 10px 24px; border-radius: var(--radius-md); font-size: 13px;
   color: var(--text-muted); text-decoration: none; border: 1px solid var(--border);
   display: flex; align-items: center;
+  transition: color var(--transition-fast), border-color var(--transition-fast);
 }
-.btn-cancel:hover { color: var(--text-primary); border-color: var(--text-muted); }
+.btn-cancel:hover { color: var(--text-primary); border-color: var(--border-hover); text-decoration: none; }
 </style>

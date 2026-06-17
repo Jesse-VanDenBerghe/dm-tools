@@ -40,21 +40,35 @@ const { data: entity } = await useAsyncData(`entity-${entityType}-${slug}`, () =
 </template>
 
 <style scoped>
-.entity-detail { padding: 32px; }
-.back-link { color: var(--text-muted); font-size: 13px; display: inline-flex; align-items: center; gap: 4px; margin-bottom: 16px; text-decoration: none; }
-.entity-header { margin-bottom: 20px; }
-.entity-header-top { display: flex; justify-content: space-between; align-items: center; }
-.entity-type { font-size: 11px; text-transform: uppercase; }
+.entity-detail { padding: 32px; max-width: 860px; }
+.back-link {
+  color: var(--text-muted); font-size: 13px; display: inline-flex; align-items: center;
+  gap: 4px; margin-bottom: 16px; text-decoration: none;
+  transition: color var(--transition-fast);
+}
+.back-link:hover { color: var(--accent); text-decoration: none; }
+.entity-header { margin-bottom: 24px; }
+.entity-header-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px; }
+.entity-type { font-size: 11px; text-transform: uppercase; font-weight: 600; letter-spacing: 0.3px; }
 .btn-obsidian {
   font-size: 12px; color: var(--text-muted); text-decoration: none;
-  border: 1px solid var(--border); border-radius: 6px; padding: 4px 10px;
-  display: inline-flex; align-items: center; gap: 4px;
+  border: 1px solid var(--border); border-radius: var(--radius-md); padding: 5px 12px;
+  display: inline-flex; align-items: center; gap: 5px;
+  transition: color var(--transition-fast), border-color var(--transition-fast);
 }
-.btn-obsidian:hover { color: var(--accent); border-color: var(--accent); }
-h1 { font-size: 24px; font-weight: 600; }
-.fields { background: var(--bg-secondary); border: 1px solid var(--border); border-radius: 8px; padding: 16px; margin-bottom: 20px; display: flex; flex-direction: column; gap: 10px; }
+.btn-obsidian:hover { color: var(--accent); border-color: var(--accent); text-decoration: none; }
+h1 { font-size: 22px; font-weight: 700; }
+.fields {
+  background: var(--bg-secondary); border: 1px solid var(--border);
+  border-radius: var(--radius-lg); padding: 18px 20px; margin-bottom: 20px;
+  display: flex; flex-direction: column; gap: 10px;
+}
 .field { display: flex; gap: 12px; }
-.field-key { color: var(--text-muted); font-size: 12px; text-transform: uppercase; min-width: 100px; }
+.field-key { color: var(--text-muted); font-size: 11px; text-transform: uppercase; min-width: 100px; font-weight: 600; letter-spacing: 0.3px; padding-top: 1px; }
 .field-value { color: var(--text-primary); font-size: 13px; }
-.body-content { color: var(--text-secondary); font-size: 14px; line-height: 1.7; background: var(--bg-secondary); border: 1px solid var(--border); border-radius: 8px; padding: 20px; }
+.body-content {
+  color: var(--text-secondary); font-size: 14px; line-height: 1.7;
+  background: var(--bg-secondary); border: 1px solid var(--border);
+  border-radius: var(--radius-lg); padding: 24px;
+}
 </style>

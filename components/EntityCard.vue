@@ -25,14 +25,25 @@ const entityColor = useEntityColor(props.entityType)
 <style scoped>
 .entity-card {
   background: var(--bg-secondary); border: 1px solid var(--border);
-  border-radius: 8px; padding: 12px 14px; cursor: pointer; transition: border-color 0.1s;
+  border-radius: var(--radius-lg); padding: 14px 16px; cursor: pointer;
   border-left: 3px solid;
+  transition: transform var(--transition-fast), border-color var(--transition-fast),
+              box-shadow var(--transition-fast), background var(--transition-fast);
 }
-.entity-card:hover { filter: brightness(1.1); }
-.entity-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px; }
-.entity-type { font-size: 10px; text-transform: uppercase; letter-spacing: 0.5px; }
-.entity-status { font-size: 10px; color: var(--text-muted); }
-.entity-name { color: var(--text-primary); font-size: 14px; font-weight: 600; margin-bottom: 6px; }
-.entity-tags { display: flex; gap: 4px; flex-wrap: wrap; }
-.tag { background: var(--bg-tertiary); color: var(--text-secondary); font-size: 10px; padding: 2px 8px; border-radius: 8px; }
+.entity-card:hover {
+  transform: translateY(-1px);
+  border-color: var(--border-hover);
+  box-shadow: var(--shadow-sm);
+  background: var(--bg-hover);
+}
+.entity-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
+.entity-type { font-size: 10px; text-transform: uppercase; letter-spacing: 0.5px; font-weight: 600; }
+.entity-status { font-size: 10px; color: var(--text-muted); text-transform: capitalize; }
+.entity-name { color: var(--text-primary); font-size: 14px; font-weight: 600; margin-bottom: 8px; }
+.entity-tags { display: flex; gap: 5px; flex-wrap: wrap; }
+.tag {
+  background: var(--bg-tertiary); color: var(--text-secondary);
+  font-size: 10px; padding: 2px 8px; border-radius: 10px;
+  border: 1px solid var(--border);
+}
 </style>

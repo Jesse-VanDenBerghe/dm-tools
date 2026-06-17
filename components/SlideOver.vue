@@ -56,6 +56,7 @@ const entityKey = computed(() => `${state.value.entityType}-${state.value.entity
 .slideover {
   width: 400px; background: var(--bg-secondary);
   border-left: 1px solid var(--border);
+  box-shadow: -4px 0 16px rgba(0, 0, 0, 0.3);
   display: flex; flex-direction: column;
   flex-shrink: 0; height: 100vh;
   overflow: hidden;
@@ -65,26 +66,33 @@ const entityKey = computed(() => `${state.value.entityType}-${state.value.entity
   flex: 1; overflow-y: auto;
   display: flex; flex-direction: column;
 }
-.slide-enter-active, .slide-leave-active { transition: width 0.2s, opacity 0.2s; }
+.slide-enter-active, .slide-leave-active { transition: width var(--transition-base) ease-out, opacity var(--transition-base) ease-out; }
 .slide-enter-from, .slide-leave-to { width: 0; opacity: 0; }
 .slideover-header {
   display: flex; align-items: center; gap: 8px;
-  padding: 14px 16px; border-bottom: 1px solid var(--border); flex-shrink: 0;
+  padding: 14px 18px; border-bottom: 1px solid var(--border); flex-shrink: 0;
 }
-.slideover-type { font-size: 11px; text-transform: uppercase; }
+.slideover-type { font-size: 11px; text-transform: uppercase; font-weight: 600; letter-spacing: 0.3px; }
 .slideover-name { color: var(--text-primary); font-weight: 600; font-size: 14px; flex: 1; min-width: 0; }
 .slideover-actions { display: flex; gap: 4px; align-items: center; flex-shrink: 0; }
 .btn-obsidian, .btn-detail {
   color: var(--text-muted); text-decoration: none;
-  border: 1px solid var(--border); border-radius: 4px; padding: 4px;
+  border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 5px;
   display: inline-flex; align-items: center; justify-content: center;
+  transition: color var(--transition-fast), border-color var(--transition-fast);
 }
-.btn-obsidian:hover, .btn-detail:hover { color: var(--accent); border-color: var(--accent); }
-.slideover-close { background: none; border: none; color: var(--text-muted); padding: 4px; cursor: pointer; display: inline-flex; align-items: center; }
-.slideover-body { padding: 16px; overflow-wrap: break-word; }
+.btn-obsidian:hover, .btn-detail:hover { color: var(--accent); border-color: var(--accent); text-decoration: none; }
+.slideover-close {
+  background: none; border: none; color: var(--text-muted); padding: 5px;
+  cursor: pointer; display: inline-flex; align-items: center;
+  border-radius: var(--radius-sm);
+  transition: color var(--transition-fast), background var(--transition-fast);
+}
+.slideover-close:hover { color: var(--text-primary); background: var(--bg-tertiary); }
+.slideover-body { padding: 18px; overflow-wrap: break-word; }
 .slideover-fields { display: flex; flex-direction: column; gap: 8px; margin-bottom: 16px; }
 .field { display: flex; gap: 8px; }
-.field-key { color: var(--text-muted); font-size: 12px; text-transform: uppercase; min-width: 80px; flex-shrink: 0; }
+.field-key { color: var(--text-muted); font-size: 11px; text-transform: uppercase; min-width: 80px; flex-shrink: 0; font-weight: 600; letter-spacing: 0.3px; padding-top: 1px; }
 .field-value { color: var(--text-primary); font-size: 13px; min-width: 0; }
 .slideover-content {
   color: var(--text-secondary); font-size: 13px; line-height: 1.7;

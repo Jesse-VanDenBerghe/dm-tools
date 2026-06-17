@@ -39,15 +39,25 @@ async function createSession() {
 </template>
 
 <style scoped>
-.sessions-page { padding: 32px; }
-h1 { font-size: 24px; font-weight: 600; margin-bottom: 24px; color: var(--accent); }
-.create-form { display: flex; gap: 8px; margin-bottom: 24px; }
+.sessions-page { padding: 32px; max-width: 800px; }
+h1 { font-size: 22px; font-weight: 700; margin-bottom: 24px; color: var(--accent); }
+.create-form { display: flex; gap: 8px; margin-bottom: 28px; }
 .create-form input { flex: 1; }
-.create-form button { background: var(--accent-bg); border-color: var(--accent-border); color: var(--accent); }
+.create-form button {
+  background: var(--accent-bg); border-color: var(--accent-border); color: var(--accent);
+  font-weight: 500; padding: 8px 16px;
+  transition: border-color var(--transition-fast);
+}
+.create-form button:hover { border-color: var(--accent); }
 .session-list { display: flex; flex-direction: column; gap: 8px; }
-.session-card { display: flex; justify-content: space-between; align-items: center; padding: 14px 16px; background: var(--bg-secondary); border: 1px solid var(--border); border-radius: 8px; text-decoration: none; }
-.session-card:hover { border-color: var(--accent); }
+.session-card {
+  display: flex; justify-content: space-between; align-items: center;
+  padding: 14px 18px; background: var(--bg-secondary); border: 1px solid var(--border);
+  border-radius: var(--radius-lg); text-decoration: none;
+  transition: border-color var(--transition-fast), box-shadow var(--transition-fast), background var(--transition-fast);
+}
+.session-card:hover { border-color: var(--border-hover); box-shadow: var(--shadow-sm); background: var(--bg-hover); text-decoration: none; }
 .session-name { color: var(--text-primary); font-weight: 600; }
-.session-phase { color: var(--accent); font-size: 12px; text-transform: uppercase; }
-.empty { color: var(--text-muted); }
+.session-phase { color: var(--accent); font-size: 11px; text-transform: uppercase; font-weight: 600; letter-spacing: 0.3px; }
+.empty { color: var(--text-muted); font-size: 13px; }
 </style>

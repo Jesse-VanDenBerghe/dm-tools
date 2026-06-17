@@ -62,25 +62,29 @@ function selectResult(result: { entityType: string; slug: string }) {
 <style scoped>
 .palette-overlay {
   position: fixed; inset: 0;
-  background: rgba(0, 0, 0, 0.5);
-  display: flex; justify-content: center; padding-top: 20vh; z-index: 100;
+  background: rgba(0, 0, 0, 0.6);
+  backdrop-filter: blur(4px);
+  display: flex; justify-content: center; padding-top: 18vh; z-index: 100;
 }
 .palette {
   background: var(--bg-secondary); border: 1px solid var(--border);
-  border-radius: 12px; width: 500px; max-height: 400px;
+  border-radius: var(--radius-xl); width: 520px; max-height: 420px;
   overflow: hidden; display: flex; flex-direction: column;
+  box-shadow: var(--shadow-overlay);
 }
 .palette-input {
-  padding: 14px 18px; border: none;
-  border-bottom: 1px solid var(--border); border-radius: 12px 12px 0 0;
+  padding: 16px 20px; border: none;
+  border-bottom: 1px solid var(--border); border-radius: var(--radius-xl) var(--radius-xl) 0 0;
   font-size: 15px; background: var(--bg-secondary);
 }
+.palette-input:focus { box-shadow: none; }
 .palette-results { overflow-y: auto; padding: 6px; }
 .palette-result {
   display: flex; align-items: center; gap: 10px;
-  padding: 10px 12px; border-radius: 6px; cursor: pointer;
+  padding: 10px 14px; border-radius: var(--radius-md); cursor: pointer;
+  transition: background var(--transition-fast);
 }
 .palette-result:hover { background: var(--bg-tertiary); }
-.result-type { color: var(--accent); font-size: 11px; text-transform: uppercase; width: 60px; flex-shrink: 0; }
+.result-type { color: var(--accent); font-size: 11px; text-transform: uppercase; width: 60px; flex-shrink: 0; font-weight: 600; letter-spacing: 0.3px; }
 .result-name { color: var(--text-primary); font-size: 14px; }
 </style>

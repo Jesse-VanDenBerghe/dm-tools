@@ -47,16 +47,28 @@ async function endSession() {
 </template>
 
 <style scoped>
-.run-page { padding: 24px; height: 100%; display: flex; flex-direction: column; }
-.phase-header { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 16px; }
-h1 { font-size: 20px; font-weight: 600; margin-bottom: 4px; }
-.phase-badge { font-size: 11px; text-transform: uppercase; padding: 2px 10px; border-radius: 10px; }
-.phase-badge.run { background: var(--red-bg); color: var(--red); }
-.end-btn { background: var(--red-bg); border-color: #3a2828; color: var(--red); padding: 8px 20px; }
+.run-page { padding: 28px; height: 100%; display: flex; flex-direction: column; }
+.phase-header { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 20px; }
+h1 { font-size: 20px; font-weight: 700; margin-bottom: 6px; }
+.phase-badge {
+  font-size: 10px; text-transform: uppercase; padding: 3px 10px;
+  border-radius: 10px; font-weight: 600; letter-spacing: 0.5px;
+  display: inline-block;
+}
+.phase-badge.run { background: var(--red-bg); color: var(--red); border: 1px solid #3a2828; }
+.end-btn {
+  background: var(--red-bg); border: 1px solid #3a2828; color: var(--red);
+  padding: 9px 22px; border-radius: var(--radius-md); font-weight: 500;
+  transition: border-color var(--transition-fast), background var(--transition-fast);
+}
+.end-btn:hover { border-color: var(--red); }
 .run-layout { display: flex; gap: 16px; flex: 1; min-height: 0; }
 .run-main { flex: 1; overflow-y: auto; }
-.run-panel { width: 300px; flex-shrink: 0; display: flex; flex-direction: column; gap: 16px; }
-.placeholder-section { background: var(--bg-secondary); border: 1px solid var(--border); border-radius: 8px; padding: 20px; }
-.placeholder-section h2 { font-size: 15px; font-weight: 600; margin-bottom: 8px; }
+.run-panel { width: 320px; flex-shrink: 0; display: flex; flex-direction: column; gap: 14px; }
+.placeholder-section {
+  background: var(--bg-secondary); border: 1px solid var(--border);
+  border-radius: var(--radius-lg); padding: 22px;
+}
+.placeholder-section h2 { font-size: 14px; font-weight: 600; margin-bottom: 8px; color: var(--text-primary); }
 .placeholder { color: var(--text-muted); font-size: 13px; font-style: italic; }
 </style>

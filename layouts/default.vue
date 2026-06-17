@@ -35,13 +35,16 @@ const aiChat = useAiChat()
   display: flex;
   flex-direction: column;
   overflow: hidden;
+  min-width: 0;
 }
 .app-topbar {
   display: flex;
   justify-content: flex-end;
-  padding: 8px 16px;
+  align-items: center;
+  padding: 10px 20px;
   border-bottom: 1px solid var(--border);
   flex-shrink: 0;
+  background: var(--bg-secondary);
 }
 .app-content {
   flex: 1;
@@ -49,8 +52,9 @@ const aiChat = useAiChat()
 }
 .ai-toggle {
   display: flex; align-items: center; gap: 6px;
-  background: var(--bg-tertiary); border: 1px solid var(--border); border-radius: 6px;
+  background: var(--bg-tertiary); border: 1px solid var(--border); border-radius: var(--radius-md);
   padding: 6px 12px; color: var(--text-secondary); font-size: 12px; cursor: pointer;
+  transition: border-color var(--transition-fast), color var(--transition-fast), background var(--transition-fast);
 }
 .ai-toggle:hover { border-color: var(--accent); color: var(--accent); }
 .ai-toggle.active { border-color: var(--accent); color: var(--accent); background: var(--accent-bg); }

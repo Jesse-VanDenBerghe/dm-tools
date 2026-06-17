@@ -105,7 +105,7 @@ const navItems: Array<{ label: string; to: string; icon: FunctionalComponent }> 
   display: flex;
   flex-direction: column;
   flex-shrink: 0;
-  transition: width 0.2s;
+  transition: width var(--transition-base);
   overflow: hidden;
 }
 .sidebar.collapsed { width: 48px; }
@@ -113,48 +113,56 @@ const navItems: Array<{ label: string; to: string; icon: FunctionalComponent }> 
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 12px;
+  padding: 14px 12px;
   border-bottom: 1px solid var(--border);
 }
-.sidebar-title { font-weight: 600; color: var(--accent); font-size: 14px; }
-.sidebar-toggle { background: none; border: none; color: var(--text-muted); padding: 4px; cursor: pointer; display: flex; align-items: center; }
-.campaign-switcher { padding: 8px 12px; border-bottom: 1px solid var(--border); position: relative; }
+.sidebar-title { font-weight: 700; color: var(--accent); font-size: 14px; letter-spacing: 0.3px; }
+.sidebar-toggle {
+  background: none; border: none; color: var(--text-muted); padding: 4px;
+  cursor: pointer; display: flex; align-items: center;
+  border-radius: var(--radius-sm); transition: color var(--transition-fast), background var(--transition-fast);
+}
+.sidebar-toggle:hover { color: var(--text-secondary); background: var(--bg-tertiary); }
+.campaign-switcher { padding: 10px 12px; border-bottom: 1px solid var(--border); position: relative; }
 .campaign-btn {
   width: 100%; display: flex; justify-content: space-between; align-items: center;
-  background: var(--bg-tertiary); border: 1px solid var(--border); border-radius: 6px;
-  color: var(--text-primary); padding: 6px 10px; font-size: 12px; font-weight: 600; cursor: pointer;
+  background: var(--bg-tertiary); border: 1px solid var(--border); border-radius: var(--radius-md);
+  color: var(--text-primary); padding: 7px 10px; font-size: 12px; font-weight: 600; cursor: pointer;
+  transition: border-color var(--transition-fast);
 }
+.campaign-btn:hover { border-color: var(--border-hover); }
 .caret { color: var(--text-muted); font-size: 10px; }
 .campaign-dropdown {
   position: absolute; left: 12px; right: 12px; top: 100%; z-index: 100;
-  background: var(--bg-tertiary); border: 1px solid var(--border); border-radius: 6px;
-  margin-top: 4px; overflow: hidden;
+  background: var(--bg-tertiary); border: 1px solid var(--border); border-radius: var(--radius-md);
+  margin-top: 4px; overflow: hidden; box-shadow: var(--shadow-md);
 }
 .campaign-option {
   display: block; width: 100%; padding: 8px 10px; font-size: 12px;
   color: var(--text-secondary); background: none; border: none; text-align: left; cursor: pointer;
-  text-decoration: none;
+  text-decoration: none; transition: background var(--transition-fast), color var(--transition-fast);
 }
 .campaign-option:hover { background: var(--bg-secondary); color: var(--text-primary); }
 .campaign-option.current { color: var(--accent); font-weight: 600; }
 .settings-link { border-top: 1px solid var(--border); color: var(--text-muted); }
-.sidebar-nav { display: flex; flex-direction: column; padding: 8px 0; flex: 1; }
-.sidebar-footer { border-top: 1px solid var(--border); padding: 4px 0; }
+.sidebar-nav { display: flex; flex-direction: column; padding: 8px 0; flex: 1; gap: 1px; }
+.sidebar-footer { border-top: 1px solid var(--border); padding: 6px 0; }
 .sidebar-item {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 8px 12px;
+  padding: 9px 12px;
   color: var(--text-secondary);
   font-size: 13px;
   text-decoration: none;
-  transition: background 0.1s;
+  transition: background var(--transition-fast), color var(--transition-fast), border-color var(--transition-fast);
+  border-left: 2px solid transparent;
 }
 .sidebar-item:hover { background: var(--bg-tertiary); color: var(--text-primary); text-decoration: none; }
 .sidebar-item.router-link-active {
-  color: var(--text-primary);
-  background: var(--bg-tertiary);
-  border-left: 2px solid var(--accent);
+  color: var(--accent);
+  background: var(--accent-bg);
+  border-left-color: var(--accent);
 }
 .sidebar-icon { width: 20px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; }
 </style>
