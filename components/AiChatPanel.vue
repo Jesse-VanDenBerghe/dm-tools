@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { MessageSquare, Plus, ChevronDown, Send, Trash2 } from '@lucide/vue'
+import { MessageSquare, Plus, ChevronDown, Send, Trash2, ImagePlus, X } from '@lucide/vue'
 import { marked } from 'marked'
 
 marked.setOptions({ breaks: true, gfm: true })
@@ -21,13 +21,43 @@ const messageInput = ref('')
 const switcherOpen = ref(false)
 const messagesContainer = ref<HTMLElement>()
 
+const pendingImage = ref<File | null>(null)
+const pendingImageUrl = ref<string | null>(null)
+const fileInputRef = ref<HTMLInputElement | null>(null)
+const brokenImages = ref(new Set<string>())
+
 await loadConversations()
+
+function onImageSelect(event: Event) {
+  const input = event.target as HTMLInputElement
+  const file = input.files?.[0]
+  if (!file) return
+  if (file.size > 10 * 1024 * 1024) {
+    alert('File too large. Maximum size is 10 MB.')
+    return
+  }
+  pendingImage.value = file
+  pendingImageUrl.value = URL.createObjectURL(file)
+  input.value = ''
+}
+
+function clearPendingImage() {
+  if (pendingImageUrl.value) URL.revokeObjectURL(pendingImageUrl.value)
+  pendingImage.value = null
+  pendingImageUrl.value = null
+}
+
+function onImageError(imageId: string) {
+  brokenImages.value.add(imageId)
+}
 
 async function handleSend(templateId?: string) {
   const msg = messageInput.value.trim()
-  if (!msg) return
+  if (!msg && !pendingImage.value) return
+  const image = pendingImage.value
+  clearPendingImage()
   messageInput.value = ''
-  await sendMessage(msg, templateId)
+  await sendMessage(msg, templateId, image || undefined)
 }
 
 async function handleNewConversation() {
@@ -124,7 +154,17 @@ const templates = [
 
         <template v-for="msg in state.messages" :key="msg.id">
           <div v-if="msg.role === 'user'" class="msg msg-user">
-            <div class="msg-bubble msg-bubble-user">{{ msg.content }}</div>
+            <div class="msg-bubble msg-bubble-user">
+              <div v-if="msg.images?.length" class="message-images">
+                <template v-for="img in msg.images" :key="img.id">
+                  <a v-if="!brokenImages.has(img.id)" :href="img.url" target="_blank" class="message-image">
+                    <img :src="img.url" :alt="img.filename" @error="onImageError(img.id)" />
+                  </a>
+                  <div v-else class="image-expired">Image expired</div>
+                </template>
+              </div>
+              {{ msg.content }}
+            </div>
           </div>
 
           <div v-else-if="msg.role === 'assistant'" class="msg msg-assistant">
@@ -155,6 +195,13 @@ const templates = [
       </div>
 
       <div v-if="state.activeConversationId" class="chat-input-area">
+        <input
+          ref="fileInputRef"
+          type="file"
+          accept="image/png,image/jpeg,image/webp,image/gif"
+          style="display: none"
+          @change="onImageSelect"
+        />
         <div class="quick-actions">
           <button
             v-for="tpl in templates"
@@ -165,6 +212,12 @@ const templates = [
             {{ tpl.icon }} {{ tpl.label }}
           </button>
         </div>
+        <div v-if="pendingImageUrl" class="image-preview">
+          <img :src="pendingImageUrl" alt="Upload preview" />
+          <button class="image-preview-remove" @click="clearPendingImage">
+            <X :size="14" />
+          </button>
+        </div>
         <div class="chat-input-row">
           <textarea
             v-model="messageInput"
@@ -173,7 +226,15 @@ const templates = [
             rows="1"
             @keydown="handleKeydown"
           />
-          <button class="send-btn" :disabled="!messageInput.trim() || state.isStreaming" @click="handleSend()">
+          <button
+            class="image-button"
+            :disabled="state.isStreaming"
+            title="Attach image"
+            @click="fileInputRef?.click()"
+          >
+            <ImagePlus :size="18" />
+          </button>
+          <button class="send-btn" :disabled="(!messageInput.trim() && !pendingImage) || state.isStreaming" @click="handleSend()">
             <Send :size="16" />
           </button>
         </div>
@@ -343,5 +404,74 @@ const templates = [
 .markdown-body :deep(blockquote) {
   border-left: 3px solid var(--accent); margin: 8px 0; padding: 4px 12px;
   color: var(--text-secondary); font-style: italic;
+}
+
+.image-preview {
+  position: relative;
+  display: inline-block;
+  margin-bottom: 8px;
+}
+.image-preview img {
+  max-height: 80px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+}
+.image-preview-remove {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--bg-primary);
+  border: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  padding: 0;
+  color: var(--text-secondary);
+}
+.image-preview-remove:hover {
+  background: var(--red-bg);
+  color: var(--red);
+}
+.image-button {
+  background: none;
+  border: none;
+  color: var(--text-secondary);
+  cursor: pointer;
+  padding: 4px;
+  border-radius: var(--radius-md);
+  display: flex;
+  align-items: center;
+}
+.image-button:hover:not(:disabled) {
+  color: var(--text-primary);
+  background: var(--bg-tertiary);
+}
+.image-button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.message-images {
+  margin-bottom: 6px;
+}
+.message-image img {
+  max-width: 100%;
+  max-height: 200px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.message-image img:hover {
+  opacity: 0.9;
+}
+.image-expired {
+  padding: 12px 16px;
+  border-radius: 6px;
+  background: var(--bg-primary);
+  color: var(--text-muted);
+  font-size: 0.85em;
+  font-style: italic;
 }
 </style>
