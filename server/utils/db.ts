@@ -139,16 +139,34 @@ export function createDatabase(dbPath: string): Database {
       created_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
 
-    CREATE TABLE IF NOT EXISTS threads (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      description TEXT NOT NULL,
-      priority TEXT NOT NULL DEFAULT 'active',
-      status TEXT NOT NULL DEFAULT 'open',
-      created_at TEXT NOT NULL DEFAULT (datetime('now')),
-      resolved_at TEXT,
-      source_session_id INTEGER
-    );
+    DROP TABLE IF EXISTS situations;
+    DROP TABLE IF EXISTS scene_meta;
+  `)
 
+  // Migrate old session-scoped threads table to campaign-scoped
+  const threadCols = sqlite.prepare(`PRAGMA table_info(threads)`).all() as Array<{ name: string }>
+  const hasOldSchema = threadCols.length > 0 && threadCols.some(c => c.name === 'session_id')
+  const missingTable = threadCols.length === 0
+
+  if (hasOldSchema) {
+    sqlite.exec(`DROP TABLE IF EXISTS thread_scenes; DROP TABLE IF EXISTS threads;`)
+  }
+
+  if (hasOldSchema || missingTable) {
+    sqlite.exec(`
+      CREATE TABLE IF NOT EXISTS threads (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        description TEXT NOT NULL,
+        priority TEXT NOT NULL DEFAULT 'active',
+        status TEXT NOT NULL DEFAULT 'open',
+        created_at TEXT NOT NULL DEFAULT (datetime('now')),
+        resolved_at TEXT,
+        source_session_id INTEGER
+      );
+    `)
+  }
+
+  sqlite.exec(`
     CREATE TABLE IF NOT EXISTS session_scenes (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       session_id INTEGER NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
