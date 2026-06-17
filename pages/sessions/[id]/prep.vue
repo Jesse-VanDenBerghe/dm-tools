@@ -4,7 +4,7 @@ import { Plus, Layers } from '@lucide/vue'
 const route = useRoute()
 const api = useApi()
 const { open: openSlideOver } = useSlideOver()
-const { onProposalApplied } = useAiChat()
+const { onDataChanged } = useAiChat()
 const sessionId = Number(route.params.id)
 
 // ---- Types ----
@@ -147,7 +147,7 @@ async function resolveLinkedEntities() {
 
 // Load on mount + refresh after AI proposal applied
 onMounted(() => loadAll())
-onProposalApplied(() => loadAll())
+onDataChanged(() => loadAll())
 
 // ---- Computed ----
 const targetScenes = computed(() =>

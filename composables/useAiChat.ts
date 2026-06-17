@@ -63,6 +63,16 @@ function parseAttachmentFromHistory(content: string): { cleanContent: string; at
   return { cleanContent: content }
 }
 
+const READ_ONLY_TOOLS = new Set([
+  'read_entity', 'search_entities', 'list_entities',
+  'list_sessions', 'list_session_scenes', 'get_session_suggestions',
+  'list_threads', 'get_thread_scenes', 'get_scene_threads',
+])
+
+function isMutatingTool(toolName: string): boolean {
+  return !READ_ONLY_TOOLS.has(toolName)
+}
+
 export function useAiChat() {
   const state = useState<AiChatState>('aiChat', () => ({
     isOpen: false,
@@ -217,6 +227,7 @@ export function useAiChat() {
 
     const eventSource = new EventSource('/api/ai/chat/stream')
     let currentAssistantMsg: ChatMessage | null = null
+    let hasMutated = false
 
     eventSource.onmessage = (e) => {
       const event = JSON.parse(e.data)
@@ -236,6 +247,7 @@ export function useAiChat() {
 
       if (event.type === 'tool_call') {
         currentAssistantMsg = null
+        hasMutated = hasMutated || isMutatingTool(event.tool)
         state.value.messages.push({
           id: `tool-${Date.now()}`,
           role: 'tool',
@@ -270,6 +282,7 @@ export function useAiChat() {
         state.value.isStreaming = false
         currentAssistantMsg = null
         eventSource.close()
+        if (hasMutated) notifyDataChanged()
       }
     }
 
@@ -297,16 +310,16 @@ export function useAiChat() {
     state.value.reviewingProposalId = null
   }
 
-  function onProposalApplied(cb: () => void) {
+  function onDataChanged(cb: () => void) {
     if (import.meta.server) return
     const handler = () => cb()
-    window.addEventListener('dm-proposal-applied', handler)
-    onUnmounted(() => window.removeEventListener('dm-proposal-applied', handler))
+    window.addEventListener('dm-data-changed', handler)
+    onUnmounted(() => window.removeEventListener('dm-data-changed', handler))
   }
 
-  function notifyProposalApplied() {
+  function notifyDataChanged() {
     if (import.meta.server) return
-    window.dispatchEvent(new Event('dm-proposal-applied'))
+    window.dispatchEvent(new Event('dm-data-changed'))
   }
 
   return {
@@ -320,7 +333,7 @@ export function useAiChat() {
     toggle,
     openProposalReview,
     closeProposalReview,
-    onProposalApplied,
-    notifyProposalApplied,
+    onDataChanged,
+    notifyDataChanged,
   }
 }
