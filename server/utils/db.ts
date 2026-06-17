@@ -35,39 +35,33 @@ export interface TimelineEvent {
   createdAt: string
 }
 
-export interface Situation {
-  id: number
-  sessionId: number
-  name: string
-  description: string
-  situationType: string
-  triggerHint: string
-  linkedEntities: string
-  status: string
-  sortOrder: number
-}
-
 export interface Thread {
   id: number
-  sessionId: number
   description: string
   priority: string
   status: string
   createdAt: string
+  resolvedAt: string | null
+  sourceSessionId: number | null
 }
 
-export interface SceneMeta {
+export interface SessionScene {
+  id: number
+  sessionId: number
   sceneSlug: string
-  hook: string
-  linkedEntities: string[]
+  role: string
+  annotation: string | null
+  sortOrder: number
+}
+
+export interface ThreadScene {
+  threadId: number
+  sceneSlug: string
 }
 
 export interface Database {
   close(): void
   ai: AiDatabase
-
-  getSceneMeta(sceneSlug: string): SceneMeta
-  upsertSceneMeta(sceneSlug: string, updates: { hook?: string; linkedEntities?: string[] }): SceneMeta
 
   createSession(input: { vaultSessionSlug: string; phase: string }): Session
   getSession(id: number): Session | undefined
@@ -87,14 +81,22 @@ export interface Database {
   addTimelineEvent(sessionId: number, input: { eventType: string; content: string; entityRef?: string }): TimelineEvent
   getTimelineEvents(sessionId: number): TimelineEvent[]
 
-  addSituation(sessionId: number, input: { name: string; description?: string; situationType?: string; triggerHint?: string; linkedEntities?: string }): Situation
-  getSituations(sessionId: number): Situation[]
-  updateSituation(id: number, updates: Record<string, unknown>): void
-  deleteSituation(id: number): void
-
-  addThread(sessionId: number, input: { description: string; priority?: string }): Thread
-  getThreads(sessionId: number): Thread[]
+  createThread(input: { description: string; priority?: string; sourceSessionId?: number }): Thread
+  getThread(id: number): Thread | undefined
+  listThreads(status?: string): Thread[]
   updateThread(id: number, updates: Record<string, unknown>): void
+  deleteThread(id: number): void
+
+  addSessionScene(sessionId: number, input: { sceneSlug: string; role?: string; annotation?: string }): SessionScene
+  getSessionScenes(sessionId: number): SessionScene[]
+  updateSessionScene(sessionId: number, sceneSlug: string, updates: Record<string, unknown>): void
+  removeSessionScene(sessionId: number, sceneSlug: string): void
+
+  linkThreadScene(threadId: number, sceneSlug: string): void
+  unlinkThreadScene(threadId: number, sceneSlug: string): void
+  getThreadScenes(threadId: number): string[]
+  getSceneThreads(sceneSlug: string): Thread[]
+  setThreadScenes(threadId: number, sceneSlugs: string[]): void
 }
 
 export function createDatabase(dbPath: string): Database {
@@ -136,31 +138,30 @@ export function createDatabase(dbPath: string): Database {
       created_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
 
-    CREATE TABLE IF NOT EXISTS situations (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      session_id INTEGER NOT NULL REFERENCES sessions(id),
-      name TEXT NOT NULL,
-      description TEXT NOT NULL DEFAULT '',
-      situation_type TEXT NOT NULL DEFAULT '',
-      trigger_hint TEXT NOT NULL DEFAULT '',
-      linked_entities TEXT NOT NULL DEFAULT '[]',
-      status TEXT NOT NULL DEFAULT 'prepared',
-      sort_order INTEGER NOT NULL DEFAULT 0
-    );
-
     CREATE TABLE IF NOT EXISTS threads (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
-      session_id INTEGER NOT NULL REFERENCES sessions(id),
       description TEXT NOT NULL,
       priority TEXT NOT NULL DEFAULT 'active',
       status TEXT NOT NULL DEFAULT 'open',
-      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      resolved_at TEXT,
+      source_session_id INTEGER
     );
 
-    CREATE TABLE IF NOT EXISTS scene_meta (
-      scene_slug TEXT PRIMARY KEY,
-      hook TEXT NOT NULL DEFAULT '',
-      linked_entities TEXT NOT NULL DEFAULT '[]'
+    CREATE TABLE IF NOT EXISTS session_scenes (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      session_id INTEGER NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
+      scene_slug TEXT NOT NULL,
+      role TEXT NOT NULL DEFAULT 'target',
+      annotation TEXT,
+      sort_order INTEGER NOT NULL DEFAULT 0,
+      UNIQUE(session_id, scene_slug)
+    );
+
+    CREATE TABLE IF NOT EXISTS thread_scenes (
+      thread_id INTEGER NOT NULL REFERENCES threads(id) ON DELETE CASCADE,
+      scene_slug TEXT NOT NULL,
+      PRIMARY KEY (thread_id, scene_slug)
     );
   `)
 
@@ -199,37 +200,26 @@ export function createDatabase(dbPath: string): Database {
     }
   }
 
-  function mapSituation(row: Record<string, unknown>): Situation {
-    return {
-      id: row.id as number,
-      sessionId: row.session_id as number,
-      name: row.name as string,
-      description: row.description as string,
-      situationType: row.situation_type as string,
-      triggerHint: row.trigger_hint as string,
-      linkedEntities: row.linked_entities as string,
-      status: row.status as string,
-      sortOrder: row.sort_order as number,
-    }
-  }
-
   function mapThread(row: Record<string, unknown>): Thread {
     return {
       id: row.id as number,
-      sessionId: row.session_id as number,
       description: row.description as string,
       priority: row.priority as string,
       status: row.status as string,
       createdAt: row.created_at as string,
+      resolvedAt: (row.resolved_at as string) || null,
+      sourceSessionId: (row.source_session_id as number) || null,
     }
   }
 
-  function mapSceneMeta(row: Record<string, unknown> | undefined, slug: string): SceneMeta {
-    if (!row) return { sceneSlug: slug, hook: '', linkedEntities: [] }
+  function mapSessionScene(row: Record<string, unknown>): SessionScene {
     return {
+      id: row.id as number,
+      sessionId: row.session_id as number,
       sceneSlug: row.scene_slug as string,
-      hook: row.hook as string,
-      linkedEntities: JSON.parse(row.linked_entities as string),
+      role: row.role as string,
+      annotation: (row.annotation as string) || null,
+      sortOrder: row.sort_order as number,
     }
   }
 
@@ -239,21 +229,6 @@ export function createDatabase(dbPath: string): Database {
     },
 
     ai,
-
-    getSceneMeta(sceneSlug) {
-      const row = sqlite.prepare('SELECT * FROM scene_meta WHERE scene_slug = ?').get(sceneSlug) as Record<string, unknown> | undefined
-      return mapSceneMeta(row, sceneSlug)
-    },
-
-    upsertSceneMeta(sceneSlug, updates) {
-      const existing = db.getSceneMeta(sceneSlug)
-      const hook = updates.hook ?? existing.hook
-      const linkedEntities = updates.linkedEntities ?? existing.linkedEntities
-      sqlite.prepare(
-        'INSERT INTO scene_meta (scene_slug, hook, linked_entities) VALUES (?, ?, ?) ON CONFLICT(scene_slug) DO UPDATE SET hook = excluded.hook, linked_entities = excluded.linked_entities',
-      ).run(sceneSlug, hook, JSON.stringify(linkedEntities))
-      return db.getSceneMeta(sceneSlug)
-    },
 
     createSession({ vaultSessionSlug, phase }) {
       const stmt = sqlite.prepare('INSERT INTO sessions (vault_session_slug, phase) VALUES (?, ?)')
@@ -346,42 +321,23 @@ export function createDatabase(dbPath: string): Database {
       return rows.map(mapTimelineEvent)
     },
 
-    addSituation(sessionId, { name, description, situationType, triggerHint, linkedEntities }) {
-      const stmt = sqlite.prepare('INSERT INTO situations (session_id, name, description, situation_type, trigger_hint, linked_entities) VALUES (?, ?, ?, ?, ?, ?)')
-      const result = stmt.run(sessionId, name, description ?? '', situationType ?? '', triggerHint ?? '', linkedEntities ?? '[]')
-      return mapSituation(sqlite.prepare('SELECT * FROM situations WHERE id = ?').get(result.lastInsertRowid) as Record<string, unknown>)
-    },
-
-    getSituations(sessionId) {
-      const rows = sqlite.prepare('SELECT * FROM situations WHERE session_id = ? ORDER BY sort_order ASC, id ASC').all(sessionId) as Record<string, unknown>[]
-      return rows.map(mapSituation)
-    },
-
-    updateSituation(id, updates) {
-      const sets: string[] = []
-      const values: unknown[] = []
-      for (const [key, val] of Object.entries(updates)) {
-        const col = key.replace(/([A-Z])/g, '_$1').toLowerCase()
-        sets.push(`${col} = ?`)
-        values.push(val)
-      }
-      if (sets.length === 0) return
-      values.push(id)
-      sqlite.prepare(`UPDATE situations SET ${sets.join(', ')} WHERE id = ?`).run(...values)
-    },
-
-    deleteSituation(id) {
-      sqlite.prepare('DELETE FROM situations WHERE id = ?').run(id)
-    },
-
-    addThread(sessionId, { description, priority }) {
-      const stmt = sqlite.prepare('INSERT INTO threads (session_id, description, priority) VALUES (?, ?, ?)')
-      const result = stmt.run(sessionId, description, priority ?? 'active')
+    createThread({ description, priority, sourceSessionId }) {
+      const stmt = sqlite.prepare('INSERT INTO threads (description, priority, source_session_id) VALUES (?, ?, ?)')
+      const result = stmt.run(description, priority ?? 'active', sourceSessionId ?? null)
       return mapThread(sqlite.prepare('SELECT * FROM threads WHERE id = ?').get(result.lastInsertRowid) as Record<string, unknown>)
     },
 
-    getThreads(sessionId) {
-      const rows = sqlite.prepare('SELECT * FROM threads WHERE session_id = ? ORDER BY created_at ASC').all(sessionId) as Record<string, unknown>[]
+    getThread(id) {
+      const row = sqlite.prepare('SELECT * FROM threads WHERE id = ?').get(id) as Record<string, unknown> | undefined
+      return row ? mapThread(row) : undefined
+    },
+
+    listThreads(status?) {
+      if (status !== undefined) {
+        const rows = sqlite.prepare('SELECT * FROM threads WHERE status = ? ORDER BY created_at ASC').all(status) as Record<string, unknown>[]
+        return rows.map(mapThread)
+      }
+      const rows = sqlite.prepare('SELECT * FROM threads ORDER BY created_at ASC').all() as Record<string, unknown>[]
       return rows.map(mapThread)
     },
 
@@ -396,6 +352,68 @@ export function createDatabase(dbPath: string): Database {
       if (sets.length === 0) return
       values.push(id)
       sqlite.prepare(`UPDATE threads SET ${sets.join(', ')} WHERE id = ?`).run(...values)
+    },
+
+    deleteThread(id) {
+      sqlite.prepare('DELETE FROM threads WHERE id = ?').run(id)
+    },
+
+    addSessionScene(sessionId, { sceneSlug, role, annotation }) {
+      const stmt = sqlite.prepare('INSERT INTO session_scenes (session_id, scene_slug, role, annotation) VALUES (?, ?, ?, ?)')
+      const result = stmt.run(sessionId, sceneSlug, role ?? 'target', annotation ?? null)
+      return mapSessionScene(sqlite.prepare('SELECT * FROM session_scenes WHERE id = ?').get(result.lastInsertRowid) as Record<string, unknown>)
+    },
+
+    getSessionScenes(sessionId) {
+      const rows = sqlite.prepare('SELECT * FROM session_scenes WHERE session_id = ? ORDER BY sort_order ASC, id ASC').all(sessionId) as Record<string, unknown>[]
+      return rows.map(mapSessionScene)
+    },
+
+    updateSessionScene(sessionId, sceneSlug, updates) {
+      const sets: string[] = []
+      const values: unknown[] = []
+      for (const [key, val] of Object.entries(updates)) {
+        const col = key.replace(/([A-Z])/g, '_$1').toLowerCase()
+        sets.push(`${col} = ?`)
+        values.push(val)
+      }
+      if (sets.length === 0) return
+      values.push(sessionId, sceneSlug)
+      sqlite.prepare(`UPDATE session_scenes SET ${sets.join(', ')} WHERE session_id = ? AND scene_slug = ?`).run(...values)
+    },
+
+    removeSessionScene(sessionId, sceneSlug) {
+      sqlite.prepare('DELETE FROM session_scenes WHERE session_id = ? AND scene_slug = ?').run(sessionId, sceneSlug)
+    },
+
+    linkThreadScene(threadId, sceneSlug) {
+      sqlite.prepare('INSERT OR IGNORE INTO thread_scenes (thread_id, scene_slug) VALUES (?, ?)').run(threadId, sceneSlug)
+    },
+
+    unlinkThreadScene(threadId, sceneSlug) {
+      sqlite.prepare('DELETE FROM thread_scenes WHERE thread_id = ? AND scene_slug = ?').run(threadId, sceneSlug)
+    },
+
+    getThreadScenes(threadId) {
+      const rows = sqlite.prepare('SELECT scene_slug FROM thread_scenes WHERE thread_id = ?').all(threadId) as Record<string, unknown>[]
+      return rows.map(r => r.scene_slug as string)
+    },
+
+    getSceneThreads(sceneSlug) {
+      const rows = sqlite.prepare('SELECT t.* FROM threads t JOIN thread_scenes ts ON t.id = ts.thread_id WHERE ts.scene_slug = ?').all(sceneSlug) as Record<string, unknown>[]
+      return rows.map(mapThread)
+    },
+
+    setThreadScenes(threadId, sceneSlugs) {
+      const deleteStmt = sqlite.prepare('DELETE FROM thread_scenes WHERE thread_id = ?')
+      const insertStmt = sqlite.prepare('INSERT INTO thread_scenes (thread_id, scene_slug) VALUES (?, ?)')
+      const run = sqlite.transaction(() => {
+        deleteStmt.run(threadId)
+        for (const slug of sceneSlugs) {
+          insertStmt.run(threadId, slug)
+        }
+      })
+      run()
     },
   }
 

@@ -124,52 +124,224 @@ describe('Database', () => {
     })
   })
 
-  describe('situations table', () => {
-    it('adds and retrieves situations', () => {
-      const session = db.createSession({ vaultSessionSlug: 'session-001', phase: 'prep' })
-      db.addSituation(session.id, { name: 'Goblin Ambush', description: 'Goblins attack', situationType: 'combat' })
-      db.addSituation(session.id, { name: 'Tavern Talk', description: 'NPC conversation', situationType: 'roleplay' })
-
-      const situations = db.getSituations(session.id)
-      expect(situations).toHaveLength(2)
+  describe('threads table (campaign-level)', () => {
+    it('creates a thread with defaults', () => {
+      const thread = db.createThread({ description: 'Find the missing sword' })
+      expect(thread.id).toBeDefined()
+      expect(thread.description).toBe('Find the missing sword')
+      expect(thread.priority).toBe('active')
+      expect(thread.status).toBe('open')
+      expect(thread.resolvedAt).toBeNull()
+      expect(thread.sourceSessionId).toBeNull()
     })
 
-    it('updates a situation', () => {
+    it('creates a thread with sourceSessionId', () => {
       const session = db.createSession({ vaultSessionSlug: 'session-001', phase: 'prep' })
-      const sit = db.addSituation(session.id, { name: 'Ambush', situationType: 'combat' })
-      db.updateSituation(sit.id, { status: 'active' })
-
-      const situations = db.getSituations(session.id)
-      expect(situations[0].status).toBe('active')
+      const thread = db.createThread({ description: 'Investigate the cult', priority: 'urgent', sourceSessionId: session.id })
+      expect(thread.priority).toBe('urgent')
+      expect(thread.sourceSessionId).toBe(session.id)
     })
 
-    it('deletes a situation', () => {
-      const session = db.createSession({ vaultSessionSlug: 'session-001', phase: 'prep' })
-      const sit = db.addSituation(session.id, { name: 'Ambush' })
-      db.deleteSituation(sit.id)
-
-      const situations = db.getSituations(session.id)
-      expect(situations).toHaveLength(0)
+    it('gets a thread by id', () => {
+      const created = db.createThread({ description: 'Mystery thread' })
+      const fetched = db.getThread(created.id)
+      expect(fetched).toBeDefined()
+      expect(fetched!.description).toBe('Mystery thread')
     })
-  })
 
-  describe('threads table', () => {
-    it('adds and retrieves threads', () => {
-      const session = db.createSession({ vaultSessionSlug: 'session-001', phase: 'prep' })
-      db.addThread(session.id, { description: 'Find the sword', priority: 'urgent' })
+    it('returns undefined for missing thread', () => {
+      const fetched = db.getThread(9999)
+      expect(fetched).toBeUndefined()
+    })
 
-      const threads = db.getThreads(session.id)
-      expect(threads).toHaveLength(1)
-      expect(threads[0].priority).toBe('urgent')
+    it('lists all threads when no status filter', () => {
+      db.createThread({ description: 'Thread A' })
+      db.createThread({ description: 'Thread B' })
+      const threads = db.listThreads()
+      expect(threads).toHaveLength(2)
+    })
+
+    it('lists threads filtered by status', () => {
+      db.createThread({ description: 'Open thread' })
+      const thread2 = db.createThread({ description: 'Another thread' })
+      db.updateThread(thread2.id, { status: 'resolved' })
+
+      const open = db.listThreads('open')
+      expect(open).toHaveLength(1)
+      expect(open[0].description).toBe('Open thread')
+
+      const resolved = db.listThreads('resolved')
+      expect(resolved).toHaveLength(1)
+      expect(resolved[0].description).toBe('Another thread')
     })
 
     it('updates a thread', () => {
-      const session = db.createSession({ vaultSessionSlug: 'session-001', phase: 'prep' })
-      const thread = db.addThread(session.id, { description: 'Find the sword' })
-      db.updateThread(thread.id, { status: 'resolved' })
+      const thread = db.createThread({ description: 'Find the sword' })
+      db.updateThread(thread.id, { status: 'resolved', resolvedAt: '2026-06-17T12:00:00' })
 
-      const threads = db.getThreads(session.id)
-      expect(threads[0].status).toBe('resolved')
+      const updated = db.getThread(thread.id)
+      expect(updated!.status).toBe('resolved')
+      expect(updated!.resolvedAt).toBe('2026-06-17T12:00:00')
+    })
+
+    it('deletes a thread', () => {
+      const thread = db.createThread({ description: 'Temporary thread' })
+      db.deleteThread(thread.id)
+
+      const fetched = db.getThread(thread.id)
+      expect(fetched).toBeUndefined()
+    })
+  })
+
+  describe('session_scenes table', () => {
+    it('adds a scene with default role', () => {
+      const session = db.createSession({ vaultSessionSlug: 'session-001', phase: 'prep' })
+      const scene = db.addSessionScene(session.id, { sceneSlug: 'cave-of-shadows' })
+      expect(scene.id).toBeDefined()
+      expect(scene.sessionId).toBe(session.id)
+      expect(scene.sceneSlug).toBe('cave-of-shadows')
+      expect(scene.role).toBe('target')
+      expect(scene.annotation).toBeNull()
+      expect(scene.sortOrder).toBe(0)
+    })
+
+    it('adds a scene with explicit role', () => {
+      const session = db.createSession({ vaultSessionSlug: 'session-001', phase: 'prep' })
+      const scene = db.addSessionScene(session.id, { sceneSlug: 'tavern-brawl', role: 'optional', annotation: 'Only if players cause trouble' })
+      expect(scene.role).toBe('optional')
+      expect(scene.annotation).toBe('Only if players cause trouble')
+    })
+
+    it('prevents duplicate scene in same session', () => {
+      const session = db.createSession({ vaultSessionSlug: 'session-001', phase: 'prep' })
+      db.addSessionScene(session.id, { sceneSlug: 'cave-of-shadows' })
+      expect(() => db.addSessionScene(session.id, { sceneSlug: 'cave-of-shadows' })).toThrow()
+    })
+
+    it('lists scenes ordered by sort_order', () => {
+      const session = db.createSession({ vaultSessionSlug: 'session-001', phase: 'prep' })
+      db.addSessionScene(session.id, { sceneSlug: 'scene-c' })
+      db.addSessionScene(session.id, { sceneSlug: 'scene-a' })
+      db.addSessionScene(session.id, { sceneSlug: 'scene-b' })
+      db.updateSessionScene(session.id, 'scene-a', { sortOrder: 1 })
+      db.updateSessionScene(session.id, 'scene-b', { sortOrder: 2 })
+      db.updateSessionScene(session.id, 'scene-c', { sortOrder: 3 })
+
+      const scenes = db.getSessionScenes(session.id)
+      expect(scenes).toHaveLength(3)
+      expect(scenes[0].sceneSlug).toBe('scene-a')
+      expect(scenes[1].sceneSlug).toBe('scene-b')
+      expect(scenes[2].sceneSlug).toBe('scene-c')
+    })
+
+    it('updates role and annotation', () => {
+      const session = db.createSession({ vaultSessionSlug: 'session-001', phase: 'prep' })
+      db.addSessionScene(session.id, { sceneSlug: 'dark-forest' })
+      db.updateSessionScene(session.id, 'dark-forest', { role: 'main', annotation: 'Climax scene' })
+
+      const scenes = db.getSessionScenes(session.id)
+      expect(scenes[0].role).toBe('main')
+      expect(scenes[0].annotation).toBe('Climax scene')
+    })
+
+    it('removes a scene from a session', () => {
+      const session = db.createSession({ vaultSessionSlug: 'session-001', phase: 'prep' })
+      db.addSessionScene(session.id, { sceneSlug: 'cave-of-shadows' })
+      db.removeSessionScene(session.id, 'cave-of-shadows')
+
+      const scenes = db.getSessionScenes(session.id)
+      expect(scenes).toHaveLength(0)
+    })
+
+    it('allows same scene slug in different sessions', () => {
+      const session1 = db.createSession({ vaultSessionSlug: 'session-001', phase: 'prep' })
+      const session2 = db.createSession({ vaultSessionSlug: 'session-002', phase: 'prep' })
+      db.addSessionScene(session1.id, { sceneSlug: 'shared-scene' })
+      db.addSessionScene(session2.id, { sceneSlug: 'shared-scene' })
+
+      expect(db.getSessionScenes(session1.id)).toHaveLength(1)
+      expect(db.getSessionScenes(session2.id)).toHaveLength(1)
+    })
+  })
+
+  describe('thread_scenes table', () => {
+    it('links a thread to a scene', () => {
+      const thread = db.createThread({ description: 'Find the artifact' })
+      db.linkThreadScene(thread.id, 'ancient-ruins')
+
+      const scenes = db.getThreadScenes(thread.id)
+      expect(scenes).toHaveLength(1)
+      expect(scenes[0]).toBe('ancient-ruins')
+    })
+
+    it('links a thread to multiple scenes', () => {
+      const thread = db.createThread({ description: 'Grand quest' })
+      db.linkThreadScene(thread.id, 'scene-one')
+      db.linkThreadScene(thread.id, 'scene-two')
+      db.linkThreadScene(thread.id, 'scene-three')
+
+      const scenes = db.getThreadScenes(thread.id)
+      expect(scenes).toHaveLength(3)
+    })
+
+    it('reverse lookup: getSceneThreads returns threads linked to a scene', () => {
+      const thread1 = db.createThread({ description: 'Thread about ruins' })
+      const thread2 = db.createThread({ description: 'Another thread about ruins' })
+      db.linkThreadScene(thread1.id, 'ancient-ruins')
+      db.linkThreadScene(thread2.id, 'ancient-ruins')
+
+      const threads = db.getSceneThreads('ancient-ruins')
+      expect(threads).toHaveLength(2)
+      const ids = threads.map(t => t.id)
+      expect(ids).toContain(thread1.id)
+      expect(ids).toContain(thread2.id)
+    })
+
+    it('setThreadScenes replaces all scene links', () => {
+      const thread = db.createThread({ description: 'Evolving quest' })
+      db.linkThreadScene(thread.id, 'old-scene-one')
+      db.linkThreadScene(thread.id, 'old-scene-two')
+
+      db.setThreadScenes(thread.id, ['new-scene-a', 'new-scene-b', 'new-scene-c'])
+
+      const scenes = db.getThreadScenes(thread.id)
+      expect(scenes).toHaveLength(3)
+      expect(scenes).toContain('new-scene-a')
+      expect(scenes).toContain('new-scene-b')
+      expect(scenes).toContain('new-scene-c')
+      expect(scenes).not.toContain('old-scene-one')
+    })
+
+    it('unlinks a thread from a scene', () => {
+      const thread = db.createThread({ description: 'Thread to partially unlink' })
+      db.linkThreadScene(thread.id, 'scene-keep')
+      db.linkThreadScene(thread.id, 'scene-remove')
+
+      db.unlinkThreadScene(thread.id, 'scene-remove')
+
+      const scenes = db.getThreadScenes(thread.id)
+      expect(scenes).toHaveLength(1)
+      expect(scenes[0]).toBe('scene-keep')
+    })
+
+    it('cascade deletes thread_scenes when thread is deleted', () => {
+      const thread = db.createThread({ description: 'Doomed thread' })
+      db.linkThreadScene(thread.id, 'scene-one')
+      db.linkThreadScene(thread.id, 'scene-two')
+
+      db.deleteThread(thread.id)
+
+      const threads = db.getSceneThreads('scene-one')
+      expect(threads).toHaveLength(0)
+    })
+
+    it('ignores duplicate link (idempotent)', () => {
+      const thread = db.createThread({ description: 'Stable thread' })
+      db.linkThreadScene(thread.id, 'my-scene')
+      db.linkThreadScene(thread.id, 'my-scene')
+
+      const scenes = db.getThreadScenes(thread.id)
+      expect(scenes).toHaveLength(1)
     })
   })
 })
