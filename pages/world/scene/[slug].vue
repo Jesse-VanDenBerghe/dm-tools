@@ -1,7 +1,5 @@
 <script setup lang="ts">
 import { ArrowLeft, ExternalLink, X } from '@lucide/vue'
-import { parseSceneSections, serializeSceneSections } from '~/server/utils/sceneSections'
-import type { SceneSections } from '~/server/utils/sceneSections'
 
 const route = useRoute()
 const api = useApi()
@@ -11,13 +9,16 @@ const slug = route.params.slug as string
 const { data: raw } = await useAsyncData(`scene-${slug}`, () =>
   api.get<{ data: Record<string, unknown>; body: string; obsidianUri?: string }>(`/api/vault/scene/${slug}`)
 )
+const { data: meta } = await useAsyncData(`scene-meta-${slug}`, () =>
+  api.get<{ hook: string; linkedEntities: string[] }>(`/api/scenes/${slug}/meta`)
+)
 
 const name = ref('')
 const sceneType = ref('')
 const hook = ref('')
 const linkedEntities = ref<string[]>([])
 const entityTypes = ref<Record<string, string>>({})
-const sections = ref<SceneSections>({ readAloud: '', description: '', dmNotes: '', challenge: '', outcomes: '' })
+const body = ref('')
 const obsidianUri = ref('')
 const saveStatus = ref<'saved' | 'saving' | 'idle'>('idle')
 
@@ -25,13 +26,15 @@ watch(raw, (entity) => {
   if (!entity) return
   name.value = String(entity.data.name ?? '')
   sceneType.value = String(entity.data.sceneType ?? '')
-  hook.value = String(entity.data.hook ?? '')
-  linkedEntities.value = Array.isArray(entity.data.linkedEntities)
-    ? (entity.data.linkedEntities as string[]).map(e => String(e).replace(/^\[\[|\]\]$/g, ''))
-    : []
-  resolveEntityTypes(linkedEntities.value)
-  sections.value = parseSceneSections(entity.body)
+  body.value = entity.body
   obsidianUri.value = entity.obsidianUri ?? ''
+}, { immediate: true })
+
+watch(meta, (m) => {
+  if (!m) return
+  hook.value = m.hook
+  linkedEntities.value = m.linkedEntities
+  resolveEntityTypes(m.linkedEntities)
 }, { immediate: true })
 
 const entitySearch = ref('')
@@ -96,17 +99,14 @@ function scheduleSave() {
 }
 
 async function save() {
-  const data: Record<string, unknown> = { name: name.value }
-  if (sceneType.value) data.sceneType = sceneType.value
-  if (hook.value) data.hook = hook.value
-  if (linkedEntities.value.length) {
-    data.linkedEntities = linkedEntities.value.map(s => `[[${s}]]`)
-  }
-
-  const content = serializeSceneSections(sections.value)
-
   try {
-    await api.put(`/api/vault/scene/${slug}`, { data, content })
+    const data: Record<string, unknown> = { name: name.value }
+    if (sceneType.value) data.sceneType = sceneType.value
+
+    await Promise.all([
+      api.put(`/api/vault/scene/${slug}`, { data, content: body.value }),
+      api.put(`/api/scenes/${slug}/meta`, { hook: hook.value, linkedEntities: linkedEntities.value }),
+    ])
     saveStatus.value = 'saved'
   } catch {
     saveStatus.value = 'idle'
@@ -189,59 +189,8 @@ const sceneTypes = ['combat', 'social', 'exploration', 'puzzle', 'roleplay', 'tr
       </div>
     </div>
 
-    <div class="body-section">
-      <div class="section-label">Read-Aloud</div>
-      <textarea
-        v-model="sections.readAloud"
-        class="section-textarea read-aloud-textarea"
-        rows="4"
-        placeholder="Text to read aloud to your players..."
-        @input="scheduleSave"
-      />
-    </div>
-
-    <div class="body-section">
-      <div class="section-label">Description</div>
-      <textarea
-        v-model="sections.description"
-        class="section-textarea"
-        rows="4"
-        placeholder="General scene description, setting, atmosphere..."
-        @input="scheduleSave"
-      />
-    </div>
-
-    <div class="body-section">
-      <div class="section-label">DM Notes</div>
-      <textarea
-        v-model="sections.dmNotes"
-        class="section-textarea"
-        rows="4"
-        placeholder="Private notes: motivations, secrets, contingencies..."
-        @input="scheduleSave"
-      />
-    </div>
-
-    <div class="body-section">
-      <div class="section-label">Challenge / Mechanics</div>
-      <textarea
-        v-model="sections.challenge"
-        class="section-textarea"
-        rows="4"
-        placeholder="Combat stats, DCs, traps, puzzle solutions, rewards..."
-        @input="scheduleSave"
-      />
-    </div>
-
-    <div class="body-section">
-      <div class="section-label">Possible Outcomes</div>
-      <textarea
-        v-model="sections.outcomes"
-        class="section-textarea"
-        rows="3"
-        placeholder="How might this scene resolve? List the likely paths..."
-        @input="scheduleSave"
-      />
+    <div v-if="body" class="body-content">
+      <WikilinkBody :text="body" />
     </div>
 
     <div class="save-indicator">
@@ -346,19 +295,11 @@ const sceneTypes = ['combat', 'social', 'exploration', 'puzzle', 'roleplay', 'tr
 .search-result:hover { background: var(--bg-secondary); color: var(--text-primary); }
 .result-type { color: var(--text-muted); font-size: 11px; text-transform: uppercase; font-weight: 600; }
 
-.body-section {
+.body-content {
+  color: var(--text-secondary); font-size: 14px; line-height: 1.7;
   background: var(--bg-secondary); border: 1px solid var(--border);
-  border-radius: var(--radius-lg); padding: 18px; margin-bottom: 14px;
+  border-radius: var(--radius-lg); padding: 24px;
 }
-.section-textarea {
-  width: 100%; background: rgba(0,0,0,0.2); border: 1px solid var(--border);
-  border-radius: var(--radius-sm); color: var(--text-secondary); font-size: 13px;
-  line-height: 1.7; padding: 10px 12px; resize: vertical; outline: none;
-  font-family: inherit;
-  transition: border-color var(--transition-fast);
-}
-.section-textarea:focus { border-color: var(--accent); box-shadow: none; }
-.read-aloud-textarea { font-style: italic; color: var(--text-primary); border-left: 3px solid var(--accent); }
 
 .save-indicator { display: flex; justify-content: flex-end; padding: 6px 0; }
 .status-saving { color: var(--text-muted); font-size: 11px; font-style: italic; }

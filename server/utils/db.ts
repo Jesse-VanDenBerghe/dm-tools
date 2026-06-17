@@ -56,9 +56,18 @@ export interface Thread {
   createdAt: string
 }
 
+export interface SceneMeta {
+  sceneSlug: string
+  hook: string
+  linkedEntities: string[]
+}
+
 export interface Database {
   close(): void
   ai: AiDatabase
+
+  getSceneMeta(sceneSlug: string): SceneMeta
+  upsertSceneMeta(sceneSlug: string, updates: { hook?: string; linkedEntities?: string[] }): SceneMeta
 
   createSession(input: { vaultSessionSlug: string; phase: string }): Session
   getSession(id: number): Session | undefined
@@ -147,6 +156,12 @@ export function createDatabase(dbPath: string): Database {
       status TEXT NOT NULL DEFAULT 'open',
       created_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
+
+    CREATE TABLE IF NOT EXISTS scene_meta (
+      scene_slug TEXT PRIMARY KEY,
+      hook TEXT NOT NULL DEFAULT '',
+      linked_entities TEXT NOT NULL DEFAULT '[]'
+    );
   `)
 
   const ai = createAiTables(sqlite)
@@ -209,12 +224,36 @@ export function createDatabase(dbPath: string): Database {
     }
   }
 
+  function mapSceneMeta(row: Record<string, unknown> | undefined, slug: string): SceneMeta {
+    if (!row) return { sceneSlug: slug, hook: '', linkedEntities: [] }
+    return {
+      sceneSlug: row.scene_slug as string,
+      hook: row.hook as string,
+      linkedEntities: JSON.parse(row.linked_entities as string),
+    }
+  }
+
   const db: Database = {
     close() {
       sqlite.close()
     },
 
     ai,
+
+    getSceneMeta(sceneSlug) {
+      const row = sqlite.prepare('SELECT * FROM scene_meta WHERE scene_slug = ?').get(sceneSlug) as Record<string, unknown> | undefined
+      return mapSceneMeta(row, sceneSlug)
+    },
+
+    upsertSceneMeta(sceneSlug, updates) {
+      const existing = db.getSceneMeta(sceneSlug)
+      const hook = updates.hook ?? existing.hook
+      const linkedEntities = updates.linkedEntities ?? existing.linkedEntities
+      sqlite.prepare(
+        'INSERT INTO scene_meta (scene_slug, hook, linked_entities) VALUES (?, ?, ?) ON CONFLICT(scene_slug) DO UPDATE SET hook = excluded.hook, linked_entities = excluded.linked_entities',
+      ).run(sceneSlug, hook, JSON.stringify(linkedEntities))
+      return db.getSceneMeta(sceneSlug)
+    },
 
     createSession({ vaultSessionSlug, phase }) {
       const stmt = sqlite.prepare('INSERT INTO sessions (vault_session_slug, phase) VALUES (?, ?)')

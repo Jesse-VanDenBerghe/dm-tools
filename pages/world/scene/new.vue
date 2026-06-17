@@ -46,7 +46,7 @@ async function create() {
   if (tags.value.length) data.tags = tags.value
 
   try {
-    const content = body.value.trim() ? `## Description\n${body.value.trim()}` : ''
+    const content = body.value.trim()
     await api.post('/api/vault/entities', {
       type: 'scene',
       slug,
