@@ -59,6 +59,19 @@ export default defineEventHandler(async (event) => {
   else if (rejected.length === 0) status = 'accepted'
   else status = 'partial'
 
+  if (status !== 'rejected' && proposal.attachImage) {
+    try {
+      const { uploadManager } = await import('~/server/api/ai/upload.post')
+      const attachData = JSON.parse(proposal.attachImage)
+      const resolved = uploadManager.resolve(attachData.sourceId)
+      if (resolved) {
+        await vault.attachImage(proposal.entityType, proposal.slug, resolved.path, attachData.filename)
+      }
+    } catch {
+      // Image may have expired -- non-fatal
+    }
+  }
+
   db.ai.resolveProposal(id, status, JSON.stringify(decisions))
   return db.ai.getProposal(id)
 })

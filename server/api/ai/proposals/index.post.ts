@@ -6,7 +6,7 @@ export default defineEventHandler(async (event) => {
   const db = event.context.db as Database
   const campaign = event.context.campaign as Campaign
   const body = await readBody(event)
-  const { conversationId, entityType, slug, changes, reasoning } = body
+  const { conversationId, entityType, slug, changes, reasoning, attachImage } = body
 
   if (!entityType || !slug || !changes) {
     throw createError({ statusCode: 400, statusMessage: 'Missing required fields: entityType, slug, changes' })
@@ -18,6 +18,7 @@ export default defineEventHandler(async (event) => {
     slug,
     changes: typeof changes === 'string' ? changes : JSON.stringify(changes),
     reasoning: reasoning ?? '',
+    attachImage: attachImage ?? undefined,
   })
 
   const active = getActiveSession(campaign.slug)

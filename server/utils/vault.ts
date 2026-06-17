@@ -1,5 +1,5 @@
 import { readFile, writeFile, readdir, unlink, mkdir } from 'fs/promises'
-import { existsSync } from 'fs'
+import { existsSync, copyFileSync } from 'fs'
 import { join } from 'path'
 import { parseFrontmatter, serializeFrontmatter, type ParsedEntity } from './frontmatter'
 
@@ -67,6 +67,22 @@ export class VaultService {
     )
 
     return entities
+  }
+
+  async attachImage(entityType: string, slug: string, sourcePath: string, filename: string): Promise<void> {
+    const typeDir = TYPE_DIRS[entityType]
+    if (!typeDir) throw new Error(`Unknown entity type: ${entityType}`)
+
+    const assetDir = join(this.vaultPath, typeDir, slug)
+    if (!existsSync(assetDir)) {
+      await mkdir(assetDir, { recursive: true })
+    }
+
+    copyFileSync(sourcePath, join(assetDir, filename))
+
+    const entity = await this.readEntity(entityType, slug)
+    entity.data.image = filename
+    await this.writeEntity(entityType, slug, entity.data, entity.body)
   }
 
   async search(query: string): Promise<Array<ParsedEntity & { slug: string; entityType: string }>> {

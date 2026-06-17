@@ -20,6 +20,7 @@ export interface AiProposal {
   resolvedChanges: string | null
   createdAt: string
   resolvedAt: string | null
+  attachImage: string | null  // JSON string of {sourceId, filename} or null
 }
 
 export interface AiDatabase {
@@ -30,7 +31,7 @@ export interface AiDatabase {
   touchConversation(id: number): void
   deleteConversation(id: number): void
 
-  createProposal(input: { conversationId: number; entityType: string; slug: string; changes: string; reasoning: string }): AiProposal
+  createProposal(input: { conversationId: number; entityType: string; slug: string; changes: string; reasoning: string; attachImage?: string }): AiProposal
   getProposal(id: number): AiProposal | undefined
   listProposals(filters?: { status?: string; conversationId?: number }): AiProposal[]
   resolveProposal(id: number, status: 'accepted' | 'partial' | 'rejected', resolvedChanges: string): void
@@ -58,6 +59,7 @@ function mapProposal(row: Record<string, unknown>): AiProposal {
     resolvedChanges: (row.resolved_changes as string) || null,
     createdAt: row.created_at as string,
     resolvedAt: (row.resolved_at as string) || null,
+    attachImage: (row.attach_image as string) || null,
   }
 }
 
@@ -81,7 +83,8 @@ export function createAiTables(sqlite: BetterSqlite3.Database): AiDatabase {
       status TEXT NOT NULL DEFAULT 'pending',
       resolved_changes TEXT,
       created_at TEXT NOT NULL DEFAULT (datetime('now')),
-      resolved_at TEXT
+      resolved_at TEXT,
+      attach_image TEXT
     );
   `)
 
@@ -121,9 +124,9 @@ export function createAiTables(sqlite: BetterSqlite3.Database): AiDatabase {
       sqlite.prepare('DELETE FROM ai_conversations WHERE id = ?').run(id)
     },
 
-    createProposal({ conversationId, entityType, slug, changes, reasoning }) {
-      const stmt = sqlite.prepare('INSERT INTO ai_proposals (conversation_id, entity_type, slug, changes, reasoning) VALUES (?, ?, ?, ?, ?)')
-      const result = stmt.run(conversationId, entityType, slug, changes, reasoning)
+    createProposal({ conversationId, entityType, slug, changes, reasoning, attachImage }) {
+      const stmt = sqlite.prepare('INSERT INTO ai_proposals (conversation_id, entity_type, slug, changes, reasoning, attach_image) VALUES (?, ?, ?, ?, ?, ?)')
+      const result = stmt.run(conversationId, entityType, slug, changes, reasoning, attachImage ?? null)
       return mapProposal(sqlite.prepare('SELECT * FROM ai_proposals WHERE id = ?').get(result.lastInsertRowid) as Record<string, unknown>)
     },
 

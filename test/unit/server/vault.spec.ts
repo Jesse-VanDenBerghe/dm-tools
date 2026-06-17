@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest'
-import { mkdirSync, rmSync } from 'fs'
+import { mkdirSync, rmSync, writeFileSync, existsSync, readFileSync } from 'fs'
 import { join } from 'path'
 import { VaultService } from '~/server/utils/vault'
 
@@ -86,5 +86,23 @@ describe('VaultService', () => {
     expect(vault.entityPath('npc', 'goblin-king')).toBe(join(TEST_VAULT, 'world', 'npcs', 'goblin-king.md'))
     expect(vault.entityPath('location', 'thornfield')).toBe(join(TEST_VAULT, 'world', 'locations', 'thornfield.md'))
     expect(vault.entityPath('session', 'session-001')).toBe(join(TEST_VAULT, 'sessions', 'session-001.md'))
+  })
+
+  it('attaches an image to an entity', async () => {
+    await vault.writeEntity('location', 'test-cave', { type: 'location', name: 'Test Cave', tags: [] }, 'A dark cave.')
+
+    const sourceDir = join(TEST_VAULT, '_tmp')
+    mkdirSync(sourceDir, { recursive: true })
+    const sourcePath = join(sourceDir, 'upload.png')
+    writeFileSync(sourcePath, Buffer.from('fake-png'))
+
+    await vault.attachImage('location', 'test-cave', sourcePath, 'map.png')
+
+    const expectedImagePath = join(TEST_VAULT, 'world', 'locations', 'test-cave', 'map.png')
+    expect(existsSync(expectedImagePath)).toBe(true)
+    expect(readFileSync(expectedImagePath).toString()).toBe('fake-png')
+
+    const entity = await vault.readEntity('location', 'test-cave')
+    expect(entity.data.image).toBe('map.png')
   })
 })
