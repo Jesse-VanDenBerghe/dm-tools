@@ -9,5 +9,9 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 400, statusMessage: 'Missing required field: description' })
   }
 
+  if (priority && !['urgent', 'active', 'background'].includes(priority)) {
+    throw createError({ statusCode: 400, statusMessage: 'Invalid priority. Must be: urgent, active, or background' })
+  }
+
   return db.createThread({ description, priority, sourceSessionId })
 })

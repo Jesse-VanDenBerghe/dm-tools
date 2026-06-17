@@ -102,6 +102,7 @@ export interface Database {
 export function createDatabase(dbPath: string): Database {
   const sqlite = new BetterSqlite3(dbPath)
   sqlite.pragma('journal_mode = WAL')
+  sqlite.pragma('foreign_keys = ON')
 
   sqlite.exec(`
     CREATE TABLE IF NOT EXISTS sessions (
@@ -207,8 +208,8 @@ export function createDatabase(dbPath: string): Database {
       priority: row.priority as string,
       status: row.status as string,
       createdAt: row.created_at as string,
-      resolvedAt: (row.resolved_at as string) || null,
-      sourceSessionId: (row.source_session_id as number) || null,
+      resolvedAt: (row.resolved_at as string) ?? null,
+      sourceSessionId: (row.source_session_id as number) ?? null,
     }
   }
 
@@ -218,7 +219,7 @@ export function createDatabase(dbPath: string): Database {
       sessionId: row.session_id as number,
       sceneSlug: row.scene_slug as string,
       role: row.role as string,
-      annotation: (row.annotation as string) || null,
+      annotation: (row.annotation as string) ?? null,
       sortOrder: row.sort_order as number,
     }
   }

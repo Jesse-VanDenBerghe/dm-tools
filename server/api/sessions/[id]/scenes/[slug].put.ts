@@ -6,7 +6,11 @@ export default defineEventHandler(async (event) => {
   const sceneSlug = getRouterParam(event, 'slug')!
   const body = await readBody(event)
 
-  db.updateSessionScene(sessionId, sceneSlug, body)
+  const allowed = ['role', 'annotation', 'sortOrder']
+  const updates = Object.fromEntries(
+    Object.entries(body).filter(([k]) => allowed.includes(k))
+  )
+  db.updateSessionScene(sessionId, sceneSlug, updates)
   const scenes = db.getSessionScenes(sessionId)
   return scenes.find(s => s.sceneSlug === sceneSlug)
 })

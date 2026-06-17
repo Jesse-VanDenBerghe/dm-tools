@@ -12,6 +12,10 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 400, statusMessage: 'Missing required field: sceneSlug' })
   }
 
+  if (role && !['target', 'backup'].includes(role)) {
+    throw createError({ statusCode: 400, statusMessage: 'Invalid role. Must be: target or backup' })
+  }
+
   const session = db.getSession(sessionId)
   if (!session) {
     throw createError({ statusCode: 404, statusMessage: `Session not found: ${sessionId}` })

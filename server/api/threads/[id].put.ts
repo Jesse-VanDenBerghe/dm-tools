@@ -10,6 +10,10 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 404, statusMessage: `Thread not found: ${id}` })
   }
 
-  db.updateThread(id, body)
+  const allowed = ['description', 'priority', 'status', 'resolvedAt']
+  const updates = Object.fromEntries(
+    Object.entries(body).filter(([k]) => allowed.includes(k))
+  )
+  db.updateThread(id, updates)
   return db.getThread(id)
 })

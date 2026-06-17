@@ -227,8 +227,8 @@ async function createThread() {
   await loadAll()
 }
 
-function createSceneForThread(_threadId: number) {
-  navigateTo('/world/scene/new')
+function createSceneForThread(threadId: number) {
+  navigateTo(`/world/scene/new?threadId=${threadId}`)
 }
 
 async function startSession() {

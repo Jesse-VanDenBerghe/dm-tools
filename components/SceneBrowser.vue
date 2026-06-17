@@ -112,7 +112,7 @@ function handleOverlayClick(e: MouseEvent) {
 }
 
 function handleKeydown(e: KeyboardEvent) {
-  if (e.key === 'Escape') emit('close')
+  if (e.key === 'Escape' && props.visible) emit('close')
 }
 
 onMounted(() => {
