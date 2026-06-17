@@ -13,9 +13,8 @@ const { data: session } = await useAsyncData(`session-${sessionId}`, () =>
     <div class="phase-header">
       <div>
         <h1>{{ session?.vaultSessionSlug }}</h1>
-        <span class="phase-badge recap">Recap</span>
+        <PhaseNav :session-id="sessionId" current-phase="recap" />
       </div>
-      <NuxtLink :to="`/sessions/${sessionId}/prep`" class="next-btn">Next Session Prep &rarr;</NuxtLink>
     </div>
 
     <div class="placeholder-section">

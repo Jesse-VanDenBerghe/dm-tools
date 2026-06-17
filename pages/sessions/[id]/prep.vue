@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Plus, Layers, ChevronRight } from '@lucide/vue'
+import { Plus, Layers } from '@lucide/vue'
 
 const route = useRoute()
 const api = useApi()
@@ -231,10 +231,7 @@ function createSceneForThread(threadId: number) {
   navigateTo(`/world/scene/new?threadId=${threadId}`)
 }
 
-async function startSession() {
-  await api.put(`/api/sessions/${sessionId}`, { phase: 'run' })
-  navigateTo(`/sessions/${sessionId}/run`)
-}
+
 
 function openBrowser(defaultRole: 'target' | 'backup' = 'target') {
   browserDefaultRole.value = defaultRole
@@ -250,16 +247,9 @@ function openBrowser(defaultRole: 'target' | 'backup' = 'target') {
       <div class="phase-header">
         <div class="header-left">
           <h1 class="session-label">{{ session?.vaultSessionSlug ?? 'Session' }}</h1>
-          <div class="phase-tabs">
-            <span class="phase-tab active">Prep</span>
-            <ChevronRight :size="12" class="phase-sep" />
-            <span class="phase-tab">Run</span>
-            <ChevronRight :size="12" class="phase-sep" />
-            <span class="phase-tab">Recap</span>
-          </div>
+          <PhaseNav :session-id="sessionId" current-phase="prep" />
           <span class="cmdk-hint">Cmd+K to search</span>
         </div>
-        <button class="start-btn" @click="startSession">Start Session &rarr;</button>
       </div>
 
       <!-- Recap placeholder -->
@@ -412,23 +402,6 @@ function openBrowser(defaultRole: 'target' | 'backup' = 'target') {
   color: var(--text-primary);
   margin: 0;
 }
-.phase-tabs {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-}
-.phase-tab {
-  font-size: 12px;
-  color: var(--text-muted);
-  padding: 3px 8px;
-  border-radius: var(--radius-sm);
-}
-.phase-tab.active {
-  background: var(--accent-bg);
-  color: var(--accent);
-  font-weight: 600;
-}
-.phase-sep { color: var(--text-muted); }
 .cmdk-hint {
   font-size: 11px;
   color: var(--text-muted);
@@ -436,18 +409,6 @@ function openBrowser(defaultRole: 'target' | 'backup' = 'target') {
   border-radius: var(--radius-sm);
   padding: 3px 8px;
 }
-.start-btn {
-  background: var(--accent-bg);
-  border: 1px solid var(--accent-border);
-  color: var(--accent);
-  padding: 9px 22px;
-  border-radius: var(--radius-md);
-  font-weight: 600;
-  font-size: 13px;
-  cursor: pointer;
-  transition: border-color var(--transition-fast), background var(--transition-fast);
-}
-.start-btn:hover { border-color: var(--accent); }
 
 /* Recap placeholder */
 .recap-placeholder {
