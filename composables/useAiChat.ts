@@ -81,6 +81,17 @@ export function useAiChat() {
     await loadHistory(id)
   }
 
+  async function deleteConversation(id: number) {
+    await api.del(`/api/ai/conversations/${id}`)
+    state.value.conversations = state.value.conversations.filter(c => c.id !== id)
+    if (state.value.activeConversationId === id) {
+      const next = state.value.conversations[0] ?? null
+      state.value.activeConversationId = next?.id ?? null
+      state.value.messages = []
+      if (next) await loadHistory(next.id)
+    }
+  }
+
   async function sendMessage(message: string, templateId?: string) {
     if (!state.value.activeConversationId) return
 
@@ -197,6 +208,7 @@ export function useAiChat() {
     loadConversations,
     createConversation,
     switchConversation,
+    deleteConversation,
     sendMessage,
     toggle,
     openProposalReview,

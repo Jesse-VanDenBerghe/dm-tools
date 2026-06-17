@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { MessageSquare, Plus, ChevronDown, Send } from '@lucide/vue'
+import { MessageSquare, Plus, ChevronDown, Send, Trash2 } from '@lucide/vue'
 import { marked } from 'marked'
 
 marked.setOptions({ breaks: true, gfm: true })
@@ -13,6 +13,7 @@ const {
   loadConversations,
   createConversation,
   switchConversation,
+  deleteConversation,
   sendMessage,
 } = useAiChat()
 
@@ -63,6 +64,13 @@ watch(() => state.value.needsScroll, (v) => {
   }
 })
 
+function confirmDeleteConversation(id: number, label: string) {
+  if (confirm(`Delete conversation "${label}"?`)) {
+    deleteConversation(id)
+    switcherOpen.value = false
+  }
+}
+
 const templates = [
   { id: 'generate-npc', label: 'Generate NPC', icon: '*' },
   { id: 'flesh-out-entity', label: 'Flesh Out', icon: '+' },
@@ -86,15 +94,27 @@ const templates = [
       </div>
 
       <div v-if="switcherOpen" class="convo-dropdown">
-        <button
+        <div
           v-for="c in state.conversations"
           :key="c.id"
-          class="convo-option"
+          class="convo-row"
           :class="{ active: c.id === state.activeConversationId }"
-          @click="switchConversation(c.id); switcherOpen = false"
         >
-          {{ c.label }}
-        </button>
+          <button
+            class="convo-option"
+            :class="{ active: c.id === state.activeConversationId }"
+            @click="switchConversation(c.id); switcherOpen = false"
+          >
+            {{ c.label }}
+          </button>
+          <button
+            class="convo-delete"
+            title="Delete conversation"
+            @click.stop="confirmDeleteConversation(c.id, c.label)"
+          >
+            <Trash2 :size="12" />
+          </button>
+        </div>
       </div>
 
       <div ref="messagesContainer" class="chat-messages">
@@ -196,13 +216,24 @@ const templates = [
   border-bottom: 1px solid var(--border); background: var(--bg-tertiary);
   max-height: 200px; overflow-y: auto;
 }
-.convo-option {
-  display: block; width: 100%; padding: 8px 16px; font-size: 12px;
-  color: var(--text-secondary); background: none; border: none; text-align: left; cursor: pointer;
-  transition: background var(--transition-fast), color var(--transition-fast);
+.convo-row {
+  display: flex; align-items: center;
 }
-.convo-option:hover { background: var(--bg-secondary); color: var(--text-primary); }
+.convo-row:hover { background: var(--bg-secondary); }
+.convo-option {
+  flex: 1; padding: 8px 16px; font-size: 12px;
+  color: var(--text-secondary); background: none; border: none; text-align: left; cursor: pointer;
+  transition: color var(--transition-fast);
+}
+.convo-row:hover .convo-option { color: var(--text-primary); }
 .convo-option.active { color: var(--accent); font-weight: 600; }
+.convo-delete {
+  background: none; border: none; color: var(--text-muted); padding: 6px 10px;
+  cursor: pointer; display: flex; align-items: center; opacity: 0;
+  transition: color var(--transition-fast), opacity var(--transition-fast);
+}
+.convo-row:hover .convo-delete { opacity: 1; }
+.convo-delete:hover { color: var(--red); }
 
 .chat-messages { flex: 1; overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 14px; }
 .chat-empty { color: var(--text-muted); font-size: 13px; text-align: center; margin-top: 40px; }

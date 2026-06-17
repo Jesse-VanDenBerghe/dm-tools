@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { ArrowLeft, ExternalLink } from '@lucide/vue'
+import { ArrowLeft, ExternalLink, Trash2 } from '@lucide/vue'
 
 const route = useRoute()
+const router = useRouter()
 const api = useApi()
 const entityType = route.params.type as string
 const slug = route.params.slug as string
@@ -10,6 +11,13 @@ const entityColor = useEntityColor(entityType)
 const { data: entity } = await useAsyncData(`entity-${entityType}-${slug}`, () =>
   api.get<{ data: Record<string, unknown>; body: string; slug: string; obsidianUri?: string }>(`/api/vault/${entityType}/${slug}`)
 )
+
+async function confirmDelete() {
+  const name = String(entity.value?.data?.name ?? slug)
+  if (!confirm(`Delete "${name}"? This will remove the file from your vault.`)) return
+  await api.del(`/api/vault/${entityType}/${slug}`)
+  router.push(`/world/${entityType}`)
+}
 </script>
 
 <template>
@@ -20,7 +28,10 @@ const { data: entity } = await useAsyncData(`entity-${entityType}-${slug}`, () =
       <div class="entity-header">
         <div class="entity-header-top">
           <span class="entity-type" :style="{ color: entityColor.color }">{{ entityType }}</span>
-          <a v-if="entity.obsidianUri" :href="entity.obsidianUri" class="btn-obsidian"><ExternalLink :size="14" /> Open in Obsidian</a>
+          <div class="header-actions">
+            <a v-if="entity.obsidianUri" :href="entity.obsidianUri" class="btn-obsidian"><ExternalLink :size="14" /> Open in Obsidian</a>
+            <button class="btn-delete" @click="confirmDelete"><Trash2 :size="14" /> Delete</button>
+          </div>
         </div>
         <h1>{{ entity.data.name }}</h1>
       </div>
@@ -57,6 +68,14 @@ const { data: entity } = await useAsyncData(`entity-${entityType}-${slug}`, () =
   transition: color var(--transition-fast), border-color var(--transition-fast);
 }
 .btn-obsidian:hover { color: var(--accent); border-color: var(--accent); text-decoration: none; }
+.header-actions { display: flex; gap: 8px; align-items: center; }
+.btn-delete {
+  font-size: 12px; color: var(--text-muted); background: none;
+  border: 1px solid var(--border); border-radius: var(--radius-md); padding: 5px 12px;
+  display: inline-flex; align-items: center; gap: 5px;
+  transition: color var(--transition-fast), border-color var(--transition-fast);
+}
+.btn-delete:hover { color: var(--red); border-color: var(--red); }
 h1 { font-size: 22px; font-weight: 700; }
 .fields {
   background: var(--bg-secondary); border: 1px solid var(--border);
