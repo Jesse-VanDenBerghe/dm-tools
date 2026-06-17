@@ -3,13 +3,22 @@ const props = defineProps<{
   entityType: string
   slug: string
   data: Record<string, unknown>
+  noLink?: boolean
 }>()
+
+const emit = defineEmits<{ click: [] }>()
 
 const entityColor = useEntityColor(props.entityType)
 </script>
 
 <template>
-  <NuxtLink :to="`/world/${entityType}/${slug}`" class="entity-card" :style="{ borderColor: entityColor.color }">
+  <component
+    :is="noLink ? 'div' : resolveComponent('NuxtLink')"
+    :to="noLink ? undefined : `/world/${entityType}/${slug}`"
+    class="entity-card"
+    :style="{ borderColor: entityColor.color }"
+    @click="noLink && emit('click')"
+  >
     <div class="entity-header">
       <span class="entity-type" :style="{ color: entityColor.color }">{{ entityType }}</span>
       <span v-if="data.status" class="entity-status">{{ data.status }}</span>
@@ -18,7 +27,7 @@ const entityColor = useEntityColor(props.entityType)
     <div v-if="data.tags && (data.tags as string[]).length" class="entity-tags">
       <span v-for="tag in (data.tags as string[])" :key="tag" class="tag">{{ tag }}</span>
     </div>
-  </NuxtLink>
+  </component>
 </template>
 
 <style scoped>

@@ -3,6 +3,7 @@ import { Plus, Layers, ChevronRight } from '@lucide/vue'
 
 const route = useRoute()
 const api = useApi()
+const { open: openSlideOver } = useSlideOver()
 const sessionId = Number(route.params.id)
 
 // ---- Types ----
@@ -344,6 +345,8 @@ function openBrowser(defaultRole: 'target' | 'backup' = 'target') {
               :entity-type="type"
               :slug="ent.slug"
               :data="ent.data"
+              no-link
+              @click="openSlideOver(String(type), ent.slug)"
             />
           </div>
         </div>
