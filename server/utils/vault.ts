@@ -30,6 +30,12 @@ export class VaultService {
     return join(this.vaultPath, dir)
   }
 
+  entityImagePath(type: string, slug: string, filename: string): string {
+    const dir = TYPE_DIRS[type]
+    if (!dir) throw new Error(`Unknown entity type: ${type}`)
+    return join(this.vaultPath, dir, slug, filename)
+  }
+
   async readEntity(type: string, slug: string): Promise<ParsedEntity & { slug: string }> {
     const filePath = this.entityPath(type, slug)
     const content = await readFile(filePath, 'utf-8')
@@ -82,7 +88,13 @@ export class VaultService {
 
     const entity = await this.readEntity(entityType, slug)
     entity.data.image = filename
-    await this.writeEntity(entityType, slug, entity.data, entity.body)
+
+    const embed = `![${filename}](${slug}/${filename})`
+    const body = entity.body.includes(embed)
+      ? entity.body
+      : (entity.body ? entity.body + '\n\n' + embed : embed)
+
+    await this.writeEntity(entityType, slug, entity.data, body)
   }
 
   async search(query: string): Promise<Array<ParsedEntity & { slug: string; entityType: string }>> {

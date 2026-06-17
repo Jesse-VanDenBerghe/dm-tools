@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ArrowLeft, Check, X } from '@lucide/vue'
+import { ArrowLeft, Check, X, Eye, Pencil } from '@lucide/vue'
 
 const { state, closeProposalReview } = useAiChat()
 const api = useApi()
@@ -23,11 +23,14 @@ const proposal = ref<{
   changes: string
   reasoning: string
   status: string
+  attachImage: string | null
 } | null>(null)
 
 const changes = ref<Change[]>([])
 const decisions = ref<Map<string, FieldDecision>>(new Map())
 const editedValues = ref<Map<string, string>>(new Map())
+const bodyViewMode = ref<'edit' | 'view'>('view')
+const imageDecision = ref<'accepted' | 'rejected'>('accepted')
 
 watch(() => state.value.reviewingProposalId, async (id) => {
   if (!id) { proposal.value = null; return }
@@ -35,6 +38,7 @@ watch(() => state.value.reviewingProposalId, async (id) => {
   changes.value = JSON.parse(proposal.value!.changes)
   decisions.value = new Map()
   editedValues.value = new Map()
+  imageDecision.value = 'accepted'
   for (const c of changes.value) {
     decisions.value.set(c.field, { field: c.field, decision: 'accepted' })
     editedValues.value.set(c.field, String(c.new ?? ''))
@@ -47,12 +51,24 @@ function toggleDecision(field: string, decision: 'accepted' | 'rejected') {
   decisions.value = new Map(decisions.value)
 }
 
-const acceptedCount = computed(() =>
-  Array.from(decisions.value.values()).filter(d => d.decision === 'accepted').length
-)
+const totalItems = computed(() => changes.value.length + (attachImage.value ? 1 : 0))
+
+const acceptedCount = computed(() => {
+  let count = Array.from(decisions.value.values()).filter(d => d.decision === 'accepted').length
+  if (attachImage.value && imageDecision.value === 'accepted') count++
+  return count
+})
 
 const fieldChanges = computed(() => changes.value.filter(c => c.field !== 'body'))
 const bodyChange = computed(() => changes.value.find(c => c.field === 'body'))
+
+const attachImage = computed(() => {
+  if (!proposal.value?.attachImage) return null
+  try {
+    const parsed = JSON.parse(proposal.value.attachImage) as { sourceId: string; filename: string }
+    return { ...parsed, url: `/api/ai/upload/${parsed.sourceId}` }
+  } catch { return null }
+})
 
 const entityColor = useEntityColor(computed(() => proposal.value?.entityType ?? ''))
 
@@ -69,7 +85,10 @@ async function apply() {
     resolvedDecisions.push({ ...d, finalValue })
   }
 
-  await api.put(`/api/ai/proposals/${proposal.value.id}`, { decisions: resolvedDecisions })
+  await api.put(`/api/ai/proposals/${proposal.value.id}`, {
+    decisions: resolvedDecisions,
+    acceptImage: attachImage.value ? imageDecision.value === 'accepted' : undefined,
+  })
   await refreshNuxtData(`proposal-${proposal.value.id}`)
   closeProposalReview()
 }
@@ -79,6 +98,7 @@ function rejectAll() {
     decisions.value.set(c.field, { field: c.field, decision: 'rejected' })
   }
   decisions.value = new Map(decisions.value)
+  imageDecision.value = 'rejected'
   apply()
 }
 
@@ -104,7 +124,7 @@ function onFieldInput(field: string, event: Event) {
       <div class="overlay-actions">
         <button class="btn-reject-all" @click="rejectAll">Reject All</button>
         <button class="btn-apply" @click="apply">
-          Apply {{ acceptedCount }} of {{ changes.length }} Changes
+          Apply {{ acceptedCount }} of {{ totalItems }} Changes
         </button>
       </div>
     </div>
@@ -146,33 +166,82 @@ function onFieldInput(field: string, event: Event) {
             {{ decisions.get(c.field)?.decision === 'rejected' ? 'Rejected -- will keep original' : 'Click to edit before accepting' }}
           </div>
         </div>
+
+        <div v-if="attachImage" class="field-row image-row">
+          <div class="field-row-header">
+            <span class="field-name">Attach image</span>
+            <div class="field-actions">
+              <button
+                class="field-btn accept"
+                :class="{ active: imageDecision === 'accepted' }"
+                @click="imageDecision = 'accepted'"
+              ><Check :size="14" /></button>
+              <button
+                class="field-btn reject"
+                :class="{ active: imageDecision === 'rejected' }"
+                @click="imageDecision = 'rejected'"
+              ><X :size="14" /></button>
+            </div>
+          </div>
+          <div class="image-change" :class="{ rejected: imageDecision === 'rejected' }">
+            <a :href="attachImage.url" target="_blank">
+              <img :src="attachImage.url" :alt="attachImage.filename" class="image-thumb" />
+            </a>
+            <span class="image-filename">{{ attachImage.filename }}</span>
+          </div>
+          <div class="field-edit-hint">
+            {{ imageDecision === 'rejected' ? 'Rejected -- image will not be attached' : 'Image will be copied to entity folder' }}
+          </div>
+        </div>
       </div>
 
       <div class="body-column">
         <div class="body-header">
           <span>Body Content</span>
-          <div v-if="bodyChange" class="field-actions">
-            <button
-              class="field-btn accept"
-              :class="{ active: decisions.get('body')?.decision === 'accepted' }"
-              @click="toggleDecision('body', 'accepted')"
-            ><Check :size="14" /></button>
-            <button
-              class="field-btn reject"
-              :class="{ active: decisions.get('body')?.decision === 'rejected' }"
-              @click="toggleDecision('body', 'rejected')"
-            ><X :size="14" /></button>
+          <div v-if="bodyChange" class="body-header-actions">
+            <div class="body-toggle">
+              <button
+                class="body-toggle-btn"
+                :class="{ active: bodyViewMode === 'view' }"
+                @click="bodyViewMode = 'view'"
+              ><Eye :size="14" /> View</button>
+              <button
+                class="body-toggle-btn"
+                :class="{ active: bodyViewMode === 'edit' }"
+                @click="bodyViewMode = 'edit'"
+              ><Pencil :size="14" /> Edit</button>
+            </div>
+            <div class="field-actions">
+              <button
+                class="field-btn accept"
+                :class="{ active: decisions.get('body')?.decision === 'accepted' }"
+                @click="toggleDecision('body', 'accepted')"
+              ><Check :size="14" /></button>
+              <button
+                class="field-btn reject"
+                :class="{ active: decisions.get('body')?.decision === 'rejected' }"
+                @click="toggleDecision('body', 'rejected')"
+              ><X :size="14" /></button>
+            </div>
           </div>
         </div>
+        <div v-if="bodyChange && bodyViewMode === 'view'"
+          class="body-preview"
+          :class="{ rejected: decisions.get('body')?.decision === 'rejected' }"
+        >
+          <WikilinkBody :text="editedValues.get('body') || ''" />
+        </div>
         <textarea
-          v-if="bodyChange"
+          v-else-if="bodyChange"
           :value="editedValues.get('body')"
           class="body-editor"
           :class="{ rejected: decisions.get('body')?.decision === 'rejected' }"
           @input="onFieldInput('body', $event)"
         />
         <div v-else class="body-editor-empty">No body changes proposed</div>
-        <div class="body-edit-bar">Editable -- make any changes before accepting</div>
+        <div v-if="bodyChange" class="body-edit-bar">
+          {{ bodyViewMode === 'view' ? 'Rendered preview -- switch to Edit to modify' : 'Editable -- make any changes before accepting' }}
+        </div>
       </div>
     </div>
   </div>
@@ -269,6 +338,18 @@ function onFieldInput(field: string, event: Event) {
 .field-new.rejected { opacity: 0.4; text-decoration: line-through; color: var(--text-muted); }
 .field-edit-hint { font-size: 10px; color: var(--text-muted); margin-top: 4px; font-style: italic; }
 
+.image-change {
+  display: flex; align-items: center; gap: 10px; margin-bottom: 4px;
+  transition: opacity 0.15s;
+}
+.image-change.rejected { opacity: 0.4; }
+.image-thumb {
+  max-height: 80px; border-radius: 6px; border: 1px solid var(--border);
+  cursor: pointer;
+}
+.image-thumb:hover { border-color: var(--accent); }
+.image-filename { font-size: 12px; color: var(--text-secondary); }
+
 .body-column { flex: 1; display: flex; flex-direction: column; overflow: hidden; }
 .body-header {
   padding: 12px 20px; font-size: 12px; font-weight: 600;
@@ -276,6 +357,23 @@ function onFieldInput(field: string, event: Event) {
   border-bottom: 1px solid var(--border); background: var(--bg-secondary);
   display: flex; align-items: center; justify-content: space-between;
 }
+.body-header-actions { display: flex; align-items: center; gap: 8px; }
+.body-toggle { display: flex; gap: 2px; }
+.body-toggle-btn {
+  background: none; border: 1px solid var(--border); border-radius: 4px;
+  padding: 4px 10px; font-size: 11px; color: var(--text-muted);
+  cursor: pointer; display: flex; align-items: center; gap: 4px;
+  transition: all 0.15s;
+}
+.body-toggle-btn:hover { border-color: var(--accent); color: var(--text-secondary); }
+.body-toggle-btn.active {
+  background: var(--accent); color: var(--bg-primary); border-color: var(--accent);
+}
+.body-preview {
+  flex: 1; padding: 20px; font-size: 13px; line-height: 1.8;
+  color: var(--text-primary); overflow-y: auto;
+}
+.body-preview.rejected { opacity: 0.4; }
 .body-editor {
   flex: 1; padding: 20px; font-size: 13px; line-height: 1.8;
   color: var(--text-primary); background: var(--bg-primary);

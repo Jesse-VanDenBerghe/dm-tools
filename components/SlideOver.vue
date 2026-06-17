@@ -46,6 +46,13 @@ const entityKey = computed(() => `${state.value.entityType}-${state.value.entity
           <div v-if="entity.body" class="slideover-content">
             <WikilinkBody :text="entity.body" />
           </div>
+          <div v-if="entity.data.image" class="slideover-attachments">
+            <div class="attachments-header">Attachments</div>
+            <a :href="`/api/vault/${state.entityType}/${state.entitySlug}/image/${entity.data.image}`" target="_blank" class="attachment-item">
+              <img :src="`/api/vault/${state.entityType}/${state.entitySlug}/image/${entity.data.image}`" :alt="String(entity.data.image)" />
+              <span class="attachment-name">{{ entity.data.image }}</span>
+            </a>
+          </div>
         </div>
       </div>
     </div>
@@ -97,5 +104,23 @@ const entityKey = computed(() => `${state.value.entityType}-${state.value.entity
 .slideover-content {
   color: var(--text-secondary); font-size: 13px; line-height: 1.7;
   border-top: 1px solid var(--border); padding-top: 16px;
+}
+.slideover-attachments {
+  border-top: 1px solid var(--border); padding-top: 16px; margin-top: 16px;
+}
+.attachments-header {
+  font-size: 11px; font-weight: 600; text-transform: uppercase;
+  letter-spacing: 0.3px; color: var(--text-muted); margin-bottom: 10px;
+}
+.attachment-item {
+  display: inline-block; text-decoration: none; color: var(--text-secondary);
+}
+.attachment-item img {
+  max-width: 100%; max-height: 200px; border-radius: 6px;
+  border: 1px solid var(--border); display: block;
+}
+.attachment-item img:hover { border-color: var(--accent); }
+.attachment-name {
+  font-size: 12px; color: var(--text-muted); margin-top: 4px; display: block;
 }
 </style>

@@ -88,6 +88,12 @@ export function createAiTables(sqlite: BetterSqlite3.Database): AiDatabase {
     );
   `)
 
+  // Migration: add attach_image column if missing (table predates this column)
+  const columns = sqlite.prepare("PRAGMA table_info(ai_proposals)").all() as { name: string }[]
+  if (!columns.some(c => c.name === 'attach_image')) {
+    sqlite.exec("ALTER TABLE ai_proposals ADD COLUMN attach_image TEXT")
+  }
+
   return {
     createConversation({ cliSessionId, label }) {
       const stmt = sqlite.prepare('INSERT INTO ai_conversations (cli_session_id, label) VALUES (?, ?)')

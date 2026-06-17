@@ -12,7 +12,7 @@ export default defineEventHandler(async (event) => {
   const vault = event.context.vault as VaultService
   const id = Number(getRouterParam(event, 'id'))
   const body = await readBody(event)
-  const { decisions } = body as { decisions: FieldDecision[] }
+  const { decisions, acceptImage } = body as { decisions: FieldDecision[]; acceptImage?: boolean }
 
   const proposal = db.ai.getProposal(id)
   if (!proposal) {
@@ -54,12 +54,17 @@ export default defineEventHandler(async (event) => {
     await vault.writeEntity(proposal.entityType, proposal.slug, existingData, existingBody)
   }
 
+  const hasImage = !!proposal.attachImage
+  const imageAccepted = hasImage && acceptImage === true
+
   let status: 'accepted' | 'partial' | 'rejected'
-  if (accepted.length === 0) status = 'rejected'
-  else if (rejected.length === 0) status = 'accepted'
+  const totalAccepted = accepted.length + (imageAccepted ? 1 : 0)
+  const totalRejected = rejected.length + (hasImage && !imageAccepted ? 1 : 0)
+  if (totalAccepted === 0) status = 'rejected'
+  else if (totalRejected === 0) status = 'accepted'
   else status = 'partial'
 
-  if (status !== 'rejected' && proposal.attachImage) {
+  if (imageAccepted) {
     try {
       const { uploadManager } = await import('~/server/api/ai/upload.post')
       const attachData = JSON.parse(proposal.attachImage)

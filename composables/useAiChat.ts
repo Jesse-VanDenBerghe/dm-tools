@@ -44,15 +44,30 @@ export function useAiChat() {
         timestamp?: string
       }>>(`/api/ai/conversations/${conversationId}/history`)
 
-      state.value.messages = history.map((msg, i) => ({
-        id: `history-${i}-${msg.timestamp || i}`,
-        role: msg.role as ChatMessage['role'],
-        content: msg.content,
-        tool: msg.tool,
-        args: msg.args,
-        proposalId: msg.proposalId,
-        timestamp: msg.timestamp ? new Date(msg.timestamp).getTime() : i,
-      }))
+      state.value.messages = history.map((msg, i) => {
+        let content = msg.content
+        let images: ChatMessage['images']
+
+        if (msg.role === 'user') {
+          const match = content.match(/\n\n\[Attached image: "([^"]+)" at [^\]]*\(upload ID: ([^)]+)\)\.[^\]]*\]$/)
+          if (match) {
+            content = content.slice(0, match.index)
+            const [, filename, uploadId] = match
+            images = [{ id: uploadId, filename, url: `/api/ai/upload/${uploadId}` }]
+          }
+        }
+
+        return {
+          id: `history-${i}-${msg.timestamp || i}`,
+          role: msg.role as ChatMessage['role'],
+          content,
+          tool: msg.tool,
+          args: msg.args,
+          proposalId: msg.proposalId,
+          images,
+          timestamp: msg.timestamp ? new Date(msg.timestamp).getTime() : i,
+        }
+      })
     } catch {
       state.value.messages = []
     }

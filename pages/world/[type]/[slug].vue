@@ -46,6 +46,14 @@ async function confirmDelete() {
       <div v-if="entity.body" class="body-content">
         <WikilinkBody :text="entity.body" />
       </div>
+
+      <div v-if="entity.data.image" class="attachments">
+        <div class="attachments-header">Attachments</div>
+        <a :href="`/api/vault/${entityType}/${slug}/image/${entity.data.image}`" target="_blank" class="attachment-item">
+          <img :src="`/api/vault/${entityType}/${slug}/image/${entity.data.image}`" :alt="String(entity.data.image)" />
+          <span class="attachment-name">{{ entity.data.image }}</span>
+        </a>
+      </div>
     </div>
   </div>
 </template>
@@ -89,5 +97,25 @@ h1 { font-size: 22px; font-weight: 700; }
   color: var(--text-secondary); font-size: 14px; line-height: 1.7;
   background: var(--bg-secondary); border: 1px solid var(--border);
   border-radius: var(--radius-lg); padding: 24px;
+}
+.attachments {
+  margin-top: 20px; background: var(--bg-secondary);
+  border: 1px solid var(--border); border-radius: var(--radius-lg);
+  padding: 18px 20px;
+}
+.attachments-header {
+  font-size: 11px; font-weight: 600; text-transform: uppercase;
+  letter-spacing: 0.3px; color: var(--text-muted); margin-bottom: 12px;
+}
+.attachment-item {
+  display: inline-block; text-decoration: none; color: var(--text-secondary);
+}
+.attachment-item img {
+  max-width: 100%; max-height: 300px; border-radius: 6px;
+  border: 1px solid var(--border); display: block;
+}
+.attachment-item img:hover { border-color: var(--accent); }
+.attachment-name {
+  font-size: 12px; color: var(--text-muted); margin-top: 6px; display: block;
 }
 </style>

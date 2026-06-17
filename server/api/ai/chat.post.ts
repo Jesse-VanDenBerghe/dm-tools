@@ -28,17 +28,14 @@ export default defineEventHandler(async (event) => {
     })
   }
 
-  let images: Array<{ data: string; mediaType: string }> | undefined
-  let imageContext: { id: string; filename: string } | undefined
+  let imageContext: { id: string; filename: string; path: string } | undefined
 
   if (imageId) {
-    const imageData = uploadManager.readAsBase64(imageId)
-    if (!imageData) {
+    const resolved = uploadManager.resolve(imageId)
+    if (!resolved) {
       throw createError({ statusCode: 400, statusMessage: 'Image not found or expired' })
     }
-    const resolved = uploadManager.resolve(imageId)
-    images = [imageData]
-    imageContext = { id: imageId, filename: resolved?.path.split('/').pop() || 'image' }
+    imageContext = { id: imageId, filename: resolved.path.split('/').pop() || 'image', path: resolved.path }
   }
 
   const prompt = buildPrompt({
@@ -48,7 +45,7 @@ export default defineEventHandler(async (event) => {
     imageContext,
   })
 
-  sendSessionMessage(active, prompt, images)
+  sendSessionMessage(active, prompt)
   db.ai.touchConversation(conversationId)
 
   return { success: true }
