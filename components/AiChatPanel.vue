@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { MessageSquare, Plus, ChevronDown, Send, Trash2, ImagePlus, X, Link } from '@lucide/vue'
+import { MessageSquare, Plus, ChevronDown, Send, Trash2, Paperclip, X, Link, FileText, FileSpreadsheet } from '@lucide/vue'
 import { marked } from 'marked'
 
 marked.setOptions({ breaks: true, gfm: true })
@@ -21,30 +21,36 @@ const messageInput = ref('')
 const switcherOpen = ref(false)
 const messagesContainer = ref<HTMLElement>()
 
-const pendingImage = ref<File | null>(null)
-const pendingImageUrl = ref<string | null>(null)
+const pendingFile = ref<File | null>(null)
+const pendingFileUrl = ref<string | null>(null)
 const fileInputRef = ref<HTMLInputElement | null>(null)
 const brokenImages = ref(new Set<string>())
 
 await loadConversations()
 
-function onImageSelect(event: Event) {
+function isImageFile(file: File): boolean {
+  return file.type.startsWith('image/')
+}
+
+function formatFileSize(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
+}
+
+function onFileSelect(event: Event) {
   const input = event.target as HTMLInputElement
   const file = input.files?.[0]
   if (!file) return
-  if (file.size > 10 * 1024 * 1024) {
-    alert('File too large. Maximum size is 10 MB.')
-    return
-  }
-  pendingImage.value = file
-  pendingImageUrl.value = URL.createObjectURL(file)
+  pendingFile.value = file
+  pendingFileUrl.value = isImageFile(file) ? URL.createObjectURL(file) : null
   input.value = ''
 }
 
-function clearPendingImage() {
-  if (pendingImageUrl.value) URL.revokeObjectURL(pendingImageUrl.value)
-  pendingImage.value = null
-  pendingImageUrl.value = null
+function clearPendingFile() {
+  if (pendingFileUrl.value) URL.revokeObjectURL(pendingFileUrl.value)
+  pendingFile.value = null
+  pendingFileUrl.value = null
 }
 
 function onImageError(imageId: string) {
@@ -53,11 +59,11 @@ function onImageError(imageId: string) {
 
 async function handleSend(templateId?: string) {
   const msg = messageInput.value.trim()
-  if (!msg && !pendingImage.value) return
-  const image = pendingImage.value
-  clearPendingImage()
+  if (!msg && !pendingFile.value) return
+  const file = pendingFile.value
+  clearPendingFile()
   messageInput.value = ''
-  await sendMessage(msg, templateId, image || undefined)
+  await sendMessage(msg, templateId, file || undefined)
 }
 
 async function handleNewConversation() {
@@ -188,20 +194,28 @@ function openEntityPicker(imageId: string, filename: string) {
         <template v-for="msg in state.messages" :key="msg.id">
           <div v-if="msg.role === 'user'" class="msg msg-user">
             <div class="msg-bubble msg-bubble-user">
-              <div v-if="msg.images?.length" class="message-images">
-                <template v-for="img in msg.images" :key="img.id">
-                  <a v-if="!brokenImages.has(img.id)" :href="img.url" target="_blank" class="message-image">
-                    <img :src="img.url" :alt="img.filename" @error="onImageError(img.id)" />
-                  </a>
-                  <div v-else class="image-expired">Image expired</div>
+              <div v-if="msg.attachments?.length" class="message-attachments">
+                <template v-for="att in msg.attachments" :key="att.id">
+                  <template v-if="att.type === 'image'">
+                    <a v-if="!brokenImages.has(att.id)" :href="att.url" target="_blank" class="message-image">
+                      <img :src="att.url" :alt="att.filename" @error="onImageError(att.id)" />
+                    </a>
+                    <div v-else class="image-expired">Image expired</div>
+                  </template>
+                  <div v-else class="file-chip">
+                    <FileText v-if="att.type === 'pdf'" :size="14" class="file-chip-icon" />
+                    <FileSpreadsheet v-else-if="att.filename.endsWith('.csv')" :size="14" class="file-chip-icon" />
+                    <FileText v-else :size="14" class="file-chip-icon" />
+                    <span class="file-chip-name">{{ att.filename }}</span>
+                  </div>
                 </template>
               </div>
               {{ msg.content }}
             </div>
             <button
-              v-if="msg.images?.length && !brokenImages.has(msg.images[0].id)"
+              v-if="msg.attachments?.some(a => a.type === 'image' && !brokenImages.has(a.id))"
               class="attach-button"
-              @click="openEntityPicker(msg.images[0].id, msg.images[0].filename)"
+              @click="openEntityPicker(msg.attachments!.find(a => a.type === 'image')!.id, msg.attachments!.find(a => a.type === 'image')!.filename)"
             >
               <Link :size="14" />
               Attach to entity
@@ -239,9 +253,9 @@ function openEntityPicker(imageId: string, filename: string) {
         <input
           ref="fileInputRef"
           type="file"
-          accept="image/png,image/jpeg,image/webp,image/gif"
+          accept="image/png,image/jpeg,image/webp,image/gif,application/pdf,text/plain,text/markdown,text/csv,.txt,.md,.csv,.pdf"
           style="display: none"
-          @change="onImageSelect"
+          @change="onFileSelect"
         />
         <div class="quick-actions">
           <button
@@ -253,9 +267,18 @@ function openEntityPicker(imageId: string, filename: string) {
             {{ tpl.icon }} {{ tpl.label }}
           </button>
         </div>
-        <div v-if="pendingImageUrl" class="image-preview">
-          <img :src="pendingImageUrl" alt="Upload preview" />
-          <button class="image-preview-remove" @click="clearPendingImage">
+        <div v-if="pendingFile" class="file-preview">
+          <template v-if="pendingFileUrl">
+            <img :src="pendingFileUrl" alt="Upload preview" class="file-preview-image" />
+          </template>
+          <template v-else>
+            <div class="file-chip file-chip-preview">
+              <FileText :size="14" class="file-chip-icon" />
+              <span class="file-chip-name">{{ pendingFile.name }}</span>
+              <span class="file-chip-size">{{ formatFileSize(pendingFile.size) }}</span>
+            </div>
+          </template>
+          <button class="file-preview-remove" @click="clearPendingFile">
             <X :size="14" />
           </button>
         </div>
@@ -268,14 +291,14 @@ function openEntityPicker(imageId: string, filename: string) {
             @keydown="handleKeydown"
           />
           <button
-            class="image-button"
+            class="attach-file-button"
             :disabled="state.isStreaming"
-            title="Attach image"
+            title="Attach file"
             @click="fileInputRef?.click()"
           >
-            <ImagePlus :size="18" />
+            <Paperclip :size="18" />
           </button>
-          <button class="send-btn" :disabled="(!messageInput.trim() && !pendingImage) || state.isStreaming" @click="handleSend()">
+          <button class="send-btn" :disabled="(!messageInput.trim() && !pendingFile) || state.isStreaming" @click="handleSend()">
             <Send :size="16" />
           </button>
         </div>
@@ -473,17 +496,18 @@ function openEntityPicker(imageId: string, filename: string) {
   color: var(--text-secondary); font-style: italic;
 }
 
-.image-preview {
+.file-preview {
   position: relative;
-  display: inline-block;
+  display: inline-flex;
+  align-items: flex-start;
   margin-bottom: 8px;
 }
-.image-preview img {
+.file-preview-image {
   max-height: 80px;
   border-radius: 6px;
   border: 1px solid var(--border);
 }
-.image-preview-remove {
+.file-preview-remove {
   position: absolute;
   top: -6px;
   right: -6px;
@@ -499,11 +523,11 @@ function openEntityPicker(imageId: string, filename: string) {
   padding: 0;
   color: var(--text-secondary);
 }
-.image-preview-remove:hover {
+.file-preview-remove:hover {
   background: var(--red-bg);
   color: var(--red);
 }
-.image-button {
+.attach-file-button {
   background: none;
   border: none;
   color: var(--text-secondary);
@@ -513,15 +537,15 @@ function openEntityPicker(imageId: string, filename: string) {
   display: flex;
   align-items: center;
 }
-.image-button:hover:not(:disabled) {
+.attach-file-button:hover:not(:disabled) {
   color: var(--text-primary);
   background: var(--bg-tertiary);
 }
-.image-button:disabled {
+.attach-file-button:disabled {
   opacity: 0.4;
   cursor: default;
 }
-.message-images {
+.message-attachments {
   margin-bottom: 6px;
 }
 .message-image img {
@@ -540,6 +564,34 @@ function openEntityPicker(imageId: string, filename: string) {
   color: var(--text-muted);
   font-size: 0.85em;
   font-style: italic;
+}
+.file-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  background: var(--bg-primary);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  font-size: 12px;
+}
+.file-chip-preview {
+  padding: 8px 12px;
+}
+.file-chip-icon {
+  color: var(--accent);
+  flex-shrink: 0;
+}
+.file-chip-name {
+  color: var(--text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 200px;
+}
+.file-chip-size {
+  color: var(--text-muted);
+  flex-shrink: 0;
 }
 .attach-button {
   display: inline-flex;
