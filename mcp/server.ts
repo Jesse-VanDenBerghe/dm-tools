@@ -20,6 +20,22 @@ async function apiPost(path: string, body: unknown) {
   return res.json()
 }
 
+async function apiPut(path: string, body: unknown) {
+  const res = await fetch(`${BASE_URL}${path}`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  })
+  if (!res.ok) throw new Error(`API error ${res.status}: ${await res.text()}`)
+  return res.json()
+}
+
+async function apiDelete(path: string) {
+  const res = await fetch(`${BASE_URL}${path}`, { method: 'DELETE' })
+  if (!res.ok) throw new Error(`API error ${res.status}: ${await res.text()}`)
+  return res.json()
+}
+
 const server = new McpServer({
   name: 'dm-tools',
   version: '1.0.0',
@@ -95,6 +111,194 @@ server.tool(
         text: `Proposal #${proposal.id} created for ${entityType}/${slug}. The DM will review your changes in the UI.`,
       }],
     }
+  },
+)
+
+// ---- Session tools ----
+
+server.tool(
+  'list_sessions',
+  'List all sessions for the active campaign',
+  {},
+  async () => {
+    const sessions = await apiGet('/api/sessions')
+    return { content: [{ type: 'text' as const, text: JSON.stringify(sessions, null, 2) }] }
+  },
+)
+
+server.tool(
+  'create_session',
+  'Create a new session',
+  {
+    vaultSessionSlug: z.string().describe('Slug for the session (e.g. "session-5")'),
+  },
+  async ({ vaultSessionSlug }) => {
+    const session = await apiPost('/api/sessions', { vaultSessionSlug })
+    return { content: [{ type: 'text' as const, text: JSON.stringify(session, null, 2) }] }
+  },
+)
+
+server.tool(
+  'update_session_phase',
+  'Move a session to a different phase (prep, run, or recap)',
+  {
+    sessionId: z.number().describe('Session ID'),
+    phase: z.enum(['prep', 'run', 'recap']).describe('Target phase'),
+  },
+  async ({ sessionId, phase }) => {
+    const session = await apiPut(`/api/sessions/${sessionId}`, { phase })
+    return { content: [{ type: 'text' as const, text: JSON.stringify(session, null, 2) }] }
+  },
+)
+
+// ---- Session scene tools ----
+
+server.tool(
+  'list_session_scenes',
+  'List all scenes pulled into a session (with role, annotation, sort order)',
+  {
+    sessionId: z.number().describe('Session ID'),
+  },
+  async ({ sessionId }) => {
+    const scenes = await apiGet(`/api/sessions/${sessionId}/scenes`)
+    return { content: [{ type: 'text' as const, text: JSON.stringify(scenes, null, 2) }] }
+  },
+)
+
+server.tool(
+  'pull_scene',
+  'Pull a vault scene into a session as target or backup',
+  {
+    sessionId: z.number().describe('Session ID'),
+    sceneSlug: z.string().describe('Scene slug from the vault'),
+    role: z.enum(['target', 'backup']).default('target').describe('Scene role in the session'),
+  },
+  async ({ sessionId, sceneSlug, role }) => {
+    const result = await apiPost(`/api/sessions/${sessionId}/scenes`, { sceneSlug, role })
+    return { content: [{ type: 'text' as const, text: JSON.stringify(result, null, 2) }] }
+  },
+)
+
+server.tool(
+  'update_session_scene',
+  'Update a scene\'s role, annotation, or sort order within a session',
+  {
+    sessionId: z.number().describe('Session ID'),
+    sceneSlug: z.string().describe('Scene slug'),
+    role: z.enum(['target', 'backup']).optional().describe('New role'),
+    annotation: z.string().optional().describe('Session-specific DM note'),
+    sortOrder: z.number().optional().describe('Display order'),
+  },
+  async ({ sessionId, sceneSlug, ...updates }) => {
+    const result = await apiPut(`/api/sessions/${sessionId}/scenes/${sceneSlug}`, updates)
+    return { content: [{ type: 'text' as const, text: JSON.stringify(result, null, 2) }] }
+  },
+)
+
+server.tool(
+  'remove_session_scene',
+  'Remove a scene from a session (reverts its status to prepared)',
+  {
+    sessionId: z.number().describe('Session ID'),
+    sceneSlug: z.string().describe('Scene slug to remove'),
+  },
+  async ({ sessionId, sceneSlug }) => {
+    const result = await apiDelete(`/api/sessions/${sessionId}/scenes/${sceneSlug}`)
+    return { content: [{ type: 'text' as const, text: JSON.stringify(result, null, 2) }] }
+  },
+)
+
+server.tool(
+  'get_session_suggestions',
+  'Get smart suggestions: scenes linked to open threads not yet in this session, plus unused scenes from the previous session',
+  {
+    sessionId: z.number().describe('Session ID'),
+  },
+  async ({ sessionId }) => {
+    const suggestions = await apiGet(`/api/sessions/${sessionId}/suggestions`)
+    return { content: [{ type: 'text' as const, text: JSON.stringify(suggestions, null, 2) }] }
+  },
+)
+
+// ---- Thread tools ----
+
+server.tool(
+  'list_threads',
+  'List campaign-level plot threads, optionally filtered by status',
+  {
+    status: z.enum(['open', 'resolved']).optional().describe('Filter by thread status'),
+  },
+  async ({ status }) => {
+    const query = status ? `?status=${status}` : ''
+    const threads = await apiGet(`/api/threads${query}`)
+    return { content: [{ type: 'text' as const, text: JSON.stringify(threads, null, 2) }] }
+  },
+)
+
+server.tool(
+  'create_thread',
+  'Create a new campaign-level plot thread',
+  {
+    description: z.string().describe('What this thread is about'),
+    priority: z.enum(['urgent', 'active', 'background']).default('active').describe('Thread priority'),
+  },
+  async ({ description, priority }) => {
+    const thread = await apiPost('/api/threads', { description, priority })
+    return { content: [{ type: 'text' as const, text: JSON.stringify(thread, null, 2) }] }
+  },
+)
+
+server.tool(
+  'update_thread',
+  'Update a thread\'s description, priority, or status',
+  {
+    threadId: z.number().describe('Thread ID'),
+    description: z.string().optional().describe('New description'),
+    priority: z.enum(['urgent', 'active', 'background']).optional().describe('New priority'),
+    status: z.enum(['open', 'resolved']).optional().describe('New status'),
+  },
+  async ({ threadId, ...updates }) => {
+    const thread = await apiPut(`/api/threads/${threadId}`, updates)
+    return { content: [{ type: 'text' as const, text: JSON.stringify(thread, null, 2) }] }
+  },
+)
+
+// ---- Thread-scene link tools ----
+
+server.tool(
+  'link_thread_scenes',
+  'Set which scenes are linked to a thread (replaces all existing links)',
+  {
+    threadId: z.number().describe('Thread ID'),
+    sceneSlugs: z.array(z.string()).describe('Scene slugs to link'),
+  },
+  async ({ threadId, sceneSlugs }) => {
+    const result = await apiPut(`/api/threads/${threadId}/scenes`, { sceneSlugs })
+    return { content: [{ type: 'text' as const, text: JSON.stringify(result, null, 2) }] }
+  },
+)
+
+server.tool(
+  'get_thread_scenes',
+  'Get scene slugs linked to a thread',
+  {
+    threadId: z.number().describe('Thread ID'),
+  },
+  async ({ threadId }) => {
+    const scenes = await apiGet(`/api/threads/${threadId}/scenes`)
+    return { content: [{ type: 'text' as const, text: JSON.stringify(scenes, null, 2) }] }
+  },
+)
+
+server.tool(
+  'get_scene_threads',
+  'Get threads linked to a scene (reverse lookup)',
+  {
+    sceneSlug: z.string().describe('Scene slug'),
+  },
+  async ({ sceneSlug }) => {
+    const threads = await apiGet(`/api/threads/by-scene/${encodeURIComponent(sceneSlug)}`)
+    return { content: [{ type: 'text' as const, text: JSON.stringify(threads, null, 2) }] }
   },
 )
 
