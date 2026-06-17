@@ -200,7 +200,6 @@ const suggestionsFromPreviousCount = computed(
 // ---- Actions ----
 async function pullScene(slug: string, role: 'target' | 'backup') {
   await api.post(`/api/sessions/${sessionId}/scenes`, { sceneSlug: slug, role })
-  browserVisible.value = false
   await loadAll()
 }
 
