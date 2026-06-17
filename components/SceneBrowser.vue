@@ -35,8 +35,7 @@ watch(() => props.visible, async (v) => {
   if (v && allScenes.value.length === 0) {
     loadingScenes.value = true
     try {
-      const res = await api.get<{ scene: SceneItem[] }>('/api/vault/entities?type=scene')
-      allScenes.value = res.scene ?? []
+      allScenes.value = await api.get<SceneItem[]>('/api/vault/entities?type=scene')
     } finally {
       loadingScenes.value = false
     }
