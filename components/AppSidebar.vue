@@ -1,4 +1,10 @@
 <script setup lang="ts">
+import {
+  LayoutDashboard, CalendarDays, Users, MapPin,
+  Shield, Sword, BookOpen, Settings, ChevronLeft,
+  ChevronRight, ChevronUp, ChevronDown,
+} from '@lucide/vue'
+
 const api = useApi()
 const collapsed = useState('sidebarCollapsed', () => false)
 
@@ -28,13 +34,13 @@ async function switchCampaign(id: number) {
 }
 
 const navItems = [
-  { label: 'Dashboard', to: '/', icon: '~' },
-  { label: 'Sessions', to: '/sessions', icon: '#' },
-  { label: 'NPCs', to: '/world/npc', icon: '&' },
-  { label: 'Locations', to: '/world/location', icon: '@' },
-  { label: 'Factions', to: '/world/faction', icon: '%' },
-  { label: 'Items', to: '/world/item', icon: '*' },
-  { label: 'Lore', to: '/world/lore', icon: '?' },
+  { label: 'Dashboard', to: '/', icon: LayoutDashboard },
+  { label: 'Sessions', to: '/sessions', icon: CalendarDays },
+  { label: 'NPCs', to: '/world/npc', icon: Users },
+  { label: 'Locations', to: '/world/location', icon: MapPin },
+  { label: 'Factions', to: '/world/faction', icon: Shield },
+  { label: 'Items', to: '/world/item', icon: Sword },
+  { label: 'Lore', to: '/world/lore', icon: BookOpen },
 ]
 </script>
 
@@ -43,14 +49,16 @@ const navItems = [
     <div class="sidebar-header">
       <span v-if="!collapsed" class="sidebar-title">DM Tools</span>
       <button class="sidebar-toggle" @click="collapsed = !collapsed">
-        {{ collapsed ? '>' : '<' }}
+        <ChevronRight v-if="collapsed" :size="14" />
+        <ChevronLeft v-else :size="14" />
       </button>
     </div>
 
     <div v-if="!collapsed && activeCampaign" class="campaign-switcher">
       <button class="campaign-btn" @click="switcherOpen = !switcherOpen">
         {{ activeCampaign.name }}
-        <span class="caret">{{ switcherOpen ? '^' : 'v' }}</span>
+        <ChevronUp v-if="switcherOpen" :size="12" class="caret" />
+        <ChevronDown v-else :size="12" class="caret" />
       </button>
       <div v-if="switcherOpen" class="campaign-dropdown">
         <button
@@ -75,14 +83,14 @@ const navItems = [
         :to="item.to"
         class="sidebar-item"
       >
-        <span class="sidebar-icon">{{ item.icon }}</span>
+        <span class="sidebar-icon"><component :is="item.icon" :size="16" /></span>
         <span v-if="!collapsed" class="sidebar-label">{{ item.label }}</span>
       </NuxtLink>
     </div>
 
     <div class="sidebar-footer">
       <NuxtLink to="/settings" class="sidebar-item">
-        <span class="sidebar-icon">+</span>
+        <span class="sidebar-icon"><Settings :size="16" /></span>
         <span v-if="!collapsed" class="sidebar-label">Settings</span>
       </NuxtLink>
     </div>
