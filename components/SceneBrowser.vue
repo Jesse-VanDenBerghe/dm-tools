@@ -46,7 +46,7 @@ const availableScenes = computed(() => {
   return allScenes.value.filter(s => {
     if (props.existingSlugs.has(s.slug)) return false
     const status = String(s.data.status ?? '')
-    return status === 'prepared' || status === 'skipped' || status === ''
+    return status !== 'retired' && status !== 'draft'
   })
 })
 
