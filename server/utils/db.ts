@@ -1,4 +1,5 @@
 import BetterSqlite3 from 'better-sqlite3'
+import { createAiTables, type AiDatabase } from './aiDb'
 
 export interface Session {
   id: number
@@ -57,6 +58,7 @@ export interface Thread {
 
 export interface Database {
   close(): void
+  ai: AiDatabase
 
   createSession(input: { vaultSessionSlug: string; phase: string }): Session
   getSession(id: number): Session | undefined
@@ -147,6 +149,8 @@ export function createDatabase(dbPath: string): Database {
     );
   `)
 
+  const ai = createAiTables(sqlite)
+
   function mapSession(row: Record<string, unknown>): Session {
     return {
       id: row.id as number,
@@ -209,6 +213,8 @@ export function createDatabase(dbPath: string): Database {
     close() {
       sqlite.close()
     },
+
+    ai,
 
     createSession({ vaultSessionSlug, phase }) {
       const stmt = sqlite.prepare('INSERT INTO sessions (vault_session_slug, phase) VALUES (?, ?)')
