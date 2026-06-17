@@ -2,38 +2,35 @@ import { readFile, writeFile, readdir, unlink, mkdir, rename } from 'fs/promises
 import { existsSync, copyFileSync } from 'fs'
 import { join } from 'path'
 import { parseFrontmatter, serializeFrontmatter, type ParsedEntity } from './frontmatter'
-
-const TYPE_DIRS: Record<string, string> = {
-  npc: 'world/npcs',
-  location: 'world/locations',
-  faction: 'world/factions',
-  item: 'world/items',
-  lore: 'world/lore',
-  scene: 'world/scenes',
-  session: 'sessions',
-}
-
-const ENTITY_TYPES = Object.keys(TYPE_DIRS)
+import { DEFAULT_ENTITY_PATHS, ENTITY_TYPES } from './entityTypes'
 
 export class VaultService {
-  constructor(private vaultPath: string) {}
+  private typeDirs: Record<string, string>
+
+  constructor(private vaultPath: string, typeOverrides?: Record<string, string>) {
+    this.typeDirs = { ...DEFAULT_ENTITY_PATHS, ...typeOverrides }
+  }
 
   private entityPathByName(type: string, name: string): string {
-    const dir = TYPE_DIRS[type]
+    const dir = this.typeDirs[type]
     if (!dir) throw new Error(`Unknown entity type: ${type}`)
     return join(this.vaultPath, dir, `${name}.md`)
   }
 
   private dirPath(type: string): string {
-    const dir = TYPE_DIRS[type]
+    const dir = this.typeDirs[type]
     if (!dir) throw new Error(`Unknown entity type: ${type}`)
     return join(this.vaultPath, dir)
   }
 
   entityImagePath(type: string, name: string, filename: string): string {
-    const dir = TYPE_DIRS[type]
+    const dir = this.typeDirs[type]
     if (!dir) throw new Error(`Unknown entity type: ${type}`)
     return join(this.vaultPath, dir, name, filename)
+  }
+
+  getTypeDir(type: string): string {
+    return this.typeDirs[type] ?? type
   }
 
   private async findBySlug(type: string, slug: string): Promise<{ filePath: string; name: string } | null> {
@@ -45,10 +42,11 @@ export class VaultService {
 
     for (const file of mdFiles) {
       const filePath = join(dir, file)
+      const name = file.replace(/\.md$/, '')
       const content = await readFile(filePath, 'utf-8')
       const parsed = parseFrontmatter(content)
-      if (parsed.data.slug === slug) {
-        const name = file.replace(/\.md$/, '')
+      const fileSlug = (parsed.data.slug as string) ?? name
+      if (fileSlug === slug) {
         return { filePath, name }
       }
     }
@@ -60,6 +58,7 @@ export class VaultService {
     const filePath = this.entityPathByName(type, name)
     const content = await readFile(filePath, 'utf-8')
     const parsed = parseFrontmatter(content)
+    if (!parsed.data.name) parsed.data.name = name
     const slug = (parsed.data.slug as string) ?? name
     return { ...parsed, slug }
   }
@@ -69,6 +68,7 @@ export class VaultService {
     if (!found) throw new Error(`Entity not found: ${type}/${slug}`)
     const content = await readFile(found.filePath, 'utf-8')
     const parsed = parseFrontmatter(content)
+    if (!parsed.data.name) parsed.data.name = found.name
     return { ...parsed, slug }
   }
 
@@ -119,7 +119,9 @@ export class VaultService {
         const filePath = join(dir, file)
         const content = await readFile(filePath, 'utf-8')
         const parsed = parseFrontmatter(content)
-        const slug = (parsed.data.slug as string) ?? file.replace(/\.md$/, '')
+        const nameFromFile = file.replace(/\.md$/, '')
+        if (!parsed.data.name) parsed.data.name = nameFromFile
+        const slug = (parsed.data.slug as string) ?? nameFromFile
         return { ...parsed, slug }
       })
     )
@@ -128,7 +130,7 @@ export class VaultService {
   }
 
   async attachImage(entityType: string, slug: string, sourcePath: string, filename: string): Promise<void> {
-    const typeDir = TYPE_DIRS[entityType]
+    const typeDir = this.typeDirs[entityType]
     if (!typeDir) throw new Error(`Unknown entity type: ${entityType}`)
 
     const found = await this.findBySlug(entityType, slug)

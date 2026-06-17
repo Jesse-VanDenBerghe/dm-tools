@@ -42,22 +42,6 @@ async function activateCampaign(id: number) {
   refreshSettings()
 }
 
-const editingPath = ref<number | null>(null)
-const editPathValue = ref('')
-
-function startEditPath(campaign: { id: number; vaultSubPath: string }) {
-  editingPath.value = campaign.id
-  editPathValue.value = campaign.vaultSubPath
-}
-
-async function saveSubPath(id: number) {
-  const value = editPathValue.value.trim()
-  if (!value) return
-  await api.put(`/api/campaigns/${id}`, { vaultSubPath: value })
-  editingPath.value = null
-  refreshCampaigns()
-}
-
 async function deleteCampaign(id: number) {
   await api.del(`/api/campaigns/${id}`)
   refreshCampaigns()
@@ -110,18 +94,8 @@ async function deleteCampaign(id: number) {
             :class="{ active: String(c.id) === settings?.active_campaign_id }"
           >
             <div class="campaign-info">
-              <span class="campaign-name">{{ c.name }}</span>
-              <div v-if="editingPath === c.id" class="path-edit">
-                <input
-                  v-model="editPathValue"
-                  class="path-input"
-                  @keydown.enter="saveSubPath(c.id)"
-                  @keydown.escape="editingPath = null"
-                />
-                <button class="btn-save-path" @click="saveSubPath(c.id)">Save</button>
-                <button class="btn-cancel-path" @click="editingPath = null">Cancel</button>
-              </div>
-              <span v-else class="campaign-path" @click="startEditPath(c)">{{ c.vaultSubPath }}/ (edit)</span>
+              <NuxtLink :to="`/campaigns/${c.id}`" class="campaign-name">{{ c.name }}</NuxtLink>
+              <span class="campaign-path">{{ c.vaultSubPath }}/</span>
             </div>
             <div class="campaign-actions">
               <button
@@ -169,13 +143,12 @@ h2 { font-size: 15px; font-weight: 600; margin-bottom: 4px; }
   transition: border-color var(--transition-fast);
 }
 .campaign-card.active { border-color: var(--accent); background: var(--accent-bg); }
-.campaign-name { font-weight: 600; color: var(--text-primary); }
-.campaign-path { color: var(--text-muted); font-size: 12px; margin-left: 8px; cursor: pointer; transition: color var(--transition-fast); }
-.campaign-path:hover { color: var(--accent); }
-.path-edit { display: flex; gap: 4px; align-items: center; margin-left: 8px; margin-top: 4px; }
-.path-input { font-size: 12px; padding: 4px 8px; width: 200px; }
-.btn-save-path { font-size: 11px; padding: 3px 10px; background: var(--accent-bg); border-color: var(--accent-border); color: var(--accent); }
-.btn-cancel-path { font-size: 11px; padding: 3px 10px; background: none; border: 1px solid var(--border); color: var(--text-muted); }
+.campaign-name {
+  font-weight: 600; color: var(--text-primary); text-decoration: none;
+  transition: color var(--transition-fast);
+}
+.campaign-name:hover { color: var(--accent); }
+.campaign-path { color: var(--text-muted); font-size: 12px; margin-left: 8px; }
 .campaign-actions { display: flex; gap: 8px; align-items: center; }
 .btn-activate {
   background: var(--accent-bg); border-color: var(--accent-border); color: var(--accent);

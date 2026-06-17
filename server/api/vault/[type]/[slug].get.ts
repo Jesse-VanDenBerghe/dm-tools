@@ -3,15 +3,6 @@ import type { VaultService } from '~/server/utils/vault'
 import type { Campaign } from '~/server/utils/appDb'
 import { appDb } from '~/server/utils/appDbInstance'
 
-const TYPE_DIRS: Record<string, string> = {
-  npc: 'world/npcs',
-  location: 'world/locations',
-  faction: 'world/factions',
-  item: 'world/items',
-  lore: 'world/lore',
-  scene: 'world/scenes',
-}
-
 export default defineEventHandler(async (event) => {
   const vault = event.context.vault as VaultService
   const campaign = event.context.campaign as Campaign
@@ -24,7 +15,7 @@ export default defineEventHandler(async (event) => {
 
     const vaultPath = appDb.getSetting('vault_path') ?? ''
     const vaultName = basename(vaultPath)
-    const typeDir = TYPE_DIRS[type] ?? type
+    const typeDir = vault.getTypeDir(type)
     const filePath = `${campaign.vaultSubPath}/${typeDir}/${name}`
     const obsidianUri = `obsidian://open?vault=${encodeURIComponent(vaultName)}&file=${encodeURIComponent(filePath)}`
 

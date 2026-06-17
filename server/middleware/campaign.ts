@@ -26,7 +26,9 @@ export default defineEventHandler((event) => {
     throw createError({ statusCode: 412, statusMessage: 'active_campaign_not_found' })
   }
 
+  const entityPaths = appDb.getEntityPaths(campaign.id)
+
   event.context.campaign = campaign
   event.context.db = getCampaignDb(campaign.slug)
-  event.context.vault = new VaultService(join(vaultPath, campaign.vaultSubPath))
+  event.context.vault = new VaultService(join(vaultPath, campaign.vaultSubPath), entityPaths)
 })
