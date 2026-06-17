@@ -7,6 +7,10 @@ const MIME_TO_EXT: Record<string, string> = {
   'image/jpeg': '.jpeg',
   'image/webp': '.webp',
   'image/gif': '.gif',
+  'application/pdf': '.pdf',
+  'text/plain': '.txt',
+  'text/markdown': '.md',
+  'text/csv': '.csv',
 }
 
 const EXT_TO_MIME: Record<string, string> = Object.fromEntries(
