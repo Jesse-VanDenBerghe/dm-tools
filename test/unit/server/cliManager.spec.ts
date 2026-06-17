@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { parseStreamMessage } from '~/server/utils/cliManager'
+import { parseStreamMessage, buildContentBlocks } from '~/server/utils/cliManager'
 
 describe('CLI Manager', () => {
   describe('parseStreamMessage', () => {
@@ -54,6 +54,34 @@ describe('CLI Manager', () => {
       }
       const result = parseStreamMessage(msg)
       expect(result).toEqual({ type: 'text', content: 'chunk' })
+    })
+  })
+
+  describe('buildContentBlocks', () => {
+    it('returns a single text block when no images', () => {
+      const blocks = buildContentBlocks('Hello world', [])
+      expect(blocks).toEqual([{ type: 'text', text: 'Hello world' }])
+    })
+
+    it('prepends image blocks before text', () => {
+      const images = [{ data: 'abc123', mediaType: 'image/png' }]
+      const blocks = buildContentBlocks('Describe this', images)
+      expect(blocks).toEqual([
+        { type: 'image', source: { type: 'base64', media_type: 'image/png', data: 'abc123' } },
+        { type: 'text', text: 'Describe this' },
+      ])
+    })
+
+    it('handles multiple images', () => {
+      const images = [
+        { data: 'img1', mediaType: 'image/png' },
+        { data: 'img2', mediaType: 'image/jpeg' },
+      ]
+      const blocks = buildContentBlocks('Two maps', images)
+      expect(blocks).toHaveLength(3)
+      expect(blocks[0].type).toBe('image')
+      expect(blocks[1].type).toBe('image')
+      expect(blocks[2].type).toBe('text')
     })
   })
 })

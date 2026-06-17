@@ -2,6 +2,24 @@ import { spawn, type ChildProcess } from 'child_process'
 import { join } from 'path'
 import { createInterface } from 'readline'
 
+export interface ImageData {
+  data: string
+  mediaType: string
+}
+
+type ContentBlock =
+  | { type: 'text'; text: string }
+  | { type: 'image'; source: { type: 'base64'; media_type: string; data: string } }
+
+export function buildContentBlocks(prompt: string, images: ImageData[]): ContentBlock[] {
+  const blocks: ContentBlock[] = images.map(img => ({
+    type: 'image',
+    source: { type: 'base64', media_type: img.mediaType, data: img.data },
+  }))
+  blocks.push({ type: 'text', text: prompt })
+  return blocks
+}
+
 export interface SseEvent {
   type: 'text' | 'tool_call' | 'proposal' | 'done' | 'error'
   content?: string
@@ -58,10 +76,11 @@ const MCP_CONFIG_PATH = join(process.cwd(), 'mcp', 'config.json')
 
 export function runCliMessage(opts: {
   prompt: string
+  images?: ImageData[]
   resumeSessionId?: string
   onEvent: (event: SseEvent) => void
 }): ChildProcess {
-  const args = ['-p', '--output-format', 'stream-json', '--verbose', '--mcp-config', MCP_CONFIG_PATH]
+  const args = ['-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose', '--mcp-config', MCP_CONFIG_PATH]
   if (opts.resumeSessionId) {
     args.push('--resume', opts.resumeSessionId)
   }
@@ -71,7 +90,9 @@ export function runCliMessage(opts: {
     cwd: process.cwd(),
   })
 
-  child.stdin?.write(opts.prompt)
+  const content = buildContentBlocks(opts.prompt, opts.images || [])
+  const message = JSON.stringify({ message: { role: 'user', content } })
+  child.stdin?.write(message + '\n')
   child.stdin?.end()
 
   let doneEmitted = false
