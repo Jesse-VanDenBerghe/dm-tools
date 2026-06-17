@@ -1,4 +1,4 @@
-import { runCliMessage, terminateCliProcess, type SseEvent } from './cliManager'
+import { runCliMessage, terminateCliProcess, type SseEvent, type ImageData } from './cliManager'
 import { loadTemplate, populateTemplate } from './promptTemplates'
 import { join } from 'path'
 import type { ChildProcess } from 'child_process'
@@ -59,7 +59,7 @@ export function dispatchEvent(session: ActiveSession, event: SseEvent): void {
   }
 }
 
-export function sendSessionMessage(session: ActiveSession, prompt: string): void {
+export function sendSessionMessage(session: ActiveSession, prompt: string, images?: ImageData[]): void {
   if (session.activeProcess) {
     terminateCliProcess(session.activeProcess)
   }
@@ -68,6 +68,7 @@ export function sendSessionMessage(session: ActiveSession, prompt: string): void
 
   session.activeProcess = runCliMessage({
     prompt,
+    images,
     resumeSessionId: session.resumeSessionId ?? undefined,
     onEvent: (event) => {
       if (event.type === 'done' && event.sessionId) {
@@ -85,11 +86,16 @@ export function buildPrompt(opts: {
   templateId?: string
   userInput: string
   campaignName: string
+  imageContext?: { id: string; filename: string }
 }): string {
   const tplId = opts.templateId || 'freeform'
   const tpl = loadTemplate(tplId, PROMPTS_DIR)
-  return populateTemplate(tpl.body, {
+  let prompt = populateTemplate(tpl.body, {
     campaign_name: opts.campaignName,
     user_input: opts.userInput,
   })
+  if (opts.imageContext) {
+    prompt += `\n\n[Attached image: "${opts.imageContext.filename}" (upload ID: ${opts.imageContext.id}). You can reference this ID in attachImage.sourceId when proposing entity updates.]`
+  }
+  return prompt
 }
