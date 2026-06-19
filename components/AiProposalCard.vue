@@ -37,8 +37,9 @@ const entityColor = useEntityColor(entityType)
       <span class="proposal-entity">{{ entityName }}</span>
     </div>
     <div v-if="proposal.reasoning" class="proposal-reasoning">{{ proposal.reasoning }}</div>
-    <div class="proposal-chips">
-      <span v-for="c in changes" :key="c.field" class="proposal-chip">{{ c.field }}</span>
+    <div class="proposal-changes">
+      <span class="proposal-changes-label">Changes</span>
+      <span class="proposal-changes-list">{{ changes.map(c => c.field).join(' · ') }}</span>
     </div>
     <button class="proposal-review-btn" :class="{ resolved: proposal.status !== 'pending' }">
       {{ proposal.status === 'pending' ? `Review ${changes.length} Changes` : proposal.status }}
@@ -48,31 +49,40 @@ const entityColor = useEntityColor(entityType)
 
 <style scoped>
 .proposal-card {
-  border: 1px solid var(--accent-border); border-radius: var(--radius-lg);
-  background: var(--bg-primary); padding: 14px 16px; cursor: pointer;
-  transition: border-color var(--transition-fast), box-shadow var(--transition-fast);
+  border: 1px solid rgba(208, 152, 92, 0.25); border-radius: 10px;
+  background: rgba(15, 26, 36, 0.8); padding: 14px 16px; cursor: pointer;
+  transition: border-color var(--transition-fast);
 }
 .proposal-card:hover { border-color: var(--accent); }
 .proposal-card-header { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
 .proposal-badge {
-  font-size: 10px; font-weight: 700; text-transform: uppercase;
+  font-size: 9px; font-weight: 600; text-transform: uppercase;
   letter-spacing: 0.5px; padding: 2px 8px; border-radius: 4px;
 }
-.proposal-entity { font-weight: 600; font-size: 13px; }
+.proposal-entity {
+  font-family: var(--font-display);
+  font-size: 13px; color: var(--text-primary);
+}
 .proposal-reasoning {
-  font-size: 12px; color: var(--text-secondary); margin-bottom: 8px;
+  font-size: 11px; color: var(--text-secondary); margin-bottom: 10px;
   line-height: 1.5; overflow: hidden; display: -webkit-box;
   -webkit-line-clamp: 2; -webkit-box-orient: vertical;
 }
-.proposal-chips { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; }
-.proposal-chip {
-  font-size: 11px; padding: 2px 8px; border-radius: 4px;
-  background: var(--bg-tertiary); border: 1px solid var(--border); color: var(--text-secondary);
+.proposal-changes { margin-bottom: 12px; }
+.proposal-changes-label {
+  display: block;
+  font-family: var(--font-display);
+  font-size: 9px; text-transform: uppercase;
+  letter-spacing: 1px; color: var(--accent);
+  margin-bottom: 3px;
+}
+.proposal-changes-list {
+  font-size: 11px; color: var(--text-muted);
 }
 .proposal-review-btn {
   width: 100%; background: var(--accent); color: var(--bg-primary);
-  border: none; border-radius: var(--radius-md); padding: 9px 0;
-  font-size: 12px; font-weight: 600; cursor: pointer; text-align: center;
+  border: none; border-radius: 6px; padding: 8px 0;
+  font-size: 11px; font-weight: 600; cursor: pointer; text-align: center;
   transition: background var(--transition-fast);
 }
 .proposal-review-btn:hover { background: var(--accent-hover); }
