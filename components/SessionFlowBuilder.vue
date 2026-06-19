@@ -106,6 +106,47 @@ function sceneType(slug: string): string {
 function typeColor(slug: string): string {
   return SCENE_TYPE_COLORS[sceneType(slug)] ?? 'var(--text-muted)'
 }
+
+const dragIndex = ref<number | null>(null)
+const dropIndex = ref<number | null>(null)
+
+function onDragStart(i: number, e: DragEvent) {
+  dragIndex.value = i
+  if (e.dataTransfer) {
+    e.dataTransfer.effectAllowed = 'move'
+    e.dataTransfer.setData('text/plain', String(i))
+  }
+}
+
+function onDragOver(i: number, e: DragEvent) {
+  e.preventDefault()
+  if (e.dataTransfer) e.dataTransfer.dropEffect = 'move'
+  dropIndex.value = i
+}
+
+function onDragLeave() {
+  dropIndex.value = null
+}
+
+async function onDrop(targetIndex: number) {
+  const from = dragIndex.value
+  if (from === null || from === targetIndex) {
+    dragIndex.value = null
+    dropIndex.value = null
+    return
+  }
+  const ids = blocks.value.map(b => b.id)
+  const [moved] = ids.splice(from, 1)
+  ids.splice(targetIndex, 0, moved)
+  await reorder(ids)
+  dragIndex.value = null
+  dropIndex.value = null
+}
+
+function onDragEnd() {
+  dragIndex.value = null
+  dropIndex.value = null
+}
 </script>
 
 <template>
@@ -141,7 +182,15 @@ function typeColor(slug: string): string {
           'block-scene': block.blockType === 'scene',
           'block-backup': block.blockType === 'backup',
           'block-note': block.blockType === 'note',
+          'block-dragging': dragIndex === i,
+          'block-drop-target': dropIndex === i && dragIndex !== i,
         }"
+        draggable="true"
+        @dragstart="onDragStart(i, $event)"
+        @dragover="onDragOver(i, $event)"
+        @dragleave="onDragLeave"
+        @drop="onDrop(i)"
+        @dragend="onDragEnd"
       >
         <div class="block-handle"><GripVertical :size="14" /></div>
 
@@ -310,6 +359,9 @@ function typeColor(slug: string): string {
 .block-scene { border-left: 3px solid var(--accent); }
 .block-backup { border-style: dashed; }
 .block-note { border-left: 3px solid var(--accent); }
+
+.block-dragging { opacity: 0.4; }
+.block-drop-target { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
 
 .block-handle { color: var(--text-muted); cursor: grab; padding-top: 2px; }
 
