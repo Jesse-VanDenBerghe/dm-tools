@@ -63,8 +63,6 @@ const suggestions = ref<SuggestionsData | null>(null)
 const resolvedEntities = ref<ResolvedEntity[]>([])
 const loading = ref(true)
 
-const browserVisible = ref(false)
-const browserDefaultRole = ref<'target' | 'backup'>('target')
 
 async function loadAll() {
   loading.value = true
@@ -160,45 +158,10 @@ onMounted(() => loadAll())
 onDataChanged(() => loadAll())
 
 // ---- Computed ----
-const targetScenes = computed(() =>
-  sessionScenes.value.filter(s => s.role === 'target'),
-)
-const backupScenes = computed(() =>
-  sessionScenes.value.filter(s => s.role === 'backup'),
-)
-
-const existingSlugs = computed(() => new Set(sessionScenes.value.map(s => s.sceneSlug)))
-
 const sceneNames = computed(() => {
   const map: Record<string, string> = {}
   for (const [slug, data] of Object.entries(sceneDataMap.value)) {
     map[slug] = String(data.data.name ?? slug)
-  }
-  return map
-})
-
-// reverse map: sceneSlug -> threads[]
-const sceneThreads = computed(() => {
-  const map: Record<string, Array<{ id: number; description: string }>> = {}
-  for (const [threadIdStr, slugs] of Object.entries(threadSceneMap.value)) {
-    const threadId = Number(threadIdStr)
-    const thread = threads.value.find(t => t.id === threadId)
-    if (!thread) continue
-    for (const slug of slugs) {
-      if (!map[slug]) map[slug] = []
-      map[slug].push({ id: thread.id, description: thread.description })
-    }
-  }
-  return map
-})
-
-// Map entity name/slug -> type for SceneCard grouping
-const entityTypeMap = computed(() => {
-  const map: Record<string, string> = {}
-  for (const entity of resolvedEntities.value) {
-    const name = String(entity.data.name ?? entity.slug)
-    map[name] = entity.type ?? 'unknown'
-    map[entity.slug] = entity.type ?? 'unknown'
   }
   return map
 })
@@ -253,13 +216,6 @@ async function createThread() {
 function createSceneForThread(threadId: number) {
   navigateTo(`/world/scene/new?threadId=${threadId}`)
 }
-
-
-
-function openBrowser(defaultRole: 'target' | 'backup' = 'target') {
-  browserDefaultRole.value = defaultRole
-  browserVisible.value = true
-}
 </script>
 
 <template>
@@ -286,64 +242,14 @@ function openBrowser(defaultRole: 'target' | 'backup' = 'target') {
       <SuggestionsBar
         :from-threads-count="suggestionsFromThreadsCount"
         :from-previous-count="suggestionsFromPreviousCount"
-        @review="openBrowser()"
       />
 
-      <!-- Target Scenes -->
+      <!-- Session Flow -->
       <section class="scene-section">
         <div class="section-header">
-          <span class="section-title">Target Scenes</span>
-          <span class="section-count">{{ targetScenes.length }}</span>
+          <span class="section-title">Session Flow</span>
         </div>
-        <div v-if="loading && targetScenes.length === 0" class="scene-grid">
-          <div class="loading-card">Loading...</div>
-        </div>
-        <div v-else-if="targetScenes.length > 0" class="scene-grid">
-          <SceneCard
-            v-for="s in targetScenes"
-            :key="s.sceneSlug"
-            :scene="sceneDataMap[s.sceneSlug] ?? { data: { name: s.sceneSlug }, body: '', slug: s.sceneSlug }"
-            role="target"
-            :annotation="s.annotation"
-            :threads="sceneThreads[s.sceneSlug]"
-            :entity-type-map="entityTypeMap"
-            @update:role="updateSceneRole(s.sceneSlug, $event)"
-            @update:annotation="updateAnnotation(s.sceneSlug, $event)"
-            @remove="removeScene(s.sceneSlug)"
-          />
-          <button class="pull-btn-inline" @click="openBrowser('target')"><Plus :size="13" /> Pull Scene</button>
-        </div>
-        <div v-else class="backup-empty" @click="openBrowser('target')">
-          <Plus :size="14" class="backup-empty-icon" />
-          <span>Pull a prepared scene to start building the session</span>
-        </div>
-      </section>
-
-      <!-- Backup Scenes -->
-      <section class="scene-section">
-        <div class="section-header">
-          <span class="section-title">Backup Scenes</span>
-          <span class="section-count">{{ backupScenes.length }}</span>
-        </div>
-        <div v-if="backupScenes.length > 0" class="scene-grid">
-          <SceneCard
-            v-for="s in backupScenes"
-            :key="s.sceneSlug"
-            :scene="sceneDataMap[s.sceneSlug] ?? { data: { name: s.sceneSlug }, body: '', slug: s.sceneSlug }"
-            role="backup"
-            :annotation="s.annotation"
-            :threads="sceneThreads[s.sceneSlug]"
-            :entity-type-map="entityTypeMap"
-            @update:role="updateSceneRole(s.sceneSlug, $event)"
-            @update:annotation="updateAnnotation(s.sceneSlug, $event)"
-            @remove="removeScene(s.sceneSlug)"
-          />
-          <button class="pull-btn-inline" @click="openBrowser('backup')"><Plus :size="13" /> Pull Backup</button>
-        </div>
-        <div v-else class="backup-empty" @click="openBrowser('backup')">
-          <Plus :size="14" class="backup-empty-icon" />
-          <span>Pull backup scenes for contingency plans</span>
-        </div>
+        <SessionFlowBuilder :session-id="sessionId" />
       </section>
 
       <!-- Session Entities panel -->
@@ -379,15 +285,6 @@ function openBrowser(defaultRole: 'target' | 'backup' = 'target') {
       @create-scene="createSceneForThread"
     />
 
-    <!-- Scene browser modal -->
-    <SceneBrowser
-      :visible="browserVisible"
-      :session-id="sessionId"
-      :existing-slugs="existingSlugs"
-      :suggestions="suggestions ?? undefined"
-      @close="browserVisible = false"
-      @pull="pullScene"
-    />
   </div>
 </template>
 
@@ -477,65 +374,10 @@ function openBrowser(defaultRole: 'target' | 'backup' = 'target') {
   color: var(--accent);
   letter-spacing: 0.3px;
 }
-.section-count {
-  font-size: 11px;
-  color: var(--text-muted);
-}
 .section-subtitle {
   font-size: 11px;
   color: var(--text-muted);
 }
-.pull-btn-inline {
-  width: 100%;
-  background: none;
-  border: 1px dashed var(--border);
-  color: var(--text-muted);
-  font-size: 12px;
-  font-weight: 500;
-  padding: 10px;
-  border-radius: var(--radius-md);
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 5px;
-  transition: border-color var(--transition-fast), color var(--transition-fast), background var(--transition-fast);
-}
-.pull-btn-inline:hover { border-color: var(--accent); color: var(--accent); background: var(--accent-bg); }
-
-.scene-grid {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-.loading-card {
-  font-size: 13px;
-  color: var(--text-muted);
-  font-style: italic;
-  padding: 24px;
-  text-align: center;
-  background: var(--bg-secondary);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-}
-
-
-.backup-empty {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  background: none;
-  border: 1px dashed var(--border);
-  border-radius: var(--radius-md);
-  padding: 10px 20px;
-  color: var(--text-muted);
-  font-size: 12px;
-  cursor: pointer;
-  transition: border-color var(--transition-fast), color var(--transition-fast), background var(--transition-fast);
-}
-.backup-empty:hover { border-color: var(--accent); color: var(--accent); background: var(--accent-bg); }
-.backup-empty-icon { flex-shrink: 0; }
 
 /* Entity index */
 .entities-section { display: flex; flex-direction: column; gap: 12px; }
