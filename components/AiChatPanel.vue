@@ -255,6 +255,7 @@ function openEntityPicker(imageId: string, filename: string) {
       </div>
 
       <div v-if="state.activeConversationId" class="chat-input-area">
+        <div class="input-divider" />
         <input
           ref="fileInputRef"
           type="file"
@@ -291,10 +292,10 @@ function openEntityPicker(imageId: string, filename: string) {
             title="Attach file"
             @click="fileInputRef?.click()"
           >
-            <Paperclip :size="18" />
+            <Paperclip :size="16" />
           </button>
           <button class="send-btn" :disabled="(!messageInput.trim() && !pendingFile) || state.isStreaming" @click="handleSend()">
-            <Send :size="16" />
+            <Send :size="15" />
           </button>
         </div>
       </div>
@@ -402,8 +403,11 @@ function openEntityPicker(imageId: string, filename: string) {
 .convo-row:hover .convo-delete { opacity: 1; }
 .convo-delete:hover { color: var(--red); }
 
-.chat-messages { flex: 1; overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 14px; }
-.chat-empty { color: var(--text-muted); font-size: 13px; text-align: center; margin-top: 40px; }
+.chat-messages { flex: 1; overflow-y: auto; padding: 16px 20px; display: flex; flex-direction: column; gap: 14px; }
+.chat-empty {
+  color: var(--text-muted); font-size: 13px; text-align: center; margin-top: 40px;
+  font-family: var(--font-display);
+}
 
 /* Speaker divider */
 .speaker-divider {
@@ -463,23 +467,33 @@ function openEntityPicker(imageId: string, filename: string) {
 .dot:nth-child(3) { animation-delay: 0.4s; }
 @keyframes blink { 0%, 80%, 100% { opacity: 0.2; } 40% { opacity: 0.8; } }
 
-.chat-input-area { border-top: 1px solid var(--border); padding: 12px 16px; flex-shrink: 0; }
+.chat-input-area { padding: 12px 16px; flex-shrink: 0; position: relative; }
+.input-divider {
+  position: absolute; top: 0; left: 0; right: 0;
+  height: 1px;
+  background: linear-gradient(90deg, rgba(208, 152, 92, 0.2), transparent 60%);
+}
 .chat-input-row { display: flex; gap: 8px; align-items: flex-end; }
 .chat-input {
-  flex: 1; background: var(--bg-tertiary); border: 1px solid var(--border);
-  border-radius: var(--radius-lg); padding: 10px 14px; color: var(--text-primary);
-  font-size: 13px; resize: none; min-height: 40px; max-height: 120px;
+  flex: 1; background: transparent;
+  border: 1px solid rgba(208, 152, 92, 0.15);
+  border-radius: 8px; padding: 10px 14px; color: var(--text-primary);
+  font-size: 12px; resize: none; min-height: 36px; max-height: 120px;
+  font-family: inherit;
 }
-.chat-input:focus { border-color: var(--accent); outline: none; box-shadow: 0 0 0 2px rgba(208, 152, 92, 0.15); }
+.chat-input:focus {
+  border-color: var(--accent); outline: none;
+  box-shadow: 0 0 0 2px rgba(208, 152, 92, 0.1);
+}
 .chat-input::placeholder { color: var(--text-muted); }
 .send-btn {
-  background: var(--accent); border: none; border-radius: var(--radius-lg);
-  width: 40px; height: 40px; display: flex; align-items: center; justify-content: center;
+  background: var(--accent); border: none; border-radius: 8px;
+  width: 36px; height: 36px; display: flex; align-items: center; justify-content: center;
   color: var(--bg-primary); cursor: pointer; flex-shrink: 0;
-  transition: filter var(--transition-fast), opacity var(--transition-fast);
+  transition: background var(--transition-fast), opacity var(--transition-fast);
 }
 .send-btn:hover { background: var(--accent-hover); }
-.send-btn:disabled { opacity: 0.4; cursor: default; filter: none; }
+.send-btn:disabled { opacity: 0.4; cursor: default; }
 
 .markdown-body :deep(p) { margin: 0 0 8px; }
 .markdown-body :deep(p:last-child) { margin-bottom: 0; }
@@ -565,23 +579,14 @@ function openEntityPicker(imageId: string, filename: string) {
   color: var(--red);
 }
 .attach-file-button {
-  background: none;
-  border: none;
-  color: var(--text-secondary);
-  cursor: pointer;
-  padding: 4px;
-  border-radius: var(--radius-md);
-  display: flex;
-  align-items: center;
+  background: none; border: none;
+  color: var(--text-muted); cursor: pointer;
+  padding: 4px; border-radius: var(--radius-md);
+  display: flex; align-items: center;
+  transition: color var(--transition-fast);
 }
-.attach-file-button:hover:not(:disabled) {
-  color: var(--text-primary);
-  background: var(--bg-tertiary);
-}
-.attach-file-button:disabled {
-  opacity: 0.4;
-  cursor: default;
-}
+.attach-file-button:hover:not(:disabled) { color: var(--accent); }
+.attach-file-button:disabled { opacity: 0.4; cursor: default; }
 .message-attachments {
   margin-bottom: 6px;
 }
