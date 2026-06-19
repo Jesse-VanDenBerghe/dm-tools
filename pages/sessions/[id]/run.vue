@@ -100,6 +100,11 @@ async function handleDeactivateScene(outcome: string) {
   await refreshTimeline()
 }
 
+async function handleCancelScene() {
+  await api.post(`/api/sessions/${sessionId}/cancel-scene`, {})
+  activeSceneSlug.value = null
+}
+
 async function handleBeatUsed(beatId: number, outcomeId?: number, customOutcome?: string) {
   const beat = beats.value.find(b => b.id === beatId)
   const content = beat?.description ?? 'Beat used'
@@ -187,6 +192,7 @@ async function handleUpdateCombatant(id: number, updates: Partial<{ currentHp: n
             @entity-action="handleEntityAction"
             @beat-used="handleBeatUsed"
             @deactivate="handleDeactivateScene"
+            @cancel="handleCancelScene"
           />
           <RunScenelessView
             v-else

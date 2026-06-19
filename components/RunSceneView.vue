@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Search, XCircle } from '@lucide/vue'
+import { Search, XCircle, X } from '@lucide/vue'
 import type { SceneBeat, SceneBeatOutcome, SceneOutcome, SessionBeatUsage } from '~/server/utils/db'
 
 interface VaultScene {
@@ -27,6 +27,7 @@ const emit = defineEmits<{
   'entity-action': [payload: { eventType: string; content: string; entityRef: string }]
   'beat-used': [beatId: number, outcomeId?: number, customOutcome?: string]
   deactivate: [outcome: string]
+  cancel: []
   search: []
 }>()
 
@@ -121,6 +122,10 @@ function handleBeatUse(beatId: number, outcomeId?: number, customOutcome?: strin
       <button class="search-btn" @click="emit('search')">
         <Search :size="14" />
         Search Entities
+      </button>
+      <button class="cancel-btn" @click="emit('cancel')">
+        <X :size="14" />
+        Cancel
       </button>
       <button class="deactivate-btn" @click="showDeactivateDialog = true">
         <XCircle :size="14" />
@@ -221,4 +226,17 @@ function handleBeatUse(beatId: number, outcomeId?: number, customOutcome?: strin
   transition: color var(--transition-fast), border-color var(--transition-fast);
 }
 .deactivate-btn:hover { color: var(--red); border-color: var(--red); }
+
+.cancel-btn {
+  background: none;
+  border: none;
+  color: var(--text-muted);
+  font-size: 12px;
+  padding: 6px 8px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.cancel-btn:hover { color: var(--text-secondary); }
 </style>
