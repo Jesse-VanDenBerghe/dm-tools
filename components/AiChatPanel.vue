@@ -437,7 +437,7 @@ function openEntityPicker(imageId: string, filename: string) {
   color: var(--bg-primary); cursor: pointer; flex-shrink: 0;
   transition: filter var(--transition-fast), opacity var(--transition-fast);
 }
-.send-btn:hover { filter: brightness(1.15); }
+.send-btn:hover { background: var(--accent-hover); }
 .send-btn:disabled { opacity: 0.4; cursor: default; filter: none; }
 
 .markdown-body :deep(p) { margin: 0 0 8px; }

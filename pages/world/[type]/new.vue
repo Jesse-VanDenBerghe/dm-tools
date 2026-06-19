@@ -210,7 +210,7 @@ h1 { font-family: var(--font-display); font-size: 22px; font-weight: 400; margin
 }
 .form-group input:focus,
 .form-group select:focus,
-.form-group textarea:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 2px rgba(42, 181, 160, 0.15); }
+.form-group textarea:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 2px rgba(208, 152, 92, 0.15); }
 .form-group textarea { resize: vertical; line-height: 1.6; }
 .form-group select { cursor: pointer; }
 

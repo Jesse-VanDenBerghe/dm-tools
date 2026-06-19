@@ -52,7 +52,7 @@ const entityColor = useEntityColor(entityType)
   background: var(--bg-primary); padding: 14px 16px; cursor: pointer;
   transition: border-color var(--transition-fast), box-shadow var(--transition-fast);
 }
-.proposal-card:hover { border-color: var(--accent); box-shadow: var(--shadow-sm); }
+.proposal-card:hover { border-color: var(--accent); }
 .proposal-card-header { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
 .proposal-badge {
   font-size: 10px; font-weight: 700; text-transform: uppercase;

@@ -48,7 +48,7 @@ h1 { font-family: var(--font-display); font-size: 20px; font-weight: 400; margin
   border-radius: var(--radius-sm); font-weight: 600; letter-spacing: 0.5px;
   display: inline-block;
 }
-.phase-badge.recap { background: var(--purple-bg); color: var(--purple); border: 1px solid #2a2238; }
+.phase-badge.recap { background: var(--purple-bg); color: var(--purple); border: 1px solid var(--border); }
 .next-btn {
   background: var(--accent-bg); border: 1px solid var(--accent-border); color: var(--accent);
   padding: 9px 22px; border-radius: var(--radius-md); font-size: 13px; font-weight: 500;

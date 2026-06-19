@@ -293,7 +293,7 @@ function onFieldInput(field: string, event: Event) {
   border-radius: var(--radius-md); padding: 8px 20px; font-size: 13px; font-weight: 600; cursor: pointer;
   transition: filter var(--transition-fast);
 }
-.btn-apply:hover { filter: brightness(1.15); }
+.btn-apply:hover { background: var(--accent-hover); }
 
 .overlay-reasoning {
   padding: 14px 24px; background: var(--bg-secondary);
