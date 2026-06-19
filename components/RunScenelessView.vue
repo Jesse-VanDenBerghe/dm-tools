@@ -1,0 +1,285 @@
+<script setup lang="ts">
+import { Play, Search, Check } from '@lucide/vue'
+import type { SessionFlowBlock } from '~/server/utils/db'
+
+interface VaultScene {
+  data: Record<string, unknown>
+  body: string
+  slug: string
+}
+
+interface RecentEntity {
+  slug: string
+  type: string
+  name: string
+}
+
+const props = defineProps<{
+  flowBlocks: SessionFlowBlock[]
+  sceneDataMap: Record<string, VaultScene>
+  completedScenes: Set<string>
+  recentEntities: RecentEntity[]
+}>()
+
+const emit = defineEmits<{
+  'activate-scene': [sceneSlug: string, sceneName: string]
+  'entity-action': [payload: { eventType: string; content: string; entityRef: string }]
+  'search': []
+}>()
+
+function sceneName(slug: string): string {
+  return String(props.sceneDataMap[slug]?.data?.name ?? slug)
+}
+
+function sceneType(slug: string): string {
+  return String(props.sceneDataMap[slug]?.data?.sceneType ?? '')
+}
+
+const SCENE_TYPE_COLORS: Record<string, string> = {
+  roleplay: '#508a70',
+  social: '#508a70',
+  combat: '#c85060',
+  exploration: '#c89064',
+  puzzle: '#9080b8',
+  travel: '#5a9aaa',
+}
+
+function typeColor(slug: string): string {
+  return SCENE_TYPE_COLORS[sceneType(slug)] ?? 'var(--text-muted)'
+}
+
+const nextSceneIndex = computed(() => {
+  return props.flowBlocks.findIndex(b =>
+    (b.blockType === 'scene' || b.blockType === 'backup') &&
+    b.sceneSlug &&
+    !props.completedScenes.has(b.sceneSlug)
+  )
+})
+</script>
+
+<template>
+  <div class="sceneless-view">
+    <div class="flow-header">
+      <span class="flow-title">Session Flow</span>
+      <button class="search-btn" @click="emit('search')">
+        <Search :size="13" /> Search Entities
+      </button>
+    </div>
+
+    <div v-if="flowBlocks.length === 0" class="flow-empty">
+      No session flow prepared. Search for entities or activate a scene from prep.
+    </div>
+
+    <div v-else class="flow-list">
+      <div
+        v-for="(block, i) in flowBlocks"
+        :key="block.id"
+        class="flow-block"
+        :class="{
+          'block-scene': block.blockType === 'scene',
+          'block-backup': block.blockType === 'backup',
+          'block-note': block.blockType === 'note',
+          'block-completed': block.sceneSlug && completedScenes.has(block.sceneSlug),
+          'block-next': i === nextSceneIndex,
+        }"
+      >
+        <div class="flow-connector">
+          <span class="connector-dot" :class="{ 'dot-hollow': block.blockType === 'backup', 'dot-diamond': block.blockType === 'note' }" />
+          <span v-if="i < flowBlocks.length - 1" class="connector-line" :class="{ 'line-dashed': flowBlocks[i + 1]?.blockType === 'backup' }" />
+        </div>
+
+        <div class="flow-block-content">
+          <template v-if="block.blockType === 'note'">
+            <div class="note-content">{{ block.content }}</div>
+          </template>
+
+          <template v-else>
+            <div class="scene-block-header">
+              <span v-if="sceneType(block.sceneSlug!)" class="scene-block-type" :style="{ color: typeColor(block.sceneSlug!) }">
+                {{ sceneType(block.sceneSlug!) }}
+              </span>
+              <span v-if="block.blockType === 'backup'" class="backup-label">Backup</span>
+            </div>
+            <div class="scene-block-name">
+              <Check v-if="block.sceneSlug && completedScenes.has(block.sceneSlug)" :size="14" class="completed-icon" />
+              {{ sceneName(block.sceneSlug!) }}
+            </div>
+            <button
+              v-if="!block.sceneSlug || !completedScenes.has(block.sceneSlug)"
+              class="activate-btn"
+              @click="emit('activate-scene', block.sceneSlug!, sceneName(block.sceneSlug!))"
+            >
+              <Play :size="12" /> Activate
+            </button>
+          </template>
+        </div>
+      </div>
+    </div>
+
+    <!-- Recent entities -->
+    <div v-if="recentEntities.length > 0" class="recent-entities">
+      <div class="recent-header">Recent Entities</div>
+      <div class="recent-bar">
+        <EntityActionMenu
+          v-for="entity in recentEntities"
+          :key="entity.slug"
+          :entity="entity"
+          @action="emit('entity-action', $event)"
+        />
+      </div>
+    </div>
+  </div>
+</template>
+
+<style scoped>
+.sceneless-view {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.recent-entities { margin-top: 16px; }
+.recent-header {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  color: var(--text-muted);
+  font-weight: 600;
+  margin-bottom: 8px;
+}
+.recent-bar { display: flex; flex-wrap: wrap; gap: 6px; }
+
+.flow-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.flow-title {
+  font-family: var(--font-display);
+  font-size: 16px;
+  color: var(--accent);
+}
+.search-btn {
+  background: none;
+  border: 1px solid var(--border);
+  color: var(--text-muted);
+  font-size: 12px;
+  padding: 5px 12px;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.search-btn:hover { border-color: var(--accent); color: var(--accent); }
+
+.flow-empty {
+  color: var(--text-muted);
+  font-size: 13px;
+  font-style: italic;
+  text-align: center;
+  padding: 30px 0;
+}
+
+.flow-list { display: flex; flex-direction: column; }
+
+.flow-block {
+  display: flex;
+  gap: 14px;
+  position: relative;
+}
+.flow-block.block-completed { opacity: 0.5; }
+.flow-block.block-next .flow-block-content {
+  border-color: var(--accent);
+  background: var(--accent-bg);
+}
+
+.flow-connector {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 16px;
+  flex-shrink: 0;
+}
+.connector-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--accent);
+  flex-shrink: 0;
+  margin-top: 14px;
+}
+.dot-hollow {
+  background: none;
+  border: 2px solid var(--text-muted);
+}
+.dot-diamond {
+  border-radius: 2px;
+  transform: rotate(45deg);
+  width: 8px;
+  height: 8px;
+  background: var(--accent);
+}
+.connector-line {
+  flex: 1;
+  width: 2px;
+  background: var(--border);
+  min-height: 8px;
+}
+.line-dashed { background: repeating-linear-gradient(to bottom, var(--border) 0, var(--border) 4px, transparent 4px, transparent 8px); }
+
+.flow-block-content {
+  flex: 1;
+  padding: 10px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  margin-bottom: 4px;
+  transition: border-color var(--transition-fast), background var(--transition-fast);
+}
+.block-backup .flow-block-content { border-style: dashed; }
+.block-note .flow-block-content { border-left: 3px solid var(--accent); }
+
+.note-content { font-size: 13px; color: var(--text-secondary); line-height: 1.5; }
+
+.scene-block-header { display: flex; align-items: center; gap: 8px; }
+.scene-block-type {
+  font-size: 9px;
+  text-transform: uppercase;
+  letter-spacing: 1.5px;
+}
+.backup-label {
+  font-size: 9px;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  color: var(--text-muted);
+  background: var(--bg-tertiary);
+  padding: 1px 6px;
+  border-radius: 3px;
+}
+
+.scene-block-name {
+  font-family: var(--font-display);
+  font-size: 15px;
+  color: var(--text-primary);
+  margin-top: 2px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.completed-icon { color: var(--green); }
+
+.activate-btn {
+  background: var(--accent-bg);
+  border: 1px solid var(--accent-border);
+  color: var(--accent);
+  font-size: 11px;
+  padding: 4px 12px;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 8px;
+}
+.activate-btn:hover { border-color: var(--accent); }
+</style>
