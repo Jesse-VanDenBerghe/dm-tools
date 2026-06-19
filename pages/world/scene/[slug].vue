@@ -158,6 +158,11 @@ async function confirmDelete() {
         <WikilinkBody :text="entity.body" />
       </div>
 
+      <!-- Beat editor -->
+      <section class="beat-section">
+        <BeatEditor :scene-slug="slug" :scene-body="entity?.body ?? ''" />
+      </section>
+
       <!-- Attachments -->
       <div v-if="entity.data.image" class="attachments">
         <div class="section-header">Attachments</div>
@@ -345,6 +350,13 @@ async function confirmDelete() {
   position: absolute; bottom: 0; left: 0; right: 0;
   height: 1px;
   background: linear-gradient(90deg, rgba(208, 152, 92, 0.2), transparent 50%);
+}
+
+/* Beat editor */
+.beat-section {
+  margin-top: 24px;
+  padding-top: 24px;
+  border-top: 1px solid var(--border);
 }
 
 /* Attachments */
