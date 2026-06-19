@@ -5,6 +5,7 @@ export interface Session {
   id: number
   vaultSessionSlug: string
   phase: 'prep' | 'run' | 'recap'
+  activeSceneSlug: string | null
   createdAt: string
 }
 
@@ -32,7 +33,49 @@ export interface TimelineEvent {
   eventType: string
   content: string
   entityRef: string | null
+  beatId: number | null
   createdAt: string
+}
+
+export interface SceneBeat {
+  id: number
+  sceneSlug: string
+  description: string
+  anchorHeader: string | null
+  sortOrder: number
+  createdAt: string
+}
+
+export interface SceneBeatOutcome {
+  id: number
+  beatId: number
+  description: string
+  sortOrder: number
+}
+
+export interface SceneOutcome {
+  id: number
+  sceneSlug: string
+  title: string
+  description: string | null
+  sortOrder: number
+}
+
+export interface SessionBeatUsage {
+  sessionId: number
+  beatId: number
+  outcomeId: number | null
+  customOutcome: string | null
+  usedAt: string
+}
+
+export interface SessionFlowBlock {
+  id: number
+  sessionId: number
+  blockType: 'scene' | 'note' | 'backup'
+  sceneSlug: string | null
+  content: string | null
+  sortOrder: number
 }
 
 export interface Thread {
@@ -78,7 +121,7 @@ export interface Database {
   advanceTurn(sessionId: number): void
   endCombat(sessionId: number): void
 
-  addTimelineEvent(sessionId: number, input: { eventType: string; content: string; entityRef?: string }): TimelineEvent
+  addTimelineEvent(sessionId: number, input: { eventType: string; content: string; entityRef?: string; beatId?: number }): TimelineEvent
   getTimelineEvents(sessionId: number): TimelineEvent[]
 
   createThread(input: { description: string; priority?: string; sourceSessionId?: number }): Thread
@@ -97,6 +140,33 @@ export interface Database {
   getThreadScenes(threadId: number): string[]
   getSceneThreads(sceneSlug: string): Thread[]
   setThreadScenes(threadId: number, sceneSlugs: string[]): void
+
+  createSceneBeat(input: { sceneSlug: string; description: string; anchorHeader: string | null; sortOrder: number }): SceneBeat
+  getSceneBeats(sceneSlug: string): SceneBeat[]
+  updateSceneBeat(id: number, updates: Record<string, unknown>): void
+  deleteSceneBeat(id: number): void
+
+  createBeatOutcome(input: { beatId: number; description: string; sortOrder: number }): SceneBeatOutcome
+  getBeatOutcomes(beatId: number): SceneBeatOutcome[]
+  updateBeatOutcome(id: number, updates: Record<string, unknown>): void
+  deleteBeatOutcome(id: number): void
+
+  createSceneOutcome(input: { sceneSlug: string; title: string; description?: string; sortOrder: number }): SceneOutcome
+  getSceneOutcomes(sceneSlug: string): SceneOutcome[]
+  updateSceneOutcome(id: number, updates: Record<string, unknown>): void
+  deleteSceneOutcome(id: number): void
+
+  markBeatUsed(sessionId: number, input: { beatId: number; outcomeId?: number; customOutcome?: string }): SessionBeatUsage
+  getBeatUsage(sessionId: number): SessionBeatUsage[]
+
+  createFlowBlock(sessionId: number, input: { blockType: string; sceneSlug?: string; content?: string; sortOrder: number }): SessionFlowBlock
+  getFlowBlocks(sessionId: number): SessionFlowBlock[]
+  updateFlowBlock(id: number, updates: Record<string, unknown>): void
+  deleteFlowBlock(id: number): void
+  reorderFlowBlocks(sessionId: number, orderedIds: number[]): void
+
+  getActiveSceneSlug(sessionId: number): string | null
+  setActiveSceneSlug(sessionId: number, slug: string | null): void
 }
 
 export function createDatabase(dbPath: string): Database {
@@ -184,6 +254,66 @@ export function createDatabase(dbPath: string): Database {
     );
   `)
 
+  sqlite.exec(`
+    CREATE TABLE IF NOT EXISTS scene_beats (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      scene_slug TEXT NOT NULL,
+      description TEXT NOT NULL,
+      anchor_header TEXT,
+      sort_order INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS scene_beat_entities (
+      beat_id INTEGER NOT NULL REFERENCES scene_beats(id) ON DELETE CASCADE,
+      entity_ref TEXT NOT NULL,
+      PRIMARY KEY (beat_id, entity_ref)
+    );
+
+    CREATE TABLE IF NOT EXISTS scene_beat_outcomes (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      beat_id INTEGER NOT NULL REFERENCES scene_beats(id) ON DELETE CASCADE,
+      description TEXT NOT NULL,
+      sort_order INTEGER NOT NULL DEFAULT 0
+    );
+
+    CREATE TABLE IF NOT EXISTS scene_outcomes (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      scene_slug TEXT NOT NULL,
+      title TEXT NOT NULL,
+      description TEXT,
+      sort_order INTEGER NOT NULL DEFAULT 0
+    );
+
+    CREATE TABLE IF NOT EXISTS session_beat_usage (
+      session_id INTEGER NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
+      beat_id INTEGER NOT NULL REFERENCES scene_beats(id) ON DELETE CASCADE,
+      outcome_id INTEGER,
+      custom_outcome TEXT,
+      used_at TEXT NOT NULL DEFAULT (datetime('now')),
+      PRIMARY KEY (session_id, beat_id)
+    );
+
+    CREATE TABLE IF NOT EXISTS session_flow_blocks (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      session_id INTEGER NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
+      block_type TEXT NOT NULL,
+      scene_slug TEXT,
+      content TEXT,
+      sort_order INTEGER NOT NULL DEFAULT 0
+    );
+  `)
+
+  const sessionCols = sqlite.prepare('PRAGMA table_info(sessions)').all() as Array<{ name: string }>
+  if (!sessionCols.some(c => c.name === 'active_scene_slug')) {
+    sqlite.exec('ALTER TABLE sessions ADD COLUMN active_scene_slug TEXT')
+  }
+
+  const timelineCols = sqlite.prepare('PRAGMA table_info(timeline_events)').all() as Array<{ name: string }>
+  if (!timelineCols.some(c => c.name === 'beat_id')) {
+    sqlite.exec('ALTER TABLE timeline_events ADD COLUMN beat_id INTEGER')
+  }
+
   const ai = createAiTables(sqlite)
 
   function mapSession(row: Record<string, unknown>): Session {
@@ -191,6 +321,7 @@ export function createDatabase(dbPath: string): Database {
       id: row.id as number,
       vaultSessionSlug: row.vault_session_slug as string,
       phase: row.phase as Session['phase'],
+      activeSceneSlug: (row.active_scene_slug as string) ?? null,
       createdAt: row.created_at as string,
     }
   }
@@ -215,6 +346,7 @@ export function createDatabase(dbPath: string): Database {
       eventType: row.event_type as string,
       content: row.content as string,
       entityRef: (row.entity_ref as string) || null,
+      beatId: (row.beat_id as number) ?? null,
       createdAt: row.created_at as string,
     }
   }
@@ -238,6 +370,57 @@ export function createDatabase(dbPath: string): Database {
       sceneSlug: row.scene_slug as string,
       role: row.role as string,
       annotation: (row.annotation as string) ?? null,
+      sortOrder: row.sort_order as number,
+    }
+  }
+
+  function mapSceneBeat(row: Record<string, unknown>): SceneBeat {
+    return {
+      id: row.id as number,
+      sceneSlug: row.scene_slug as string,
+      description: row.description as string,
+      anchorHeader: (row.anchor_header as string) ?? null,
+      sortOrder: row.sort_order as number,
+      createdAt: row.created_at as string,
+    }
+  }
+
+  function mapBeatOutcome(row: Record<string, unknown>): SceneBeatOutcome {
+    return {
+      id: row.id as number,
+      beatId: row.beat_id as number,
+      description: row.description as string,
+      sortOrder: row.sort_order as number,
+    }
+  }
+
+  function mapSceneOutcome(row: Record<string, unknown>): SceneOutcome {
+    return {
+      id: row.id as number,
+      sceneSlug: row.scene_slug as string,
+      title: row.title as string,
+      description: (row.description as string) ?? null,
+      sortOrder: row.sort_order as number,
+    }
+  }
+
+  function mapBeatUsage(row: Record<string, unknown>): SessionBeatUsage {
+    return {
+      sessionId: row.session_id as number,
+      beatId: row.beat_id as number,
+      outcomeId: (row.outcome_id as number) ?? null,
+      customOutcome: (row.custom_outcome as string) ?? null,
+      usedAt: row.used_at as string,
+    }
+  }
+
+  function mapFlowBlock(row: Record<string, unknown>): SessionFlowBlock {
+    return {
+      id: row.id as number,
+      sessionId: row.session_id as number,
+      blockType: row.block_type as SessionFlowBlock['blockType'],
+      sceneSlug: (row.scene_slug as string) ?? null,
+      content: (row.content as string) ?? null,
       sortOrder: row.sort_order as number,
     }
   }
@@ -329,9 +512,9 @@ export function createDatabase(dbPath: string): Database {
       sqlite.prepare('UPDATE combat_state SET active = 0 WHERE session_id = ?').run(sessionId)
     },
 
-    addTimelineEvent(sessionId, { eventType, content, entityRef }) {
-      const stmt = sqlite.prepare('INSERT INTO timeline_events (session_id, event_type, content, entity_ref) VALUES (?, ?, ?, ?)')
-      const result = stmt.run(sessionId, eventType, content, entityRef ?? null)
+    addTimelineEvent(sessionId, { eventType, content, entityRef, beatId }) {
+      const stmt = sqlite.prepare('INSERT INTO timeline_events (session_id, event_type, content, entity_ref, beat_id) VALUES (?, ?, ?, ?, ?)')
+      const result = stmt.run(sessionId, eventType, content, entityRef ?? null, beatId ?? null)
       return mapTimelineEvent(sqlite.prepare('SELECT * FROM timeline_events WHERE id = ?').get(result.lastInsertRowid) as Record<string, unknown>)
     },
 
@@ -433,6 +616,148 @@ export function createDatabase(dbPath: string): Database {
         }
       })
       run()
+    },
+
+    createSceneBeat({ sceneSlug, description, anchorHeader, sortOrder }) {
+      const stmt = sqlite.prepare('INSERT INTO scene_beats (scene_slug, description, anchor_header, sort_order) VALUES (?, ?, ?, ?)')
+      const result = stmt.run(sceneSlug, description, anchorHeader, sortOrder)
+      return mapSceneBeat(sqlite.prepare('SELECT * FROM scene_beats WHERE id = ?').get(result.lastInsertRowid) as Record<string, unknown>)
+    },
+
+    getSceneBeats(sceneSlug) {
+      const rows = sqlite.prepare('SELECT * FROM scene_beats WHERE scene_slug = ? ORDER BY sort_order ASC, id ASC').all(sceneSlug) as Record<string, unknown>[]
+      return rows.map(mapSceneBeat)
+    },
+
+    updateSceneBeat(id, updates) {
+      const sets: string[] = []
+      const values: unknown[] = []
+      for (const [key, val] of Object.entries(updates)) {
+        const col = key.replace(/([A-Z])/g, '_$1').toLowerCase()
+        sets.push(`${col} = ?`)
+        values.push(val)
+      }
+      if (sets.length === 0) return
+      values.push(id)
+      sqlite.prepare(`UPDATE scene_beats SET ${sets.join(', ')} WHERE id = ?`).run(...values)
+    },
+
+    deleteSceneBeat(id) {
+      sqlite.prepare('DELETE FROM scene_beats WHERE id = ?').run(id)
+    },
+
+    createBeatOutcome({ beatId, description, sortOrder }) {
+      const stmt = sqlite.prepare('INSERT INTO scene_beat_outcomes (beat_id, description, sort_order) VALUES (?, ?, ?)')
+      const result = stmt.run(beatId, description, sortOrder)
+      return mapBeatOutcome(sqlite.prepare('SELECT * FROM scene_beat_outcomes WHERE id = ?').get(result.lastInsertRowid) as Record<string, unknown>)
+    },
+
+    getBeatOutcomes(beatId) {
+      const rows = sqlite.prepare('SELECT * FROM scene_beat_outcomes WHERE beat_id = ? ORDER BY sort_order ASC, id ASC').all(beatId) as Record<string, unknown>[]
+      return rows.map(mapBeatOutcome)
+    },
+
+    updateBeatOutcome(id, updates) {
+      const sets: string[] = []
+      const values: unknown[] = []
+      for (const [key, val] of Object.entries(updates)) {
+        const col = key.replace(/([A-Z])/g, '_$1').toLowerCase()
+        sets.push(`${col} = ?`)
+        values.push(val)
+      }
+      if (sets.length === 0) return
+      values.push(id)
+      sqlite.prepare(`UPDATE scene_beat_outcomes SET ${sets.join(', ')} WHERE id = ?`).run(...values)
+    },
+
+    deleteBeatOutcome(id) {
+      sqlite.prepare('DELETE FROM scene_beat_outcomes WHERE id = ?').run(id)
+    },
+
+    createSceneOutcome({ sceneSlug, title, description, sortOrder }) {
+      const stmt = sqlite.prepare('INSERT INTO scene_outcomes (scene_slug, title, description, sort_order) VALUES (?, ?, ?, ?)')
+      const result = stmt.run(sceneSlug, title, description ?? null, sortOrder)
+      return mapSceneOutcome(sqlite.prepare('SELECT * FROM scene_outcomes WHERE id = ?').get(result.lastInsertRowid) as Record<string, unknown>)
+    },
+
+    getSceneOutcomes(sceneSlug) {
+      const rows = sqlite.prepare('SELECT * FROM scene_outcomes WHERE scene_slug = ? ORDER BY sort_order ASC, id ASC').all(sceneSlug) as Record<string, unknown>[]
+      return rows.map(mapSceneOutcome)
+    },
+
+    updateSceneOutcome(id, updates) {
+      const sets: string[] = []
+      const values: unknown[] = []
+      for (const [key, val] of Object.entries(updates)) {
+        const col = key.replace(/([A-Z])/g, '_$1').toLowerCase()
+        sets.push(`${col} = ?`)
+        values.push(val)
+      }
+      if (sets.length === 0) return
+      values.push(id)
+      sqlite.prepare(`UPDATE scene_outcomes SET ${sets.join(', ')} WHERE id = ?`).run(...values)
+    },
+
+    deleteSceneOutcome(id) {
+      sqlite.prepare('DELETE FROM scene_outcomes WHERE id = ?').run(id)
+    },
+
+    markBeatUsed(sessionId, { beatId, outcomeId, customOutcome }) {
+      const stmt = sqlite.prepare('INSERT OR REPLACE INTO session_beat_usage (session_id, beat_id, outcome_id, custom_outcome) VALUES (?, ?, ?, ?)')
+      stmt.run(sessionId, beatId, outcomeId ?? null, customOutcome ?? null)
+      return mapBeatUsage(sqlite.prepare('SELECT * FROM session_beat_usage WHERE session_id = ? AND beat_id = ?').get(sessionId, beatId) as Record<string, unknown>)
+    },
+
+    getBeatUsage(sessionId) {
+      const rows = sqlite.prepare('SELECT * FROM session_beat_usage WHERE session_id = ? ORDER BY used_at ASC').all(sessionId) as Record<string, unknown>[]
+      return rows.map(mapBeatUsage)
+    },
+
+    createFlowBlock(sessionId, { blockType, sceneSlug, content, sortOrder }) {
+      const stmt = sqlite.prepare('INSERT INTO session_flow_blocks (session_id, block_type, scene_slug, content, sort_order) VALUES (?, ?, ?, ?, ?)')
+      const result = stmt.run(sessionId, blockType, sceneSlug ?? null, content ?? null, sortOrder)
+      return mapFlowBlock(sqlite.prepare('SELECT * FROM session_flow_blocks WHERE id = ?').get(result.lastInsertRowid) as Record<string, unknown>)
+    },
+
+    getFlowBlocks(sessionId) {
+      const rows = sqlite.prepare('SELECT * FROM session_flow_blocks WHERE session_id = ? ORDER BY sort_order ASC, id ASC').all(sessionId) as Record<string, unknown>[]
+      return rows.map(mapFlowBlock)
+    },
+
+    updateFlowBlock(id, updates) {
+      const sets: string[] = []
+      const values: unknown[] = []
+      for (const [key, val] of Object.entries(updates)) {
+        const col = key.replace(/([A-Z])/g, '_$1').toLowerCase()
+        sets.push(`${col} = ?`)
+        values.push(val)
+      }
+      if (sets.length === 0) return
+      values.push(id)
+      sqlite.prepare(`UPDATE session_flow_blocks SET ${sets.join(', ')} WHERE id = ?`).run(...values)
+    },
+
+    deleteFlowBlock(id) {
+      sqlite.prepare('DELETE FROM session_flow_blocks WHERE id = ?').run(id)
+    },
+
+    reorderFlowBlocks(sessionId, orderedIds) {
+      const stmt = sqlite.prepare('UPDATE session_flow_blocks SET sort_order = ? WHERE id = ? AND session_id = ?')
+      const run = sqlite.transaction(() => {
+        orderedIds.forEach((id, index) => {
+          stmt.run(index, id, sessionId)
+        })
+      })
+      run()
+    },
+
+    getActiveSceneSlug(sessionId) {
+      const row = sqlite.prepare('SELECT active_scene_slug FROM sessions WHERE id = ?').get(sessionId) as Record<string, unknown> | undefined
+      return (row?.active_scene_slug as string) ?? null
+    },
+
+    setActiveSceneSlug(sessionId, slug) {
+      sqlite.prepare('UPDATE sessions SET active_scene_slug = ? WHERE id = ?').run(slug, sessionId)
     },
   }
 
