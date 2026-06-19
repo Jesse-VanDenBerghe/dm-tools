@@ -123,6 +123,7 @@ export interface Database {
 
   addTimelineEvent(sessionId: number, input: { eventType: string; content: string; entityRef?: string; beatId?: number }): TimelineEvent
   getTimelineEvents(sessionId: number): TimelineEvent[]
+  deleteTimelineEvent(id: number): void
 
   createThread(input: { description: string; priority?: string; sourceSessionId?: number }): Thread
   getThread(id: number): Thread | undefined
@@ -521,6 +522,10 @@ export function createDatabase(dbPath: string): Database {
     getTimelineEvents(sessionId) {
       const rows = sqlite.prepare('SELECT * FROM timeline_events WHERE session_id = ? ORDER BY created_at ASC, id ASC').all(sessionId) as Record<string, unknown>[]
       return rows.map(mapTimelineEvent)
+    },
+
+    deleteTimelineEvent(id) {
+      sqlite.prepare('DELETE FROM timeline_events WHERE id = ?').run(id)
     },
 
     createThread({ description, priority, sourceSessionId }) {

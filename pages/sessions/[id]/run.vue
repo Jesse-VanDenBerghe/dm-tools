@@ -103,6 +103,7 @@ async function handleDeactivateScene(outcome: string) {
 async function handleCancelScene() {
   await api.post(`/api/sessions/${sessionId}/cancel-scene`, {})
   activeSceneSlug.value = null
+  await refreshTimeline()
 }
 
 async function handleBeatUsed(beatId: number, outcomeId?: number, customOutcome?: string) {
