@@ -10,12 +10,10 @@ const { data: session } = await useAsyncData(`session-${sessionId}`, () =>
 
 <template>
   <div class="recap-page">
-    <div class="phase-header">
-      <div>
-        <h1>{{ session?.vaultSessionSlug }}</h1>
-        <PhaseNav :session-id="sessionId" current-phase="recap" />
-      </div>
-    </div>
+    <Teleport to="#page-title">
+      <h1 class="topbar-h1">{{ session?.vaultSessionSlug }}</h1>
+      <PhaseNav :session-id="sessionId" current-phase="recap" />
+    </Teleport>
 
     <div class="placeholder-section">
       <h2>Session Summary</h2>
@@ -41,8 +39,7 @@ const { data: session } = await useAsyncData(`session-${sessionId}`, () =>
 
 <style scoped>
 .recap-page { padding: 28px; max-width: 860px; }
-.phase-header { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 28px; }
-h1 { font-family: var(--font-display); font-size: 20px; font-weight: 400; margin-bottom: 6px; }
+.topbar-h1 { font-family: var(--font-display); font-size: 20px; font-weight: 400; margin: 0; }
 .phase-badge {
   font-size: 10px; text-transform: uppercase; padding: 3px 10px;
   border-radius: var(--radius-sm); font-weight: 600; letter-spacing: 0.5px;

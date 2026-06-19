@@ -64,9 +64,10 @@ async function create() {
 
 <template>
   <div class="new-entity-page">
-    <NuxtLink to="/world/scene" class="back-link"><ArrowLeft :size="14" /> Back to scenes</NuxtLink>
-
-    <h1 :style="{ color: entityColor.color }">New Scene</h1>
+    <Teleport to="#page-title">
+      <NuxtLink to="/world/scene" class="back-link"><ArrowLeft :size="14" /></NuxtLink>
+      <h1 class="topbar-h1" :style="{ color: entityColor.color }">New Scene</h1>
+    </Teleport>
 
     <form class="entity-form" @submit.prevent="create">
       <div class="form-group">
@@ -130,9 +131,9 @@ async function create() {
 
 <style scoped>
 .new-entity-page { padding: 32px; }
-.back-link { color: var(--text-muted); font-size: 13px; display: inline-flex; align-items: center; gap: 4px; margin-bottom: 16px; text-decoration: none; }
+.back-link { color: var(--text-muted); display: inline-flex; align-items: center; text-decoration: none; transition: color var(--transition-fast); }
 .back-link:hover { color: var(--accent); }
-h1 { font-family: var(--font-display); font-size: 24px; font-weight: 400; margin-bottom: 24px; }
+.topbar-h1 { font-family: var(--font-display); font-size: 20px; font-weight: 400; margin: 0; }
 
 .entity-form { display: flex; flex-direction: column; gap: 20px; }
 

@@ -31,12 +31,12 @@ const singularLabels: Record<string, string> = {
 
 <template>
   <div class="entity-list-page">
-    <div class="page-header">
-      <h1 :style="{ color: entityColor.color }">{{ typeLabels[entityType] ?? entityType }}</h1>
+    <Teleport to="#page-title">
+      <h1 class="topbar-h1" :style="{ color: entityColor.color }">{{ typeLabels[entityType] ?? entityType }}</h1>
       <NuxtLink :to="`/world/${entityType}/new`" class="btn-new" :style="{ color: entityColor.color, borderColor: entityColor.color }">
         <Plus :size="14" /> New {{ singularLabels[entityType] ?? entityType }}
       </NuxtLink>
-    </div>
+    </Teleport>
 
     <div v-if="entities?.length" class="entity-grid">
       <EntityCard
@@ -53,8 +53,7 @@ const singularLabels: Record<string, string> = {
 
 <style scoped>
 .entity-list-page { padding: 32px; }
-.page-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 24px; }
-h1 { font-family: var(--font-display); font-size: 22px; font-weight: 400; }
+.topbar-h1 { font-family: var(--font-display); font-size: 20px; font-weight: 400; margin: 0; }
 .btn-new {
   background: var(--accent-bg); border: 1px solid var(--accent-border); color: var(--accent);
   padding: 8px 16px; border-radius: var(--radius-md); font-size: 13px; font-weight: 600;

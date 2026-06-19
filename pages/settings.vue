@@ -51,7 +51,9 @@ async function deleteCampaign(id: number) {
 
 <template>
   <div class="settings-page">
-    <h1>Settings</h1>
+    <Teleport to="#page-title">
+      <h1 class="topbar-h1">Settings</h1>
+    </Teleport>
 
     <section class="settings-section">
       <h2>Obsidian Vault</h2>
@@ -118,7 +120,7 @@ async function deleteCampaign(id: number) {
 
 <style scoped>
 .settings-page { padding: 32px; max-width: 720px; }
-h1 { font-family: var(--font-display); font-size: 22px; font-weight: 400; margin-bottom: 32px; color: var(--accent); }
+.topbar-h1 { font-family: var(--font-display); font-size: 20px; font-weight: 400; color: var(--accent); margin: 0; }
 .settings-section {
   margin-bottom: 28px; background: var(--bg-secondary); border: 1px solid var(--border);
   border-radius: var(--radius-lg); padding: 24px;

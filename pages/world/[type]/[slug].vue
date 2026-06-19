@@ -22,19 +22,17 @@ async function confirmDelete() {
 
 <template>
   <div class="entity-detail">
-    <NuxtLink :to="`/world/${entityType}`" class="back-link"><ArrowLeft :size="14" /> Back to list</NuxtLink>
+    <Teleport to="#page-title">
+      <NuxtLink :to="`/world/${entityType}`" class="back-link"><ArrowLeft :size="14" /></NuxtLink>
+      <span v-if="entity" class="topbar-entity-type" :style="{ color: entityColor.color }">{{ entityType }}</span>
+      <h1 v-if="entity" class="topbar-h1">{{ entity.data.name }}</h1>
+      <div v-if="entity" class="header-actions">
+        <a v-if="entity.obsidianUri" :href="entity.obsidianUri" class="btn-obsidian"><ExternalLink :size="14" /> Open in Obsidian</a>
+        <button class="btn-delete" @click="confirmDelete"><Trash2 :size="14" /> Delete</button>
+      </div>
+    </Teleport>
 
     <div v-if="entity" class="entity-content">
-      <div class="entity-header">
-        <div class="entity-header-top">
-          <span class="entity-type" :style="{ color: entityColor.color }">{{ entityType }}</span>
-          <div class="header-actions">
-            <a v-if="entity.obsidianUri" :href="entity.obsidianUri" class="btn-obsidian"><ExternalLink :size="14" /> Open in Obsidian</a>
-            <button class="btn-delete" @click="confirmDelete"><Trash2 :size="14" /> Delete</button>
-          </div>
-        </div>
-        <h1>{{ entity.data.name }}</h1>
-      </div>
 
       <div class="fields">
         <div v-for="(value, key) in entity.data" :key="key" class="field">
@@ -61,14 +59,12 @@ async function confirmDelete() {
 <style scoped>
 .entity-detail { padding: 32px; }
 .back-link {
-  color: var(--text-muted); font-size: 13px; display: inline-flex; align-items: center;
-  gap: 4px; margin-bottom: 16px; text-decoration: none;
-  transition: color var(--transition-fast);
+  color: var(--text-muted); display: inline-flex; align-items: center;
+  text-decoration: none; transition: color var(--transition-fast);
 }
 .back-link:hover { color: var(--accent); text-decoration: none; }
-.entity-header { margin-bottom: 24px; }
-.entity-header-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px; }
-.entity-type { font-size: 11px; text-transform: uppercase; font-weight: 600; letter-spacing: 0.3px; }
+.topbar-entity-type { font-size: 10px; text-transform: uppercase; font-weight: 600; letter-spacing: 0.5px; }
+.topbar-h1 { font-family: var(--font-display); font-size: 20px; font-weight: 400; margin: 0; flex: 1; }
 .btn-obsidian {
   font-size: 12px; color: var(--text-muted); text-decoration: none;
   border: 1px solid var(--border); border-radius: var(--radius-md); padding: 5px 12px;
@@ -84,7 +80,6 @@ async function confirmDelete() {
   transition: color var(--transition-fast), border-color var(--transition-fast);
 }
 .btn-delete:hover { color: var(--red); border-color: var(--red); }
-h1 { font-family: var(--font-display); font-size: 22px; font-weight: 400; }
 .fields {
   background: var(--bg-secondary); border: 1px solid var(--border);
   border-radius: var(--radius-lg); padding: 18px 20px; margin-bottom: 20px;

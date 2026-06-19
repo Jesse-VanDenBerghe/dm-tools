@@ -80,13 +80,10 @@ async function save() {
 
 <template>
   <div class="campaign-detail">
-    <div class="page-header">
-      <NuxtLink to="/settings" class="back-link">
-        <ArrowLeft :size="14" />
-        <span>Settings</span>
-      </NuxtLink>
-      <h1>Campaign Settings</h1>
-    </div>
+    <Teleport to="#page-title">
+      <NuxtLink to="/settings" class="back-link"><ArrowLeft :size="14" /></NuxtLink>
+      <h1 class="topbar-h1">Campaign Settings</h1>
+    </Teleport>
 
     <div v-if="!campaign" class="empty">Campaign not found.</div>
 
@@ -141,14 +138,13 @@ async function save() {
 
 <style scoped>
 .campaign-detail { padding: 32px; max-width: 720px; }
-.page-header { margin-bottom: 28px; }
 .back-link {
-  display: inline-flex; align-items: center; gap: 6px;
-  color: var(--text-muted); font-size: 12px; text-decoration: none;
-  margin-bottom: 12px; transition: color var(--transition-fast);
+  display: inline-flex; align-items: center;
+  color: var(--text-muted); text-decoration: none;
+  transition: color var(--transition-fast);
 }
 .back-link:hover { color: var(--accent); }
-h1 { font-family: var(--font-display); font-size: 22px; font-weight: 400; color: var(--accent); }
+.topbar-h1 { font-family: var(--font-display); font-size: 20px; font-weight: 400; color: var(--accent); margin: 0; }
 .detail-section {
   margin-bottom: 24px; background: var(--bg-secondary); border: 1px solid var(--border);
   border-radius: var(--radius-lg); padding: 24px;

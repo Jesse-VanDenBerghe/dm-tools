@@ -245,14 +245,11 @@ function openBrowser(defaultRole: 'target' | 'backup' = 'target') {
   <div class="prep-layout">
     <!-- Main content -->
     <div class="prep-main">
-      <!-- Phase header -->
-      <div class="phase-header">
-        <div class="header-left">
-          <h1 class="session-label">{{ session?.vaultSessionSlug ?? 'Session' }}</h1>
-          <PhaseNav :session-id="sessionId" current-phase="prep" />
-          <span class="cmdk-hint">Cmd+K to search</span>
-        </div>
-      </div>
+      <Teleport to="#page-title">
+        <h1 class="topbar-h1">{{ session?.vaultSessionSlug ?? 'Session' }}</h1>
+        <PhaseNav :session-id="sessionId" current-phase="prep" />
+        <span class="cmdk-hint">Cmd+K to search</span>
+      </Teleport>
 
       <!-- Recap placeholder -->
       <div class="recap-placeholder">
@@ -384,21 +381,8 @@ function openBrowser(defaultRole: 'target' | 'backup' = 'target') {
   min-width: 0;
 }
 
-/* Phase header */
-.phase-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 12px;
-}
-.header-left {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  flex-wrap: wrap;
-}
-.session-label {
+/* Topbar title */
+.topbar-h1 {
   font-family: var(--font-display);
   font-size: 20px;
   font-weight: 400;

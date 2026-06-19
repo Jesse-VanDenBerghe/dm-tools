@@ -16,7 +16,9 @@ async function createSession() {
 
 <template>
   <div class="sessions-page">
-    <h1>Sessions</h1>
+    <Teleport to="#page-title">
+      <h1 class="topbar-h1">Sessions</h1>
+    </Teleport>
 
     <div class="create-form">
       <input v-model="newSlug" placeholder="session-005" @keydown.enter="createSession" />
@@ -40,7 +42,7 @@ async function createSession() {
 
 <style scoped>
 .sessions-page { padding: 32px; max-width: 800px; }
-h1 { font-family: var(--font-display); font-size: 22px; font-weight: 400; margin-bottom: 24px; color: var(--accent); }
+.topbar-h1 { font-family: var(--font-display); font-size: 20px; font-weight: 400; color: var(--accent); margin: 0; }
 .create-form { display: flex; gap: 8px; margin-bottom: 28px; }
 .create-form input { flex: 1; }
 .create-form button {

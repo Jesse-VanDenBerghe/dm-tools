@@ -15,8 +15,10 @@ const phaseColors: Record<string, string> = {
 
 <template>
   <div class="dashboard">
+    <Teleport to="#page-title">
+      <h1 class="topbar-h1">Campaign Dashboard</h1>
+    </Teleport>
     <div class="dashboard-inner">
-      <h1>Campaign Dashboard</h1>
       <div class="section">
         <div class="section-header">
           <BookOpen :size="16" class="section-icon" />
@@ -46,7 +48,7 @@ const phaseColors: Record<string, string> = {
 <style scoped>
 .dashboard { padding: 32px; }
 .dashboard-inner { max-width: 800px; }
-h1 { font-family: var(--font-display); font-size: 22px; font-weight: 400; margin-bottom: 24px; color: var(--accent); }
+.topbar-h1 { font-family: var(--font-display); font-size: 20px; font-weight: 400; color: var(--accent); margin: 0; }
 .section {
   background: var(--bg-secondary); border: 1px solid var(--border);
   border-radius: var(--radius-lg); padding: 24px;

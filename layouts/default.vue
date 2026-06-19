@@ -3,6 +3,7 @@
     <AppSidebar />
     <main class="app-main">
       <div class="app-topbar">
+        <div id="page-title" class="topbar-title"></div>
         <button class="ai-toggle" :class="{ active: aiChat.state.value.isOpen }" @click="aiChat.toggle()">
           <MessageSquare :size="16" />
           <span v-if="!aiChat.state.value.isOpen">AI</span>
@@ -58,13 +59,20 @@ const layoutClass = computed(() => {
 .panels-both :deep(.slideover) { flex: 30; }
 .app-topbar {
   display: flex;
-  justify-content: flex-end;
+  justify-content: space-between;
   align-items: center;
   padding: 10px 20px;
   border-bottom: none;
   flex-shrink: 0;
   background: var(--bg-primary);
   position: relative;
+}
+.topbar-title {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex: 1;
+  min-width: 0;
 }
 .app-topbar::after {
   content: '';
