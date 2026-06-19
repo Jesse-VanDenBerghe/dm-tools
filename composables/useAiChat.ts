@@ -219,7 +219,7 @@ export function useAiChat() {
       state.value.messages.push({
         id: `error-${Date.now()}`,
         role: 'error',
-        content: `Failed to send: ${err instanceof Error ? err.message : 'Unknown error'}. Is the Claude CLI available?`,
+        content: `Failed to send: ${err instanceof Error ? err.message : 'Unknown error'}. Is the AI backend available?`,
         timestamp: Date.now(),
       })
       return

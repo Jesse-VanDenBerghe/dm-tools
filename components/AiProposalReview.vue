@@ -135,7 +135,7 @@ function onFieldInput(field: string, event: Event) {
     </div>
 
     <div v-if="proposal.reasoning" class="overlay-reasoning">
-      <strong>Claude's reasoning</strong><br>
+      <strong>Quill's reasoning</strong><br>
       {{ proposal.reasoning }}
     </div>
 
