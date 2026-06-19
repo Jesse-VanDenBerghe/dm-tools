@@ -69,6 +69,10 @@ function close() {
                 Close with Custom Outcome
               </button>
             </div>
+
+            <button class="close-no-outcome" @click="emit('confirm', '')">
+              Close without outcome
+            </button>
           </div>
         </div>
       </div>
@@ -180,6 +184,17 @@ function close() {
 }
 .custom-submit:disabled { opacity: 0.4; cursor: default; }
 .custom-submit:not(:disabled):hover { border-color: var(--accent); }
+
+.close-no-outcome {
+  background: none;
+  border: none;
+  color: var(--text-muted);
+  font-size: 12px;
+  padding: 8px;
+  cursor: pointer;
+  text-align: center;
+}
+.close-no-outcome:hover { color: var(--text-secondary); }
 
 .fade-enter-active, .fade-leave-active { transition: opacity 0.15s; }
 .fade-enter-from, .fade-leave-to { opacity: 0; }

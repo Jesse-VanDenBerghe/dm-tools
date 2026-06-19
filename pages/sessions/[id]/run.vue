@@ -9,6 +9,7 @@ const { data: session } = await useAsyncData(`session-${sessionId}`, () =>
   api.get<Record<string, unknown>>(`/api/sessions/${sessionId}`)
 )
 
+const slideOver = useSlideOver()
 const activeTab = ref<'scene' | 'combat'>('scene')
 
 const { events, addEvent, addFreeNote, refresh: refreshTimeline } = useTimeline(sessionId)
@@ -34,6 +35,7 @@ interface RecentEntity {
 
 const flowSceneDataMap = ref<Record<string, VaultScene>>({})
 const completedScenes = ref<Set<string>>(new Set())
+const sceneOutcomesMap = ref<Record<string, string>>({})
 const recentEntities = ref<RecentEntity[]>([])
 
 const sessionClock = ref('00:00')
@@ -90,8 +92,10 @@ async function handleActivateScene(sceneSlug: string, sceneName: string) {
 }
 
 async function handleDeactivateScene(outcome: string) {
+  const slug = activeSceneSlug.value!
   const name = sceneData.value ? String(sceneData.value.data.name ?? sceneData.value.slug) : ''
-  completedScenes.value.add(activeSceneSlug.value!)
+  completedScenes.value.add(slug)
+  if (outcome) sceneOutcomesMap.value[slug] = outcome
   await deactivateScene(outcome, name, addEvent)
   await refreshTimeline()
 }
@@ -189,10 +193,12 @@ async function handleUpdateCombatant(id: number, updates: Partial<{ currentHp: n
             :flow-blocks="flowBlocks"
             :scene-data-map="flowSceneDataMap"
             :completed-scenes="completedScenes"
+            :scene-outcomes-map="sceneOutcomesMap"
             :recent-entities="recentEntities"
             @activate-scene="handleActivateScene"
             @entity-action="handleEntityAction"
             @search="handleSearch"
+            @open-scene="(slug: string) => slideOver.open('scene', slug)"
           />
         </div>
 

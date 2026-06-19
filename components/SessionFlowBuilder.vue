@@ -110,8 +110,18 @@ function typeColor(slug: string): string {
 
 <template>
   <div class="flow-builder">
-    <!-- Insert point at top -->
-    <div class="insert-point">
+    <!-- Empty state -->
+    <div v-if="blocks.length === 0" class="empty-state">
+      <p class="empty-text">No scenes planned yet. Build your session flow.</p>
+      <div class="empty-actions">
+        <button class="empty-action-btn" @click="openSceneBrowser(0, 'scene')"><Clapperboard :size="14" /> Add Scene</button>
+        <button class="empty-action-btn secondary" @click="addNoteBlock(0)"><FileText :size="14" /> Add Note</button>
+        <button class="empty-action-btn secondary" @click="openSceneBrowser(0, 'backup')"><ArrowRightCircle :size="14" /> Add Backup</button>
+      </div>
+    </div>
+
+    <!-- Insert point at top (when blocks exist) -->
+    <div v-if="blocks.length > 0" class="insert-point">
       <button class="insert-btn" @click="showPicker(-1)">
         <Plus :size="12" />
       </button>
@@ -200,6 +210,38 @@ function typeColor(slug: string): string {
 
 <style scoped>
 .flow-builder { display: flex; flex-direction: column; }
+
+.empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 24px 16px;
+  border: 1px dashed var(--border);
+  border-radius: var(--radius-md);
+}
+.empty-text { font-size: 13px; color: var(--text-muted); margin: 0; }
+.empty-actions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
+.empty-action-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: var(--accent-bg);
+  border: 1px solid var(--accent-border);
+  color: var(--accent);
+  font-size: 13px;
+  padding: 7px 14px;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  transition: background var(--transition-fast);
+}
+.empty-action-btn:hover { background: var(--accent-hover-bg); }
+.empty-action-btn.secondary {
+  background: none;
+  border-color: var(--border);
+  color: var(--text-secondary);
+}
+.empty-action-btn.secondary:hover { border-color: var(--accent); color: var(--accent); }
 
 .insert-point {
   display: flex;

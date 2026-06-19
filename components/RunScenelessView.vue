@@ -18,12 +18,14 @@ const props = defineProps<{
   flowBlocks: SessionFlowBlock[]
   sceneDataMap: Record<string, VaultScene>
   completedScenes: Set<string>
+  sceneOutcomesMap: Record<string, string>
   recentEntities: RecentEntity[]
 }>()
 
 const emit = defineEmits<{
   'activate-scene': [sceneSlug: string, sceneName: string]
   'entity-action': [payload: { eventType: string; content: string; entityRef: string }]
+  'open-scene': [sceneSlug: string]
   'search': []
 }>()
 
@@ -100,14 +102,17 @@ const nextSceneIndex = computed(() => {
               </span>
               <span v-if="block.blockType === 'backup'" class="backup-label">Backup</span>
             </div>
-            <div class="scene-block-name">
+            <div class="scene-block-name" @click="emit('open-scene', block.sceneSlug!)">
               <Check v-if="block.sceneSlug && completedScenes.has(block.sceneSlug)" :size="14" class="completed-icon" />
               {{ sceneName(block.sceneSlug!) }}
+            </div>
+            <div v-if="block.sceneSlug && completedScenes.has(block.sceneSlug) && sceneOutcomesMap[block.sceneSlug]" class="scene-outcome-text">
+              {{ sceneOutcomesMap[block.sceneSlug] }}
             </div>
             <button
               v-if="!block.sceneSlug || !completedScenes.has(block.sceneSlug)"
               class="activate-btn"
-              @click="emit('activate-scene', block.sceneSlug!, sceneName(block.sceneSlug!))"
+              @click.stop="emit('activate-scene', block.sceneSlug!, sceneName(block.sceneSlug!))"
             >
               <Play :size="12" /> Activate
             </button>
@@ -265,8 +270,17 @@ const nextSceneIndex = computed(() => {
   display: flex;
   align-items: center;
   gap: 6px;
+  cursor: pointer;
 }
+.scene-block-name:hover { color: var(--accent); }
 .completed-icon { color: var(--green); }
+
+.scene-outcome-text {
+  font-size: 12px;
+  color: var(--green);
+  margin-top: 2px;
+  font-style: italic;
+}
 
 .activate-btn {
   background: var(--accent-bg);
