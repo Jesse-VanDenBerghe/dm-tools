@@ -69,17 +69,16 @@ async function create() {
       <h1 class="topbar-h1" :style="{ color: entityColor.color }">New Scene</h1>
     </Teleport>
 
-    <form class="entity-form" @submit.prevent="create">
-      <div class="form-group">
-        <label for="name">Name *</label>
+    <form class="entity-form" autocomplete="off" @submit.prevent="create">
+      <div class="form-group name-group">
         <input
           id="name"
           v-model="name"
-          placeholder="Enter scene name"
+          class="name-input"
+          placeholder="Untitled"
           required
           autofocus
         />
-
       </div>
 
       <div class="form-group">
@@ -130,54 +129,111 @@ async function create() {
 </template>
 
 <style scoped>
-.new-entity-page { padding: 32px; }
-.back-link { color: var(--text-muted); display: inline-flex; align-items: center; text-decoration: none; transition: color var(--transition-fast); }
-.back-link:hover { color: var(--accent); }
+.new-entity-page { padding: 28px 32px; }
 .topbar-h1 { font-family: var(--font-display); font-size: 20px; font-weight: 400; margin: 0; }
+.back-link {
+  position: absolute; left: 20px; top: 50%; transform: translateY(-50%);
+  display: inline-flex; align-items: center;
+  color: var(--accent); text-decoration: none;
+  transition: opacity var(--transition-fast);
+}
+.back-link:hover { opacity: 0.7; text-decoration: none; }
 
-.entity-form { display: flex; flex-direction: column; gap: 20px; }
+.entity-form { display: flex; flex-direction: column; gap: 24px; }
 
 .form-group { display: flex; flex-direction: column; gap: 6px; }
-.form-group label { font-size: 12px; font-weight: 600; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.5px; }
-.form-group input,
+.form-group label {
+  font-family: var(--font-display); font-size: 11px; font-weight: 400; color: var(--accent);
+  text-transform: uppercase; letter-spacing: 0.8px;
+}
+.name-group label { display: none; }
+.name-input {
+  background: none; border: none; border-bottom: 1px solid rgba(208, 152, 92, 0.4);
+  border-radius: 0; color: var(--text-primary); padding: 8px 0;
+  font-family: var(--font-display); font-size: 22px; font-weight: 400;
+  transition: border-color var(--transition-fast);
+}
+.name-input:focus {
+  outline: none; border-bottom-color: var(--accent);
+  box-shadow: none;
+}
+.name-input::placeholder { color: var(--text-muted); opacity: 0.4; }
+.name-input:-webkit-autofill,
+.name-input:-webkit-autofill:hover,
+.name-input:-webkit-autofill:focus {
+  -webkit-text-fill-color: var(--text-primary);
+  -webkit-box-shadow: 0 0 0 1000px var(--bg-primary) inset;
+  transition: background-color 5000s ease-in-out 0s;
+}
+
+.form-group input:not(.name-input),
 .form-group select,
 .form-group textarea {
-  background: var(--bg-secondary); border: 1px solid var(--border); border-radius: 6px;
-  color: var(--text-primary); padding: 8px 12px; font-size: 13px; font-family: inherit;
+  background: none; border: none;
+  border-bottom: 1px solid rgba(208, 152, 92, 0.3);
+  border-radius: 0; color: var(--text-primary);
+  padding: 8px 0; font-size: 13px; font-family: inherit;
+  transition: border-color var(--transition-fast);
 }
-.form-group input:focus,
+.form-group input:not(.name-input):focus,
 .form-group select:focus,
-.form-group textarea:focus { outline: none; border-color: var(--accent); }
-.form-group textarea { resize: vertical; line-height: 1.6; }
+.form-group textarea:focus {
+  outline: none;
+  border-bottom-color: var(--accent);
+  box-shadow: none;
+}
+.form-group textarea {
+  resize: vertical; line-height: 1.6;
+  border: 1px solid rgba(208, 152, 92, 0.25);
+  border-radius: var(--radius-sm);
+  padding: 10px 12px;
+  min-height: 160px;
+}
+.form-group textarea:focus {
+  border-color: rgba(208, 152, 92, 0.5);
+}
 .form-group select { cursor: pointer; }
-
+.form-group input::placeholder,
+.form-group textarea::placeholder { color: var(--text-muted); opacity: 0.5; }
+.form-group input:-webkit-autofill,
+.form-group input:-webkit-autofill:hover,
+.form-group input:-webkit-autofill:focus {
+  -webkit-text-fill-color: var(--text-primary);
+  -webkit-box-shadow: 0 0 0 1000px var(--bg-primary) inset;
+  transition: background-color 5000s ease-in-out 0s;
+}
 
 .tags-input { display: flex; flex-direction: column; gap: 6px; }
-.tag-list { display: flex; gap: 4px; flex-wrap: wrap; }
+.tag-list { display: flex; gap: 5px; flex-wrap: wrap; }
 .tag {
   display: flex; align-items: center; gap: 4px;
-  background: var(--bg-tertiary); color: var(--text-secondary);
+  background: none; color: var(--accent);
   font-size: 11px; padding: 2px 8px; border-radius: var(--radius-sm);
+  border: 1px dashed rgba(208, 152, 92, 0.3);
 }
 .tag-remove {
   background: none; border: none; color: var(--text-muted);
   font-size: 10px; padding: 0 2px; cursor: pointer; line-height: 1;
+  transition: color var(--transition-fast);
 }
 .tag-remove:hover { color: var(--red); }
 
 .error { color: var(--red); font-size: 13px; }
 
-.form-actions { display: flex; gap: 8px; padding-top: 4px; }
+.form-actions { display: flex; gap: 12px; padding-top: 4px; }
 .btn-create {
-  background: var(--accent-bg); border: 1px solid var(--accent-border);
-  color: var(--accent); padding: 8px 20px; border-radius: 6px;
+  background: none; border: none;
+  color: var(--accent); padding: 8px 0;
   font-size: 13px; font-weight: 600; cursor: pointer;
+  transition: opacity var(--transition-fast);
 }
-.btn-create:disabled { opacity: 0.5; cursor: not-allowed; }
+.btn-create:hover { opacity: 0.8; }
+.btn-create:disabled { opacity: 0.3; cursor: not-allowed; }
 .btn-cancel {
-  padding: 8px 20px; border-radius: 6px; font-size: 13px;
-  color: var(--text-muted); text-decoration: none; border: 1px solid var(--border);
-  display: flex; align-items: center;
+  padding: 8px 0; font-size: 13px;
+  color: var(--text-muted); text-decoration: none;
+  display: flex; align-items: center; border: none; background: none;
+  transition: color var(--transition-fast);
 }
-.btn-cancel:hover { color: var(--text-primary); border-color: var(--text-muted); }
+.btn-cancel:hover { color: var(--text-primary); text-decoration: none; }
 </style>

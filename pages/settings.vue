@@ -111,7 +111,9 @@ async function deleteCampaign(id: number) {
               <button class="btn-delete" @click="deleteCampaign(c.id)">Delete</button>
             </div>
           </div>
-          <p v-if="!campaigns?.length" class="empty">No campaigns yet.</p>
+          <div v-if="!campaigns?.length" class="empty-state">
+            <span>No campaigns yet -- create one above</span>
+          </div>
         </div>
       </template>
     </section>
@@ -125,7 +127,7 @@ async function deleteCampaign(id: number) {
   margin-bottom: 28px; background: var(--bg-secondary); border: 1px solid var(--border);
   border-radius: var(--radius-lg); padding: 24px;
 }
-h2 { font-size: 15px; font-weight: 600; margin-bottom: 4px; }
+h2 { font-family: var(--font-display); font-size: 16px; font-weight: 400; color: var(--accent); margin-bottom: 4px; }
 .section-desc { color: var(--text-muted); font-size: 13px; margin-bottom: 16px; }
 .vault-form, .create-form { display: flex; gap: 8px; margin-bottom: 8px; }
 .vault-form input, .create-form input { flex: 1; }
@@ -168,5 +170,9 @@ h2 { font-size: 15px; font-weight: 600; margin-bottom: 4px; }
   transition: border-color var(--transition-fast);
 }
 .btn-delete:hover { border-color: var(--red); }
-.empty { color: var(--text-muted); font-size: 13px; }
+.empty-state {
+  display: flex; align-items: center; justify-content: center; gap: 8px;
+  padding: 24px; border: 1px dashed var(--border); border-radius: var(--radius-lg);
+  color: var(--text-muted); font-size: 13px;
+}
 </style>

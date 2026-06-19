@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Plus } from '@lucide/vue'
+import { Plus, Search } from '@lucide/vue'
 
 const route = useRoute()
 const api = useApi()
@@ -7,7 +7,7 @@ const entityType = route.params.type as string
 const entityColor = useEntityColor(entityType)
 
 const { data: entities } = await useAsyncData(`entities-${entityType}`, () =>
-  api.get<Array<{ data: Record<string, unknown>; slug: string }>>(`/api/vault/entities?type=${entityType}`)
+  api.get<Array<{ data: Record<string, unknown>; body?: string; slug: string }>>(`/api/vault/entities?type=${entityType}`)
 )
 
 const typeLabels: Record<string, string> = {
@@ -27,40 +27,180 @@ const singularLabels: Record<string, string> = {
   lore: 'Lore',
   scene: 'Scene',
 }
+
+const subtitleFields: Record<string, string[]> = {
+  npc: ['role', 'race'],
+  location: ['type', 'region'],
+  faction: ['factionType'],
+  item: ['type', 'rarity'],
+  lore: ['category'],
+  scene: ['sceneType'],
+}
+
+function capitalize(s: string): string {
+  return s.charAt(0).toUpperCase() + s.slice(1)
+}
+
+function getSubtitle(data: Record<string, unknown>): string {
+  const fields = subtitleFields[entityType] ?? []
+  const parts = fields.map(f => data[f]).filter(Boolean).map(v => entityType === 'scene' ? capitalize(String(v)) : String(v))
+  return parts.join(' · ')
+}
+
+function stripWikilinks(text: string): string {
+  return text.replace(/\[\[([^\]|]+\|)?([^\]]+)\]\]/g, '$2')
+}
+
+function getExcerpt(body?: string): string {
+  if (!body) return ''
+  let text = body
+    .replace(/^#{1,6}\s+.*/gm, '')
+    .replace(/\*\*([^*]+)\*\*/g, '$1')
+    .replace(/\*([^*]+)\*/g, '$1')
+    .replace(/^>\s?.*/gm, '')
+    .replace(/^[-*]\s/gm, '')
+    .replace(/\n{2,}/g, '\n')
+    .trim()
+  text = stripWikilinks(text)
+  if (text.length > 120) text = text.slice(0, 120).replace(/\s+\S*$/, '') + '...'
+  return text
+}
 </script>
 
 <template>
   <div class="entity-list-page">
     <Teleport to="#page-title">
       <h1 class="topbar-h1" :style="{ color: entityColor.color }">{{ typeLabels[entityType] ?? entityType }}</h1>
-      <NuxtLink :to="`/world/${entityType}/new`" class="btn-new" :style="{ color: entityColor.color, borderColor: entityColor.color }">
-        <Plus :size="14" /> New {{ singularLabels[entityType] ?? entityType }}
-      </NuxtLink>
     </Teleport>
 
-    <div v-if="entities?.length" class="entity-grid">
-      <EntityCard
+    <div class="roster-toolbar">
+      <div class="search-field">
+        <Search :size="14" class="search-icon" />
+        <input
+          type="text"
+          class="search-input"
+          :placeholder="`Search ${typeLabels[entityType]?.toLowerCase() ?? 'entities'}...`"
+        />
+      </div>
+      <NuxtLink :to="`/world/${entityType}/new`" class="btn-new" :style="{ color: entityColor.color }">
+        <Plus :size="14" /> New {{ singularLabels[entityType] ?? entityType }}
+      </NuxtLink>
+    </div>
+
+    <div v-if="entities?.length" class="entity-roster">
+      <NuxtLink
         v-for="e in entities"
         :key="e.slug"
-        :entity-type="entityType"
-        :slug="e.slug"
-        :data="e.data"
-      />
+        :to="`/world/${entityType}/${e.slug}`"
+        class="roster-entry"
+      >
+        <div class="roster-top">
+          <span class="roster-name">{{ e.data.name }}</span>
+          <span v-if="e.data.status" class="roster-status" :class="`status-${e.data.status}`">{{ e.data.status }}</span>
+        </div>
+        <div v-if="getSubtitle(e.data)" class="roster-subtitle">{{ getSubtitle(e.data) }}</div>
+        <div v-if="getExcerpt(e.body)" class="roster-excerpt">{{ getExcerpt(e.body) }}</div>
+        <div v-if="e.data.tags && (e.data.tags as string[]).length" class="roster-tags">
+          {{ (e.data.tags as string[]).join(', ') }}
+        </div>
+      </NuxtLink>
     </div>
-    <p v-else class="empty">No {{ typeLabels[entityType]?.toLowerCase() ?? 'entities' }} yet.</p>
+    <div v-else class="empty-state" @click="navigateTo(`/world/${entityType}/new`)">
+      <Plus :size="14" />
+      <span>Create your first {{ singularLabels[entityType]?.toLowerCase() ?? 'entity' }}</span>
+    </div>
   </div>
 </template>
 
 <style scoped>
-.entity-list-page { padding: 32px; }
+.entity-list-page { padding: 28px 32px; }
 .topbar-h1 { font-family: var(--font-display); font-size: 20px; font-weight: 400; margin: 0; }
-.btn-new {
-  background: var(--accent-bg); border: 1px solid var(--accent-border); color: var(--accent);
-  padding: 8px 16px; border-radius: var(--radius-md); font-size: 13px; font-weight: 600;
-  text-decoration: none; white-space: nowrap; display: inline-flex; align-items: center; gap: 6px;
-  transition: border-color var(--transition-fast), background var(--transition-fast);
+
+.entity-roster { display: flex; flex-direction: column; }
+.roster-entry {
+  display: flex; flex-direction: column; gap: 2px;
+  padding: 18px 8px;
+  text-decoration: none; color: inherit;
+  position: relative;
+  transition: background var(--transition-fast);
 }
-.btn-new:hover { border-color: var(--accent); text-decoration: none; }
-.entity-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 14px; }
-.empty { color: var(--text-muted); font-size: 13px; }
+.roster-entry::after {
+  content: '';
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  height: 1px;
+  background: linear-gradient(90deg, rgba(208, 152, 92, 0.2), transparent 80%);
+}
+.roster-entry:hover { background: var(--accent-bg); text-decoration: none; }
+
+.roster-top {
+  display: flex; align-items: baseline; gap: 10px;
+}
+.roster-name {
+  font-family: var(--font-display); font-size: 17px; font-weight: 400;
+  color: var(--text-primary);
+}
+.roster-status {
+  font-size: 9px; text-transform: uppercase;
+  letter-spacing: 1px; flex-shrink: 0;
+}
+.status-alive, .status-active { color: var(--green); }
+.status-dead, .status-disbanded, .status-ruined { color: var(--red); }
+.status-missing, .status-unknown, .status-hidden { color: var(--purple); }
+.status-contested, .status-secret, .status-rising { color: var(--blue); }
+.roster-subtitle {
+  font-size: 12px; color: var(--accent); opacity: 0.7;
+}
+.roster-excerpt {
+  font-size: 12px; color: var(--text-muted); line-height: 1.5;
+  margin-top: 4px;
+}
+.roster-tags {
+  font-size: 10px; color: var(--text-muted); margin-top: 4px; opacity: 0.5;
+}
+
+.roster-toolbar {
+  display: flex; align-items: center; gap: 12px; margin-bottom: 16px;
+}
+.search-field {
+  position: relative; width: 280px;
+}
+.search-icon {
+  position: absolute; left: 0; top: 50%; transform: translateY(-50%);
+  color: var(--accent); opacity: 0.4; pointer-events: none;
+  transition: opacity var(--transition-fast);
+}
+.search-field:focus-within .search-icon { opacity: 0.8; }
+.search-input {
+  width: 100%; padding: 6px 8px 6px 22px;
+  background: none; border: none;
+  border-bottom: 1px solid rgba(208, 152, 92, 0.2);
+  border-radius: 0; color: var(--text-primary); font-size: 13px;
+  transition: border-color var(--transition-fast);
+}
+.search-input:focus {
+  outline: none;
+  border-bottom-color: rgba(208, 152, 92, 0.5);
+  box-shadow: none;
+}
+.search-input::placeholder { color: var(--text-muted); }
+.btn-new {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 6px 0; font-size: 13px; font-weight: 500;
+  text-decoration: none; cursor: pointer; white-space: nowrap;
+  background: none; border: none;
+  transition: opacity var(--transition-fast);
+  opacity: 0.7;
+}
+.btn-new:hover { opacity: 1; text-decoration: none; }
+
+.empty-state {
+  display: flex; align-items: center; justify-content: center; gap: 8px;
+  padding: 32px; border: 1px dashed var(--border); border-radius: var(--radius-lg);
+  color: var(--text-muted); font-size: 13px; cursor: pointer;
+  transition: border-color var(--transition-fast), color var(--transition-fast);
+}
+.empty-state:hover { border-color: var(--accent); color: var(--accent); }
 </style>

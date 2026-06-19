@@ -1,5 +1,15 @@
 <script setup lang="ts">
-import { Plus, Layers } from '@lucide/vue'
+import { Plus, Layers, Users, MapPin, Shield, Sword, ScrollText, Clapperboard } from '@lucide/vue'
+import type { FunctionalComponent } from 'vue'
+
+const ENTITY_TYPE_ICONS: Record<string, FunctionalComponent> = {
+  npc: Users,
+  location: MapPin,
+  faction: Shield,
+  item: Sword,
+  lore: ScrollText,
+  scene: Clapperboard,
+}
 
 const route = useRoute()
 const api = useApi()
@@ -182,6 +192,17 @@ const sceneThreads = computed(() => {
   return map
 })
 
+// Map entity name/slug -> type for SceneCard grouping
+const entityTypeMap = computed(() => {
+  const map: Record<string, string> = {}
+  for (const entity of resolvedEntities.value) {
+    const name = String(entity.data.name ?? entity.slug)
+    map[name] = entity.type ?? 'unknown'
+    map[entity.slug] = entity.type ?? 'unknown'
+  }
+  return map
+})
+
 // Group resolved entities by type
 const entitiesByType = computed(() => {
   const grouped: Record<string, ResolvedEntity[]> = {}
@@ -246,9 +267,13 @@ function openBrowser(defaultRole: 'target' | 'backup' = 'target') {
     <!-- Main content -->
     <div class="prep-main">
       <Teleport to="#page-title">
-        <h1 class="topbar-h1">{{ session?.vaultSessionSlug ?? 'Session' }}</h1>
-        <PhaseNav :session-id="sessionId" current-phase="prep" />
-        <span class="cmdk-hint">Cmd+K to search</span>
+        <div class="topbar-left">
+          <PhaseNav :session-id="sessionId" current-phase="prep" />
+        </div>
+        <div class="topbar-center">
+          <span class="topbar-eyebrow">Session</span>
+          <h1 class="topbar-h1">{{ session?.vaultSessionSlug ?? 'Untitled' }}</h1>
+        </div>
       </Teleport>
 
       <!-- Recap placeholder -->
@@ -269,7 +294,6 @@ function openBrowser(defaultRole: 'target' | 'backup' = 'target') {
         <div class="section-header">
           <span class="section-title">Target Scenes</span>
           <span class="section-count">{{ targetScenes.length }}</span>
-          <button class="pull-btn" @click="openBrowser('target')"><Plus :size="13" /> Pull Scene</button>
         </div>
         <div v-if="loading && targetScenes.length === 0" class="scene-grid">
           <div class="loading-card">Loading...</div>
@@ -282,14 +306,16 @@ function openBrowser(defaultRole: 'target' | 'backup' = 'target') {
             role="target"
             :annotation="s.annotation"
             :threads="sceneThreads[s.sceneSlug]"
+            :entity-type-map="entityTypeMap"
             @update:role="updateSceneRole(s.sceneSlug, $event)"
             @update:annotation="updateAnnotation(s.sceneSlug, $event)"
             @remove="removeScene(s.sceneSlug)"
           />
+          <button class="pull-btn-inline" @click="openBrowser('target')"><Plus :size="13" /> Pull Scene</button>
         </div>
-        <div v-else class="empty-state">
-          <p>No target scenes yet. Pull a prepared scene or create one.</p>
-          <button class="empty-pull-btn" @click="openBrowser('target')"><Plus :size="13" /> Pull Scene</button>
+        <div v-else class="backup-empty" @click="openBrowser('target')">
+          <Plus :size="14" class="backup-empty-icon" />
+          <span>Pull a prepared scene to start building the session</span>
         </div>
       </section>
 
@@ -298,7 +324,6 @@ function openBrowser(defaultRole: 'target' | 'backup' = 'target') {
         <div class="section-header">
           <span class="section-title">Backup Scenes</span>
           <span class="section-count">{{ backupScenes.length }}</span>
-          <button class="pull-btn" @click="openBrowser('backup')"><Plus :size="13" /> Pull Backup</button>
         </div>
         <div v-if="backupScenes.length > 0" class="scene-grid">
           <SceneCard
@@ -308,12 +333,14 @@ function openBrowser(defaultRole: 'target' | 'backup' = 'target') {
             role="backup"
             :annotation="s.annotation"
             :threads="sceneThreads[s.sceneSlug]"
+            :entity-type-map="entityTypeMap"
             @update:role="updateSceneRole(s.sceneSlug, $event)"
             @update:annotation="updateAnnotation(s.sceneSlug, $event)"
             @remove="removeScene(s.sceneSlug)"
           />
+          <button class="pull-btn-inline" @click="openBrowser('backup')"><Plus :size="13" /> Pull Backup</button>
         </div>
-        <div v-else class="backup-empty">
+        <div v-else class="backup-empty" @click="openBrowser('backup')">
           <Plus :size="14" class="backup-empty-icon" />
           <span>Pull backup scenes for contingency plans</span>
         </div>
@@ -325,18 +352,18 @@ function openBrowser(defaultRole: 'target' | 'backup' = 'target') {
           <span class="section-title">Session Entities</span>
           <span class="section-subtitle">Auto-aggregated from target scenes</span>
         </div>
-        <div v-for="(entities, type) in entitiesByType" :key="type" class="entity-group">
-          <div class="entity-group-label">{{ type }}</div>
-          <div class="entity-group-cards">
-            <EntityCard
-              v-for="ent in entities"
+        <div class="entity-index">
+          <div v-for="(entities, type) in entitiesByType" :key="type" class="entity-type-group">
+            <component :is="ENTITY_TYPE_ICONS[String(type)]" :size="13" class="entity-type-icon" />
+            <span
+              v-for="(ent, i) in entities"
               :key="ent.slug"
-              :entity-type="type"
-              :slug="ent.slug"
-              :data="ent.data"
-              no-link
+              class="entity-index-item"
               @click="openSlideOver(String(type), ent.slug)"
-            />
+            >
+              <span v-if="i > 0" class="entity-index-sep">, </span>
+              <span class="entity-index-name">{{ ent.data.name ?? ent.slug }}</span>
+            </span>
           </div>
         </div>
       </section>
@@ -382,19 +409,32 @@ function openBrowser(defaultRole: 'target' | 'backup' = 'target') {
 }
 
 /* Topbar title */
+.topbar-left {
+  position: absolute;
+  left: 20px;
+  top: 50%;
+  transform: translateY(-50%);
+}
+.topbar-center {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  flex: 1;
+}
+.topbar-eyebrow {
+  font-size: 9px;
+  text-transform: uppercase;
+  letter-spacing: 3px;
+  color: var(--accent);
+  opacity: 0.6;
+}
 .topbar-h1 {
   font-family: var(--font-display);
-  font-size: 20px;
+  font-size: 24px;
   font-weight: 400;
   color: var(--text-primary);
   margin: 0;
-}
-.cmdk-hint {
-  font-size: 11px;
-  color: var(--text-muted);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  padding: 3px 8px;
+  letter-spacing: 0.5px;
 }
 
 /* Recap placeholder */
@@ -416,46 +456,57 @@ function openBrowser(defaultRole: 'target' | 'backup' = 'target') {
 
 .section-header {
   display: flex;
-  align-items: center;
-  gap: 8px;
+  align-items: baseline;
+  gap: 10px;
+  padding-top: 12px;
+  position: relative;
+}
+.section-header::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 1px;
+  background: linear-gradient(90deg, rgba(208, 152, 92, 0.35), transparent 80%);
 }
 .section-title {
-  font-size: 9px;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 2.5px;
+  font-family: var(--font-display);
+  font-size: 16px;
+  font-weight: 400;
   color: var(--accent);
+  letter-spacing: 0.3px;
 }
 .section-count {
-  font-size: 9px;
+  font-size: 11px;
   color: var(--text-muted);
 }
 .section-subtitle {
   font-size: 11px;
   color: var(--text-muted);
-  margin-left: 4px;
 }
-.pull-btn {
-  margin-left: auto;
-  background: var(--bg-tertiary);
-  border: 1px solid var(--border);
-  color: var(--text-secondary);
+.pull-btn-inline {
+  width: 100%;
+  background: none;
+  border: 1px dashed var(--border);
+  color: var(--text-muted);
   font-size: 12px;
-  font-weight: 600;
-  padding: 5px 12px;
+  font-weight: 500;
+  padding: 10px;
   border-radius: var(--radius-md);
   cursor: pointer;
-  display: inline-flex;
+  display: flex;
   align-items: center;
-  gap: 4px;
-  transition: border-color var(--transition-fast), color var(--transition-fast);
+  justify-content: center;
+  gap: 5px;
+  transition: border-color var(--transition-fast), color var(--transition-fast), background var(--transition-fast);
 }
-.pull-btn:hover { border-color: var(--accent); color: var(--accent); }
+.pull-btn-inline:hover { border-color: var(--accent); color: var(--accent); background: var(--accent-bg); }
 
 .scene-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
-  gap: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
 }
 
 .loading-card {
@@ -469,63 +520,53 @@ function openBrowser(defaultRole: 'target' | 'backup' = 'target') {
   border-radius: var(--radius-lg);
 }
 
-.empty-state {
-  background: var(--bg-secondary);
-  border: 1px dashed var(--border);
-  border-radius: var(--radius-lg);
-  padding: 28px;
-  text-align: center;
-  color: var(--text-muted);
-  font-size: 13px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 12px;
-}
-.empty-state p { margin: 0; }
-.empty-pull-btn {
-  background: var(--bg-tertiary);
-  border: 1px solid var(--border);
-  color: var(--text-secondary);
-  font-size: 12px;
-  font-weight: 600;
-  padding: 7px 14px;
-  border-radius: var(--radius-md);
-  cursor: pointer;
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  transition: border-color var(--transition-fast), color var(--transition-fast);
-}
-.empty-pull-btn:hover { border-color: var(--accent); color: var(--accent); }
 
 .backup-empty {
   display: flex;
   align-items: center;
   gap: 10px;
-  background: var(--bg-secondary);
+  background: none;
   border: 1px dashed var(--border);
-  border-radius: var(--radius-lg);
-  padding: 16px 20px;
+  border-radius: var(--radius-md);
+  padding: 10px 20px;
   color: var(--text-muted);
-  font-size: 13px;
-  font-style: italic;
+  font-size: 12px;
+  cursor: pointer;
+  transition: border-color var(--transition-fast), color var(--transition-fast), background var(--transition-fast);
 }
+.backup-empty:hover { border-color: var(--accent); color: var(--accent); background: var(--accent-bg); }
 .backup-empty-icon { flex-shrink: 0; }
 
-/* Entity panel */
-.entities-section { display: flex; flex-direction: column; gap: 14px; }
-.entity-group { display: flex; flex-direction: column; gap: 8px; }
-.entity-group-label {
-  font-size: 9px;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 2.5px;
-  color: var(--text-muted);
-}
-.entity-group-cards {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+/* Entity index */
+.entities-section { display: flex; flex-direction: column; gap: 12px; }
+.entity-index {
+  background: var(--bg-secondary);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 12px 16px;
+  display: flex;
+  flex-direction: column;
   gap: 8px;
 }
+.entity-type-group {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0 6px;
+  font-size: 13px;
+  line-height: 1.6;
+}
+.entity-type-icon {
+  opacity: 0.5;
+  flex-shrink: 0;
+  position: relative;
+  top: 2px;
+}
+.entity-index-item { cursor: pointer; white-space: nowrap; }
+.entity-index-name {
+  color: var(--text-secondary);
+  transition: color var(--transition-fast);
+}
+.entity-index-item:hover .entity-index-name { color: var(--accent); }
+.entity-index-sep { color: var(--text-muted); }
 </style>

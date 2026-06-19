@@ -149,7 +149,7 @@ async function save() {
   margin-bottom: 24px; background: var(--bg-secondary); border: 1px solid var(--border);
   border-radius: var(--radius-lg); padding: 24px;
 }
-h2 { font-size: 15px; font-weight: 600; margin-bottom: 16px; }
+h2 { font-family: var(--font-display); font-size: 16px; font-weight: 400; color: var(--accent); margin-bottom: 16px; }
 .section-desc { color: var(--text-muted); font-size: 13px; margin-top: -8px; margin-bottom: 16px; }
 .field { margin-bottom: 14px; }
 .field label {

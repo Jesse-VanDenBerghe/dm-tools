@@ -1,307 +1,364 @@
 <script setup lang="ts">
-import { ArrowLeft, ExternalLink, X } from '@lucide/vue'
+import { ArrowLeft, ExternalLink, Trash2, Users, MapPin, Shield, Sword, ScrollText, Clapperboard } from '@lucide/vue'
+import type { FunctionalComponent } from 'vue'
+
+const ENTITY_TYPE_ICONS: Record<string, FunctionalComponent> = {
+  npc: Users,
+  location: MapPin,
+  faction: Shield,
+  item: Sword,
+  lore: ScrollText,
+  scene: Clapperboard,
+}
 
 const route = useRoute()
+const router = useRouter()
 const api = useApi()
 const slideOver = useSlideOver()
 const slug = route.params.slug as string
+const entityColor = useEntityColor('scene')
 
-const { data: raw } = await useAsyncData(`scene-${slug}`, () =>
-  api.get<{ data: Record<string, unknown>; body: string; obsidianUri?: string }>(`/api/vault/scene/${slug}`)
-)
-const { data: meta } = await useAsyncData(`scene-meta-${slug}`, () =>
-  api.get<{ hook: string; linkedEntities: string[] }>(`/api/scenes/${slug}/meta`)
+const { data: entity } = await useAsyncData(`scene-${slug}`, () =>
+  api.get<{ data: Record<string, unknown>; body: string; slug: string; obsidianUri?: string }>(`/api/vault/scene/${slug}`)
 )
 
-const name = ref('')
-const sceneType = ref('')
-const hook = ref('')
-const linkedEntities = ref<string[]>([])
-const entityTypes = ref<Record<string, string>>({})
-const body = ref('')
-const obsidianUri = ref('')
-const saveStatus = ref<'saved' | 'saving' | 'idle'>('idle')
+const resolvedEntities = ref<Record<string, { entityType: string; slug: string }>>({})
 
-watch(raw, (entity) => {
-  if (!entity) return
-  name.value = String(entity.data.name ?? '')
-  sceneType.value = String(entity.data.sceneType ?? '')
-  body.value = entity.body
-  obsidianUri.value = entity.obsidianUri ?? ''
-}, { immediate: true })
+function extractWikilinks(): string[] {
+  if (!entity.value) return []
+  const names = new Set<string>()
+  const sources = [entity.value.body ?? '', ...Object.values(entity.value.data).map(v => String(v ?? ''))]
+  for (const str of sources) {
+    for (const m of str.matchAll(/\[\[([^\]|]+?)(?:\|[^\]]+)?\]\]/g)) {
+      names.add(m[1])
+    }
+  }
+  return [...names]
+}
 
-watch(meta, (m) => {
-  if (!m) return
-  hook.value = m.hook
-  linkedEntities.value = m.linkedEntities
-  resolveEntityTypes(m.linkedEntities)
-}, { immediate: true })
-
-const entitySearch = ref('')
-const searchResults = ref<Array<{ slug: string; entityType: string; data: Record<string, unknown> }>>([])
-const showSearchDropdown = ref(false)
-
-function resolveEntityTypes(names: string[]) {
-  for (const name of names) {
-    if (entityTypes.value[name]) continue
-    api.get<{ entityType: string }>(`/api/vault/resolve/${encodeURIComponent(name)}`)
-      .then(r => { entityTypes.value[name] = r.entityType })
+watch(entity, () => {
+  for (const name of extractWikilinks()) {
+    if (resolvedEntities.value[name]) continue
+    api.get<{ entityType: string; slug: string }>(`/api/vault/resolve/${encodeURIComponent(name)}`)
+      .then(r => { resolvedEntities.value[name] = r })
       .catch(() => {})
   }
+}, { immediate: true })
+
+function entityLinkColor(name: string): string {
+  const type = resolvedEntities.value[name]?.entityType
+  if (!type) return 'var(--text-secondary)'
+  return useEntityColor(type).value.color
 }
 
-function entityChipColor(entityName: string) {
-  const type = entityTypes.value[entityName]
-  if (!type) return {}
-  const colors = useEntityColor(type)
-  return { color: colors.value.color, borderColor: colors.value.color }
-}
-
-async function searchEntities() {
-  const q = entitySearch.value.trim()
-  if (q.length < 2) {
-    searchResults.value = []
-    showSearchDropdown.value = false
-    return
-  }
-  searchResults.value = await api.get(`/api/vault/search?q=${encodeURIComponent(q)}`)
-  showSearchDropdown.value = searchResults.value.length > 0
-}
-
-function addEntity(entityName: string, type?: string) {
-  if (!linkedEntities.value.includes(entityName)) {
-    linkedEntities.value.push(entityName)
-    if (type) entityTypes.value[entityName] = type
-    scheduleSave()
-  }
-  entitySearch.value = ''
-  searchResults.value = []
-  showSearchDropdown.value = false
-}
-
-function removeEntity(entityName: string) {
-  linkedEntities.value = linkedEntities.value.filter(e => e !== entityName)
-  scheduleSave()
-}
-
-function openEntitySlideOver(entityName: string) {
-  api.get<{ entityType: string; slug: string }>(`/api/vault/resolve/${encodeURIComponent(entityName)}`)
-    .then(resolved => slideOver.open(resolved.entityType, resolved.slug))
-    .catch(() => {})
-}
-
-let saveTimer: ReturnType<typeof setTimeout> | null = null
-
-function scheduleSave() {
-  if (saveTimer) clearTimeout(saveTimer)
-  saveStatus.value = 'saving'
-  saveTimer = setTimeout(() => save(), 500)
-}
-
-async function save() {
-  try {
-    const data: Record<string, unknown> = { ...raw.value?.data, name: name.value }
-    if (sceneType.value) data.sceneType = sceneType.value
-    else delete data.sceneType
-
-    await Promise.all([
-      api.put(`/api/vault/scene/${slug}`, { data, content: body.value }),
-      api.put(`/api/scenes/${slug}/meta`, { hook: hook.value, linkedEntities: linkedEntities.value }),
-    ])
-    saveStatus.value = 'saved'
-  } catch {
-    saveStatus.value = 'idle'
+function openEntity(name: string) {
+  const resolved = resolvedEntities.value[name]
+  if (resolved?.entityType) {
+    slideOver.open(resolved.entityType, resolved.slug)
   }
 }
 
-const sceneTypes = ['combat', 'social', 'exploration', 'puzzle', 'roleplay', 'travel']
+const groupedEntities = computed(() => {
+  const wikilinks = extractWikilinks()
+  if (!wikilinks.length) return []
+  const groups: Record<string, string[]> = {}
+  for (const name of wikilinks) {
+    const type = resolvedEntities.value[name]?.entityType ?? 'unknown'
+    if (!groups[type]) groups[type] = []
+    groups[type].push(name)
+  }
+  const order = ['npc', 'location', 'faction', 'item', 'lore', 'scene']
+  return order
+    .filter(t => groups[t])
+    .map(t => ({ type: t, icon: ENTITY_TYPE_ICONS[t], entities: groups[t] }))
+})
+
+function capitalize(s: string): string {
+  return s.charAt(0).toUpperCase() + s.slice(1)
+}
+
+function getSubtitle(): string {
+  if (!entity.value?.data.sceneType) return ''
+  return capitalize(String(entity.value.data.sceneType))
+}
+
+const hiddenFields = new Set(['name', 'slug', 'status', 'tags', 'sceneType'])
+
+function hasWikilink(value: unknown): boolean {
+  const str = String(Array.isArray(value) ? value.join(', ') : value ?? '')
+  return /\[\[/.test(str)
+}
+
+function getMetadataFields(): Array<{ key: string; value: string }> {
+  if (!entity.value) return []
+  return Object.entries(entity.value.data)
+    .filter(([key]) => !hiddenFields.has(key))
+    .filter(([, value]) => value != null && value !== '')
+    .filter(([, value]) => !hasWikilink(value))
+    .map(([key, value]) => ({
+      key,
+      value: String(Array.isArray(value) ? value.join(', ') : value),
+    }))
+}
+
+async function confirmDelete() {
+  const name = String(entity.value?.data?.name ?? slug)
+  if (!confirm(`Delete "${name}"? This will remove the file from your vault.`)) return
+  await api.del(`/api/vault/scene/${slug}`)
+  router.push('/world/scene')
+}
 </script>
 
 <template>
-  <div class="scene-builder">
-    <NuxtLink to="/world/scene" class="back-link"><ArrowLeft :size="14" /> Back to scenes</NuxtLink>
+  <div class="entity-detail">
+    <Teleport to="#page-title">
+      <NuxtLink to="/world/scene" class="back-link"><ArrowLeft :size="14" /></NuxtLink>
+    </Teleport>
 
-    <div class="builder-header">
-      <div class="header-left">
-        <div class="header-meta">
-          <span class="entity-type">Scene</span>
-          <select v-model="sceneType" class="scene-type-select" @change="scheduleSave">
-            <option value="">-- Type --</option>
-            <option v-for="t in sceneTypes" :key="t" :value="t">{{ t }}</option>
-          </select>
-        </div>
-        <input
-          v-model="name"
-          class="name-input"
-          placeholder="Scene name..."
-          @input="scheduleSave"
-        />
+    <div v-if="entity" class="entity-content">
+      <div class="page-actions">
+        <a v-if="entity.obsidianUri" :href="entity.obsidianUri" class="btn-action"><ExternalLink :size="13" /> Obsidian</a>
+        <button class="btn-action btn-delete" @click="confirmDelete"><Trash2 :size="13" /> Delete</button>
       </div>
-      <div class="header-actions">
-        <a v-if="obsidianUri" :href="obsidianUri" class="btn-action"><ExternalLink :size="14" /> Open in Obsidian</a>
-      </div>
-    </div>
 
-    <div class="hook-section">
-      <div class="section-label accent">Hook / Trigger</div>
-      <input
-        v-model="hook"
-        class="hook-input"
-        placeholder="What triggers this scene? e.g. 'Players enter the tavern'"
-        @input="scheduleSave"
-      />
-    </div>
-
-    <div class="linked-section">
-      <div class="section-label">Linked Entities</div>
-      <div class="entity-chips">
-        <span
-          v-for="e in linkedEntities"
-          :key="e"
-          class="entity-chip"
-          :style="entityChipColor(e)"
-          @click="openEntitySlideOver(e)"
-        >
-          {{ e }}
-          <button class="chip-remove" @click.stop="removeEntity(e)"><X :size="10" /></button>
-        </span>
+      <!-- Hero header -->
+      <div class="hero">
+        <div class="hero-type" :style="{ color: entityColor.color }">Scene</div>
+        <h1 class="hero-name">{{ entity.data.name }}</h1>
+        <div v-if="getSubtitle()" class="hero-subtitle">{{ getSubtitle() }}</div>
+        <div v-if="entity.data.status" class="hero-status" :class="`status-${entity.data.status}`">&#9679; {{ entity.data.status }}</div>
+        <div v-if="entity.data.tags && (entity.data.tags as string[]).length" class="hero-tags">{{ (entity.data.tags as string[]).join(' · ') }}</div>
+        <div class="hero-divider" />
       </div>
-      <div class="entity-search-wrapper">
-        <input
-          v-model="entitySearch"
-          class="entity-search"
-          placeholder="Search entities to link..."
-          @input="searchEntities"
-          @focus="showSearchDropdown = true"
-          @blur="setTimeout(() => showSearchDropdown = false, 200)"
-        />
-        <div v-if="showSearchDropdown && searchResults.length" class="search-dropdown">
-          <button
-            v-for="r in searchResults"
-            :key="r.slug"
-            class="search-result"
-            @mousedown.prevent="addEntity(String(r.data.name), r.entityType)"
-          >
-            <span class="result-name">{{ r.data.name }}</span>
-            <span class="result-type">{{ r.entityType }}</span>
-          </button>
+
+      <!-- Linked entities -->
+      <div v-if="groupedEntities.length" class="linked-entities">
+        <div v-for="group in groupedEntities" :key="group.type" class="entity-group">
+          <component :is="group.icon" :size="12" class="entity-group-icon" />
+          <span v-for="(name, i) in group.entities" :key="name">
+            <span v-if="i > 0" class="entity-sep">, </span>
+            <span class="linked-entity" :style="{ color: entityLinkColor(name) }" @click="openEntity(name)">{{ name }}</span>
+          </span>
         </div>
       </div>
-    </div>
 
-    <div v-if="body" class="body-content">
-      <WikilinkBody :text="body" />
-    </div>
+      <!-- Metadata bar -->
+      <div v-if="getMetadataFields().length" class="metadata-bar">
+        <div v-for="field in getMetadataFields()" :key="field.key" class="meta-item">
+          <span class="meta-label">{{ field.key }}</span>
+          <span class="meta-value">{{ field.value }}</span>
+        </div>
+      </div>
 
-    <div class="save-indicator">
-      <span v-if="saveStatus === 'saving'" class="status-saving">Saving...</span>
-      <span v-else-if="saveStatus === 'saved'" class="status-saved">Saved</span>
+      <!-- Transition divider -->
+      <div class="body-divider" />
+
+      <!-- Body content -->
+      <div v-if="entity.body" class="body-content">
+        <WikilinkBody :text="entity.body" />
+      </div>
+
+      <!-- Attachments -->
+      <div v-if="entity.data.image" class="attachments">
+        <div class="section-header">Attachments</div>
+        <a :href="`/api/vault/scene/${slug}/image/${entity.data.image}`" target="_blank" class="attachment-item">
+          <img :src="`/api/vault/scene/${slug}/image/${entity.data.image}`" :alt="String(entity.data.image)" />
+          <span class="attachment-name">{{ entity.data.image }}</span>
+        </a>
+      </div>
     </div>
   </div>
 </template>
 
 <style scoped>
-.scene-builder { padding: 28px; }
+.entity-detail { padding: 28px 32px; }
+
+/* Topbar */
 .back-link {
-  color: var(--text-muted); font-size: 13px; display: inline-flex; align-items: center;
-  gap: 4px; margin-bottom: 16px; text-decoration: none;
-  transition: color var(--transition-fast);
+  position: absolute; left: 20px; top: 50%; transform: translateY(-50%);
+  display: inline-flex; align-items: center;
+  color: var(--accent); text-decoration: none;
+  transition: opacity var(--transition-fast);
 }
-.back-link:hover { color: var(--accent); text-decoration: none; }
+.back-link:hover { opacity: 0.7; text-decoration: none; }
 
-.builder-header { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 24px; }
-.header-left { flex: 1; }
-.header-meta { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
-.entity-type { color: var(--accent); font-size: 11px; text-transform: uppercase; font-weight: 600; letter-spacing: 0.3px; }
-.scene-type-select {
-  background: var(--accent-bg); border: 1px solid var(--accent-border); border-radius: var(--radius-md);
-  color: var(--accent); font-size: 11px; padding: 3px 8px; cursor: pointer; outline: none;
-  transition: border-color var(--transition-fast);
+/* Page actions */
+.page-actions {
+  display: flex; justify-content: flex-end;
+  gap: 12px; margin-bottom: 8px;
 }
-.scene-type-select:focus { border-color: var(--accent); box-shadow: none; }
-.name-input {
-  font-family: var(--font-display); font-size: 22px; font-weight: 400; color: var(--text-primary);
-  background: none; border: none; border-bottom: 1px solid transparent;
-  width: 100%; padding: 0 0 4px; outline: none;
-  transition: border-bottom-color var(--transition-fast);
-}
-.name-input:focus { border-bottom-color: var(--accent); box-shadow: none; }
-
-.header-actions { display: flex; gap: 6px; flex-shrink: 0; margin-left: 16px; }
 .btn-action {
-  background: var(--bg-tertiary); border: 1px solid var(--border); border-radius: var(--radius-md);
-  color: var(--text-muted); padding: 6px 12px; font-size: 12px; text-decoration: none;
-  display: inline-flex; align-items: center; gap: 5px;
-  transition: color var(--transition-fast), border-color var(--transition-fast);
-}
-.btn-action:hover { color: var(--accent); border-color: var(--accent); text-decoration: none; }
-
-.hook-section {
-  background: var(--accent-bg); border: 1px solid var(--accent-border);
-  border-radius: var(--radius-lg); padding: 16px 18px; margin-bottom: 18px;
-}
-.hook-input {
-  width: 100%; background: rgba(0,0,0,0.2); border: 1px solid var(--accent-border);
-  border-radius: var(--radius-sm); color: var(--text-primary); font-size: 14px; padding: 9px 12px; outline: none;
-  transition: border-color var(--transition-fast);
-}
-.hook-input:focus { border-color: var(--accent); box-shadow: none; }
-
-.section-label {
-  color: var(--text-muted); font-size: 11px; text-transform: uppercase;
-  font-weight: 600; margin-bottom: 8px; letter-spacing: 0.3px;
-}
-.section-label.accent { color: var(--accent); }
-
-.linked-section { margin-bottom: 18px; }
-.entity-chips { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; }
-.entity-chip {
-  font-size: 12px; padding: 4px 10px; border-radius: var(--radius-md); cursor: pointer;
-  display: flex; align-items: center; gap: 6px;
-  background: var(--bg-tertiary); color: var(--text-secondary);
-  border: 1px solid var(--border);
-  transition: border-color var(--transition-fast), background var(--transition-fast);
-}
-.entity-chip:hover { border-color: var(--border-hover); background: var(--bg-hover); }
-.chip-remove {
-  background: none; border: none; color: var(--text-muted);
-  padding: 0; cursor: pointer; display: flex; align-items: center;
+  font-size: 11px; color: var(--text-muted); text-decoration: none;
+  padding: 4px 0; background: none; border: none;
+  display: inline-flex; align-items: center; gap: 4px; cursor: pointer;
   transition: color var(--transition-fast);
 }
-.chip-remove:hover { color: var(--red); }
+.btn-action:hover { color: var(--accent); text-decoration: none; }
+.btn-delete:hover { color: var(--red); }
 
-.entity-search-wrapper { position: relative; }
-.entity-search {
-  width: 100%; background: var(--bg-tertiary); border: 1px dashed var(--border);
-  border-radius: var(--radius-md); color: var(--text-primary); font-size: 12px;
-  padding: 8px 10px; outline: none;
-  transition: border-style var(--transition-fast), border-color var(--transition-fast);
+/* Hero header */
+.hero {
+  text-align: center;
+  padding: 12px 0 24px;
+  position: relative;
+  margin-bottom: 28px;
 }
-.entity-search:focus { border-style: solid; border-color: var(--accent); box-shadow: none; }
-.search-dropdown {
-  position: absolute; top: 100%; left: 0; right: 0; z-index: 10;
-  background: var(--bg-tertiary); border: 1px solid var(--border);
-  border-radius: var(--radius-md); margin-top: 4px; overflow: hidden;
-  max-height: 200px; overflow-y: auto; box-shadow: var(--shadow-md);
+.hero-type {
+  font-family: var(--font-display);
+  font-size: 10px; text-transform: uppercase;
+  letter-spacing: 4px; margin-bottom: 10px;
 }
-.search-result {
-  display: flex; justify-content: space-between; align-items: center;
-  width: 100%; padding: 8px 12px; font-size: 12px;
-  color: var(--text-secondary); background: none; border: none;
-  border-bottom: 1px solid var(--border); cursor: pointer; text-align: left;
-  transition: background var(--transition-fast), color var(--transition-fast);
+.hero-name {
+  font-family: var(--font-display);
+  font-size: 36px; font-weight: 400;
+  color: var(--text-primary);
+  letter-spacing: 1px;
+  margin: 0 0 8px;
 }
-.search-result:last-child { border-bottom: none; }
-.search-result:hover { background: var(--bg-secondary); color: var(--text-primary); }
-.result-type { color: var(--text-muted); font-size: 11px; text-transform: uppercase; font-weight: 600; }
+.hero-subtitle {
+  font-size: 14px; color: var(--accent);
+  letter-spacing: 0.5px;
+}
+.hero-status {
+  font-size: 9px; text-transform: uppercase;
+  letter-spacing: 1.5px; margin-top: 10px;
+}
+.status-alive, .status-active { color: var(--green); }
+.status-dead, .status-disbanded, .status-ruined { color: var(--red); }
+.status-missing, .status-unknown, .status-hidden { color: var(--purple); }
+.status-contested, .status-secret, .status-rising { color: var(--blue); }
 
+.hero-tags {
+  font-size: 10px; color: var(--text-muted);
+  letter-spacing: 0.5px; margin-top: 8px;
+}
+
+.hero-divider {
+  position: absolute; bottom: 0;
+  left: 10%; right: 10%;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(208, 152, 92, 0.55), transparent);
+}
+
+/* Linked entities */
+.linked-entities {
+  display: flex; justify-content: center; flex-wrap: wrap;
+  gap: 4px 16px; margin-bottom: 20px;
+  font-size: 12px;
+}
+.entity-group {
+  display: inline-flex; align-items: center; gap: 5px;
+}
+.entity-group-icon {
+  color: var(--text-muted); opacity: 0.6; flex-shrink: 0;
+}
+.linked-entity {
+  cursor: pointer; transition: opacity var(--transition-fast);
+  letter-spacing: 0.3px;
+}
+.linked-entity:hover { opacity: 0.7; }
+.entity-sep {
+  color: var(--text-muted); opacity: 0.3;
+}
+
+/* Metadata bar */
+.metadata-bar {
+  display: flex; justify-content: center;
+  gap: 40px; margin-bottom: 28px;
+  font-size: 11px;
+}
+.meta-item { text-align: center; }
+.meta-label {
+  display: block;
+  font-family: var(--font-display);
+  font-size: 9px; text-transform: uppercase;
+  letter-spacing: 1px; color: var(--accent);
+  margin-bottom: 3px;
+}
+.meta-value { color: var(--text-secondary); font-size: 12px; }
+
+/* Body transition */
+.body-divider {
+  height: 1px; margin-bottom: 24px;
+  background: linear-gradient(90deg, rgba(208, 152, 92, 0.3), transparent 70%);
+}
+
+/* Body content */
 .body-content {
-  color: var(--text-secondary); font-size: 14px; line-height: 1.7;
-  background: var(--bg-secondary); border: 1px solid var(--border);
-  border-radius: var(--radius-lg); padding: 24px;
+  font-size: 14px; line-height: 1.8;
+  color: var(--text-secondary);
+}
+.body-content :deep(.wikilink-body) {
+  font-size: 14px; line-height: 1.8;
+}
+.body-content :deep(.wikilink-body p) {
+  margin: 0 0 12px;
+}
+.body-content :deep(.wikilink-body h2) {
+  font-family: var(--font-display);
+  font-size: 18px; font-weight: 400;
+  color: var(--accent);
+  margin: 32px 0 12px;
+  padding-bottom: 8px;
+  position: relative;
+}
+.body-content :deep(.wikilink-body h2)::after {
+  content: '';
+  position: absolute; bottom: 0; left: 0; right: 0;
+  height: 1px;
+  background: linear-gradient(90deg, rgba(208, 152, 92, 0.2), transparent 50%);
+}
+.body-content :deep(.wikilink-body h3) {
+  font-family: var(--font-display);
+  font-size: 15px; font-weight: 400;
+  color: var(--accent); opacity: 0.8;
+  margin: 24px 0 8px;
+}
+.body-content :deep(.wikilink-body h4) {
+  font-size: 13px; font-weight: 600;
+  color: var(--text-primary);
+  margin: 16px 0 4px;
+}
+.body-content :deep(.wikilink-body blockquote) {
+  border-left: 2px solid rgba(208, 152, 92, 0.3);
+  margin: 12px 0; padding: 4px 16px;
+  color: var(--text-secondary); font-style: italic;
+}
+.body-content :deep(.wikilink-body strong) { color: var(--text-primary); }
+.body-content :deep(.wikilink-body ul),
+.body-content :deep(.wikilink-body ol) {
+  margin: 4px 0 12px; padding-left: 22px;
+}
+.body-content :deep(.wikilink-body li) { margin-bottom: 4px; }
+
+/* Section headers */
+.section-header {
+  font-family: var(--font-display);
+  font-size: 18px; font-weight: 400;
+  color: var(--accent);
+  margin-bottom: 12px;
+  padding-bottom: 8px;
+  position: relative;
+}
+.section-header::after {
+  content: '';
+  position: absolute; bottom: 0; left: 0; right: 0;
+  height: 1px;
+  background: linear-gradient(90deg, rgba(208, 152, 92, 0.2), transparent 50%);
 }
 
-.save-indicator { display: flex; justify-content: flex-end; padding: 6px 0; }
-.status-saving { color: var(--text-muted); font-size: 11px; font-style: italic; }
-.status-saved { color: var(--accent); font-size: 11px; }
+/* Attachments */
+.attachments { margin-top: 32px; }
+.attachment-item {
+  display: inline-block; text-decoration: none; color: var(--text-secondary);
+}
+.attachment-item img {
+  max-width: 100%; max-height: 300px; border-radius: 6px;
+  border: 1px solid var(--border); display: block;
+  transition: border-color var(--transition-fast);
+}
+.attachment-item img:hover { border-color: var(--accent); }
+.attachment-name {
+  font-size: 12px; color: var(--text-muted); margin-top: 6px; display: block;
+}
 </style>

@@ -53,9 +53,12 @@ const phaseColors: Record<string, string> = {
   background: var(--bg-secondary); border: 1px solid var(--border);
   border-radius: var(--radius-lg); padding: 24px;
 }
-.section-header { display: flex; align-items: center; gap: 8px; margin-bottom: 16px; }
-.section-icon { color: var(--text-muted); }
-h2 { font-size: 15px; font-weight: 600; }
+.section-header {
+  display: flex; align-items: center; gap: 8px; margin-bottom: 16px;
+  padding-top: 0;
+}
+.section-icon { color: var(--accent); opacity: 0.6; }
+h2 { font-family: var(--font-display); font-size: 16px; font-weight: 400; color: var(--accent); }
 .session-list { display: flex; flex-direction: column; gap: 6px; }
 .session-link {
   display: flex; justify-content: space-between; align-items: center;
@@ -64,7 +67,7 @@ h2 { font-size: 15px; font-weight: 600; }
   text-decoration: none; transition: border-color var(--transition-fast), background var(--transition-fast);
 }
 .session-link:hover { border-color: var(--border-hover); background: var(--bg-hover); text-decoration: none; }
-.session-name { font-weight: 500; }
+.session-name { font-family: var(--font-display); font-weight: 400; }
 .session-meta { display: flex; align-items: center; gap: 10px; }
 .session-phase { font-size: 11px; text-transform: uppercase; font-weight: 600; letter-spacing: 0.3px; }
 .session-arrow { color: var(--text-muted); transition: transform var(--transition-fast); }

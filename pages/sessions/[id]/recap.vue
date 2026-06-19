@@ -11,8 +11,13 @@ const { data: session } = await useAsyncData(`session-${sessionId}`, () =>
 <template>
   <div class="recap-page">
     <Teleport to="#page-title">
-      <h1 class="topbar-h1">{{ session?.vaultSessionSlug }}</h1>
-      <PhaseNav :session-id="sessionId" current-phase="recap" />
+      <div class="topbar-left">
+        <PhaseNav :session-id="sessionId" current-phase="recap" />
+      </div>
+      <div class="topbar-center">
+        <span class="topbar-eyebrow">Session</span>
+        <h1 class="topbar-h1">{{ session?.vaultSessionSlug ?? 'Untitled' }}</h1>
+      </div>
     </Teleport>
 
     <div class="placeholder-section">
@@ -38,25 +43,18 @@ const { data: session } = await useAsyncData(`session-${sessionId}`, () =>
 </template>
 
 <style scoped>
-.recap-page { padding: 28px; max-width: 860px; }
-.topbar-h1 { font-family: var(--font-display); font-size: 20px; font-weight: 400; margin: 0; }
-.phase-badge {
-  font-size: 10px; text-transform: uppercase; padding: 3px 10px;
-  border-radius: var(--radius-sm); font-weight: 600; letter-spacing: 0.5px;
-  display: inline-block;
-}
-.phase-badge.recap { background: var(--purple-bg); color: var(--purple); border: 1px solid var(--border); }
-.next-btn {
-  background: var(--accent-bg); border: 1px solid var(--accent-border); color: var(--accent);
-  padding: 9px 22px; border-radius: var(--radius-md); font-size: 13px; font-weight: 500;
-  display: inline-block; text-decoration: none;
-  transition: border-color var(--transition-fast);
-}
-.next-btn:hover { border-color: var(--accent); text-decoration: none; }
+.recap-page { padding: 28px; max-width: 860px; display: flex; flex-direction: column; gap: 14px; }
+.topbar-left { position: absolute; left: 20px; top: 50%; transform: translateY(-50%); }
+.topbar-center { display: flex; flex-direction: column; align-items: center; flex: 1; }
+.topbar-eyebrow { font-size: 9px; text-transform: uppercase; letter-spacing: 3px; color: var(--accent); opacity: 0.6; }
+.topbar-h1 { font-family: var(--font-display); font-size: 24px; font-weight: 400; color: var(--text-primary); margin: 0; letter-spacing: 0.5px; }
 .placeholder-section {
   background: var(--bg-secondary); border: 1px solid var(--border);
-  border-radius: var(--radius-lg); padding: 22px; margin-bottom: 14px;
+  border-radius: var(--radius-lg); padding: 22px;
 }
-.placeholder-section h2 { font-size: 14px; font-weight: 600; margin-bottom: 8px; color: var(--text-primary); }
+.placeholder-section h2 {
+  font-family: var(--font-display); font-size: 16px; font-weight: 400;
+  color: var(--accent); margin-bottom: 8px;
+}
 .placeholder { color: var(--text-muted); font-size: 13px; font-style: italic; }
 </style>

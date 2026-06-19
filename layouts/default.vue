@@ -5,8 +5,8 @@
       <div class="app-topbar">
         <div id="page-title" class="topbar-title"></div>
         <button class="ai-toggle" :class="{ active: aiChat.state.value.isOpen }" @click="aiChat.toggle()">
-          <Feather :size="16" />
-          <span v-if="!aiChat.state.value.isOpen">AI</span>
+          <Feather :size="14" />
+          <span v-if="!aiChat.state.value.isOpen">Quill</span>
         </button>
       </div>
       <div class="app-content">
@@ -70,6 +70,7 @@ const layoutClass = computed(() => {
 .topbar-title {
   display: flex;
   align-items: center;
+  justify-content: center;
   gap: 12px;
   flex: 1;
   min-width: 0;
@@ -88,11 +89,13 @@ const layoutClass = computed(() => {
   overflow-y: auto;
 }
 .ai-toggle {
-  display: flex; align-items: center; gap: 6px;
-  background: var(--bg-tertiary); border: 1px solid var(--border); border-radius: var(--radius-md);
-  padding: 6px 12px; color: var(--text-secondary); font-size: 12px; cursor: pointer;
-  transition: border-color var(--transition-fast), color var(--transition-fast), background var(--transition-fast);
+  display: flex; align-items: center; gap: 5px;
+  background: none; border: none;
+  padding: 4px; color: var(--text-muted); font-size: 11px; cursor: pointer;
+  font-family: var(--font-display);
+  letter-spacing: 0.5px;
+  transition: color var(--transition-fast);
 }
-.ai-toggle:hover { border-color: var(--accent); color: var(--accent); }
-.ai-toggle.active { border-color: var(--accent); color: var(--accent); background: var(--accent-bg); }
+.ai-toggle:hover { color: var(--accent); }
+.ai-toggle.active { color: var(--accent); }
 </style>

@@ -267,11 +267,25 @@ onUnmounted(() => {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 16px 18px;
-  border-bottom: 1px solid var(--border);
+  padding: 16px 20px;
   flex-shrink: 0;
+  position: relative;
 }
-.modal-title { font-size: 15px; font-weight: 700; color: var(--text-primary); }
+.modal-header::after {
+  content: '';
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  height: 1px;
+  background: linear-gradient(90deg, rgba(208, 152, 92, 0.35), transparent 80%);
+}
+.modal-title {
+  font-family: var(--font-display);
+  font-size: 17px;
+  font-weight: 400;
+  color: var(--accent);
+}
 .close-btn {
   background: none;
   border: none;
@@ -287,8 +301,19 @@ onUnmounted(() => {
 
 .tab-bar {
   display: flex;
-  border-bottom: 1px solid var(--border);
   flex-shrink: 0;
+  position: relative;
+  padding: 0 20px;
+  gap: 4px;
+}
+.tab-bar::after {
+  content: '';
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  height: 1px;
+  background: var(--border);
 }
 .tab-btn {
   background: none;
@@ -360,18 +385,18 @@ onUnmounted(() => {
 
 .suggested-section-label {
   font-size: 10px;
-  font-weight: 700;
+  font-weight: 600;
   text-transform: uppercase;
-  letter-spacing: 0.5px;
+  letter-spacing: 1.5px;
   color: var(--text-muted);
-  padding: 12px 16px 6px;
+  padding: 12px 20px 6px;
 }
 
 .scene-row {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 9px 16px;
+  padding: 10px 20px;
   transition: background var(--transition-fast);
 }
 .scene-row:hover { background: var(--bg-tertiary); }
@@ -381,21 +406,22 @@ onUnmounted(() => {
   min-width: 0;
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: 8px;
   flex-wrap: wrap;
 }
 .type-badge {
   font-size: 9px;
-  font-weight: 700;
+  font-weight: 600;
   text-transform: uppercase;
-  letter-spacing: 0.3px;
-  padding: 2px 6px;
+  letter-spacing: 1px;
+  padding: 2px 7px;
   border-radius: 3px;
   flex-shrink: 0;
 }
 .scene-row-name {
-  font-size: 13px;
-  font-weight: 600;
+  font-family: var(--font-display);
+  font-size: 14px;
+  font-weight: 400;
   color: var(--text-primary);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -424,24 +450,24 @@ onUnmounted(() => {
 .scene-row-actions { display: flex; gap: 5px; flex-shrink: 0; }
 .pull-btn {
   font-size: 11px;
-  font-weight: 600;
-  padding: 4px 10px;
+  font-weight: 500;
+  padding: 4px 12px;
   border-radius: var(--radius-sm);
   cursor: pointer;
-  transition: filter var(--transition-fast);
+  transition: border-color var(--transition-fast), color var(--transition-fast), background var(--transition-fast);
 }
 .pull-btn.target {
-  background: var(--accent);
-  color: var(--bg-primary);
-  border: none;
+  background: var(--accent-bg);
+  color: var(--accent);
+  border: 1px solid var(--accent-border);
 }
-.pull-btn.target:hover { background: var(--accent-hover); }
+.pull-btn.target:hover { border-color: var(--accent); }
 .pull-btn.backup {
   background: none;
   border: 1px solid var(--border);
-  color: var(--text-secondary);
+  color: var(--text-muted);
 }
-.pull-btn.backup:hover { border-color: var(--accent); color: var(--accent); }
+.pull-btn.backup:hover { border-color: var(--text-muted); color: var(--text-secondary); }
 
 .modal-enter-active, .modal-leave-active { transition: opacity 0.15s; }
 .modal-enter-from, .modal-leave-to { opacity: 0; }

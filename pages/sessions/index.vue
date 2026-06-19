@@ -35,7 +35,9 @@ async function createSession() {
         <div class="session-name">{{ s.vaultSessionSlug }}</div>
         <div class="session-phase">{{ s.phase }}</div>
       </NuxtLink>
-      <p v-if="!sessions?.length" class="empty">No sessions yet.</p>
+      <div v-if="!sessions?.length" class="empty-state">
+        <span>No sessions yet -- create one above to get started</span>
+      </div>
     </div>
   </div>
 </template>
@@ -59,7 +61,11 @@ async function createSession() {
   transition: border-color var(--transition-fast), background var(--transition-fast);
 }
 .session-card:hover { border-color: var(--border-hover); background: var(--bg-hover); text-decoration: none; }
-.session-name { color: var(--text-primary); font-weight: 600; }
+.session-name { color: var(--text-primary); font-family: var(--font-display); font-weight: 400; }
 .session-phase { color: var(--accent); font-size: 11px; text-transform: uppercase; font-weight: 600; letter-spacing: 0.3px; }
-.empty { color: var(--text-muted); font-size: 13px; }
+.empty-state {
+  display: flex; align-items: center; justify-content: center; gap: 8px;
+  padding: 32px; border: 1px dashed var(--border); border-radius: var(--radius-lg);
+  color: var(--text-muted); font-size: 13px;
+}
 </style>

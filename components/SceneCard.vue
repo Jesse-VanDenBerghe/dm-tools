@@ -1,11 +1,22 @@
 <script setup lang="ts">
-import { MoreHorizontal, Check } from '@lucide/vue'
+import { MoreHorizontal, Check, Users, MapPin, Shield, Sword, ScrollText, Clapperboard } from '@lucide/vue'
+import type { FunctionalComponent } from 'vue'
+
+const ENTITY_TYPE_ICONS: Record<string, FunctionalComponent> = {
+  npc: Users,
+  location: MapPin,
+  faction: Shield,
+  item: Sword,
+  lore: ScrollText,
+  scene: Clapperboard,
+}
 
 const props = defineProps<{
   scene: { data: Record<string, unknown>; body: string; slug: string }
   role: 'target' | 'backup'
   annotation?: string | null
   threads?: Array<{ id: number; description: string }>
+  entityTypeMap?: Record<string, string>
 }>()
 
 const emit = defineEmits<{
@@ -113,10 +124,36 @@ const linkedEntities = computed(() => {
   return [...unique]
 })
 
-// Truncated body excerpt
+const groupedEntities = computed(() => {
+  if (!linkedEntities.value.length || !props.entityTypeMap) return []
+  const groups: Record<string, string[]> = {}
+  for (const name of linkedEntities.value) {
+    const type = props.entityTypeMap[name] ?? 'unknown'
+    if (!groups[type]) groups[type] = []
+    groups[type].push(name)
+  }
+  const order = ['npc', 'location', 'faction', 'item', 'lore', 'scene']
+  return order
+    .filter(t => groups[t])
+    .map(t => ({ type: t, icon: ENTITY_TYPE_ICONS[t], entities: groups[t] }))
+})
+
+function stripMarkdown(text: string): string {
+  return text
+    .replace(/^#{1,6}\s+/gm, '')
+    .replace(/\[\[([^\]]+)\]\]/g, '$1')
+    .replace(/\*\*(.+?)\*\*/g, '$1')
+    .replace(/\*(.+?)\*/g, '$1')
+    .replace(/^>\s?/gm, '')
+    .replace(/^[-*]\s+/gm, '')
+    .replace(/\n{2,}/g, ' ')
+    .replace(/\n/g, ' ')
+    .trim()
+}
+
 const bodyExcerpt = computed(() => {
-  const b = props.scene.body?.trim() ?? ''
-  return b.length > 140 ? b.slice(0, 140) + '...' : b
+  const b = stripMarkdown(props.scene.body ?? '')
+  return b.length > 300 ? b.slice(0, 300) + '...' : b
 })
 </script>
 
@@ -130,8 +167,6 @@ const bodyExcerpt = computed(() => {
     <!-- Header row -->
     <div class="card-header">
       <div class="card-meta">
-        <span class="role-label" :class="role">{{ role }}</span>
-        <span v-if="sceneType" class="meta-sep">&middot;</span>
         <span v-if="sceneType" class="type-label" :style="{ color: typeColor }">{{ sceneType }}</span>
       </div>
       <div ref="menuRef" class="card-header-right" @click.stop>
@@ -157,12 +192,14 @@ const bodyExcerpt = computed(() => {
     <!-- Body excerpt -->
     <div v-if="bodyExcerpt" class="card-body">{{ bodyExcerpt }}</div>
 
-    <!-- Linked entities as inline colored text -->
-    <div v-if="linkedEntities.length" class="entity-footer">
-      <template v-for="(ent, i) in linkedEntities" :key="ent">
-        <span v-if="i > 0" class="entity-sep">, </span>
-        <span class="entity-ref">{{ ent }}</span>
-      </template>
+    <div v-if="groupedEntities.length" class="entity-footer">
+      <div v-for="group in groupedEntities" :key="group.type" class="entity-group">
+        <component :is="group.icon" :size="11" class="entity-group-icon" />
+        <span v-for="(ent, i) in group.entities" :key="ent">
+          <span v-if="i > 0" class="entity-sep">, </span>
+          <span class="entity-ref">{{ ent }}</span>
+        </span>
+      </div>
     </div>
 
     <!-- Thread references -->
@@ -231,16 +268,6 @@ const bodyExcerpt = computed(() => {
   align-items: center;
   gap: 6px;
 }
-.role-label {
-  font-size: 9px;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 1.5px;
-  font-family: var(--font-body);
-}
-.role-label.target { color: var(--accent); }
-.role-label.backup { color: var(--text-muted); }
-.meta-sep { color: var(--text-muted); font-size: 9px; }
 .type-label {
   font-size: 9px;
   text-transform: uppercase;
@@ -268,10 +295,25 @@ const bodyExcerpt = computed(() => {
 }
 
 .entity-footer {
-  font-size: 10px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  font-size: 11px;
   color: var(--text-muted);
+  border-top: 1px solid var(--border);
+  padding-top: 8px;
+  margin-top: 2px;
 }
-.entity-ref { color: var(--blue); }
+.entity-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.entity-group-icon {
+  opacity: 0.7;
+  flex-shrink: 0;
+}
+.entity-ref { color: var(--text-secondary); }
 .entity-sep { color: var(--text-muted); }
 
 .thread-refs {

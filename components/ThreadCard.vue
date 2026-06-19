@@ -61,17 +61,22 @@ const priorityStyle = computed(() => PRIORITY_STYLES[props.thread.priority] ?? P
 <style scoped>
 .thread-card {
   border-left: 2px solid var(--text-muted);
-  padding: 10px 14px;
+  padding: 8px 12px;
   display: flex;
   flex-direction: column;
   gap: 6px;
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+  transition: background var(--transition-fast);
+}
+.thread-card:hover {
+  background: var(--bg-secondary);
 }
 
 .thread-header {
   display: flex;
-  align-items: flex-start;
+  align-items: baseline;
   justify-content: space-between;
-  gap: 8px;
+  gap: 6px;
 }
 .thread-desc {
   font-family: var(--font-display);
@@ -80,12 +85,14 @@ const priorityStyle = computed(() => PRIORITY_STYLES[props.thread.priority] ?? P
   line-height: 1.4;
   flex: 1;
   margin: 0;
+  min-width: 0;
+  word-wrap: break-word;
 }
 .priority-badge {
   font-size: 9px;
   font-weight: 600;
   text-transform: uppercase;
-  letter-spacing: 1.5px;
+  letter-spacing: 1px;
   flex-shrink: 0;
 }
 
@@ -100,6 +107,7 @@ const priorityStyle = computed(() => PRIORITY_STYLES[props.thread.priority] ?? P
   font-size: 12px;
   color: var(--text-secondary);
   flex: 1;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

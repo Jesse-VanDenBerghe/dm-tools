@@ -57,7 +57,7 @@ function getLinkedScenes(threadId: number): Array<{ slug: string; name: string; 
       <span class="sidebar-title">Open Threads</span>
       <div class="sidebar-summary">
         <span class="covered">{{ coveredCount }} covered</span>
-        <span class="divider">/</span>
+        <span class="summary-sep">&middot;</span>
         <span class="uncovered">{{ uncoveredCount }} uncovered</span>
       </div>
     </div>
@@ -83,47 +83,65 @@ function getLinkedScenes(threadId: number): Array<{ slug: string; name: string; 
 
 <style scoped>
 .thread-sidebar {
-  width: 260px;
+  width: 280px;
   flex-shrink: 0;
   display: flex;
   flex-direction: column;
   gap: 0;
-  background: var(--bg-secondary);
-  border-left: 1px solid var(--border);
   height: 100%;
   overflow-y: auto;
+  padding-left: 20px;
+  position: relative;
+  min-width: 0;
+}
+.thread-sidebar::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  bottom: 0;
+  width: 1px;
+  background: linear-gradient(180deg, rgba(208, 152, 92, 0.35), transparent 80%);
 }
 
 .sidebar-header {
-  padding: 16px 16px 12px;
-  border-bottom: 1px solid var(--border);
+  padding: 16px 0 12px;
   flex-shrink: 0;
+  position: relative;
+}
+.sidebar-header::after {
+  content: '';
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  height: 1px;
+  background: linear-gradient(90deg, rgba(208, 152, 92, 0.25), transparent 80%);
 }
 .sidebar-title {
   display: block;
-  font-size: 12px;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.5px;
-  color: var(--text-secondary);
-  margin-bottom: 6px;
+  font-family: var(--font-display);
+  font-size: 15px;
+  font-weight: 400;
+  color: var(--accent);
+  margin-bottom: 4px;
 }
 .sidebar-summary {
   display: flex;
   align-items: center;
-  gap: 5px;
+  gap: 6px;
   font-size: 11px;
 }
 .covered { color: var(--accent); }
-.divider { color: var(--text-muted); }
-.uncovered { color: var(--orange); }
+.summary-sep { color: var(--text-muted); font-size: 8px; }
+.uncovered { color: var(--text-muted); }
 
 .thread-list {
   flex: 1;
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  padding: 12px;
+  gap: 4px;
+  padding: 12px 0;
   overflow-y: auto;
 }
 
@@ -132,11 +150,10 @@ function getLinkedScenes(threadId: number): Array<{ slug: string; name: string; 
   color: var(--text-muted);
   font-style: italic;
   padding: 8px 0;
-  text-align: center;
 }
 
 .add-thread-btn {
-  margin: 0 12px 14px;
+  margin: 0 0 14px;
   background: none;
   border: 1px dashed var(--border);
   border-radius: var(--radius-md);

@@ -331,11 +331,23 @@ function openEntityPicker(imageId: string, filename: string) {
 
 <style scoped>
 .chat-panel {
-  background: var(--bg-secondary);
-  border-left: 1px solid var(--border);
+  background: var(--bg-primary);
+  border-left: none;
   box-shadow: -4px 0 20px rgba(0, 0, 0, 0.3);
   display: flex; flex-direction: column; height: 100vh;
   overflow: hidden;
+  position: relative;
+}
+.chat-panel::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  bottom: 0;
+  width: 1px;
+  background: linear-gradient(180deg, rgba(208, 152, 92, 0.35), rgba(208, 152, 92, 0.08) 70%, transparent);
+  pointer-events: none;
+  z-index: 1;
 }
 .slide-chat-enter-active, .slide-chat-leave-active { transition: flex var(--transition-base) ease-out, opacity var(--transition-base) ease-out, min-width var(--transition-base) ease-out; }
 .slide-chat-enter-from, .slide-chat-leave-to { flex: 0; min-width: 0; opacity: 0; }
