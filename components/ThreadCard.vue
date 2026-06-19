@@ -16,14 +16,14 @@ const isCovered = computed(() => props.linkedScenes.length > 0)
 
 const leftBorderColor = computed(() => {
   if (hasTarget.value) return 'var(--accent)'
-  if (hasBackup.value) return 'var(--border)'
-  return '#e0a030'
+  if (hasBackup.value) return 'var(--text-muted)'
+  return '#d0985c'
 })
 
 const PRIORITY_STYLES: Record<string, { color: string; bg: string }> = {
-  urgent: { color: '#e05252', bg: '#2a1a1a' },
-  active: { color: '#e0a030', bg: '#2a2010' },
-  background: { color: 'var(--text-muted)', bg: 'var(--bg-tertiary)' },
+  urgent: { color: '#c85060', bg: 'transparent' },
+  active: { color: '#d0985c', bg: 'transparent' },
+  background: { color: 'var(--text-muted)', bg: 'transparent' },
 }
 
 const priorityStyle = computed(() => PRIORITY_STYLES[props.thread.priority] ?? PRIORITY_STYLES.background)
@@ -60,14 +60,11 @@ const priorityStyle = computed(() => PRIORITY_STYLES[props.thread.priority] ?? P
 
 <style scoped>
 .thread-card {
-  background: var(--bg-secondary);
-  border: 1px solid var(--border);
-  border-left: 3px solid var(--border);
-  border-radius: var(--radius-md);
-  padding: 12px 14px;
+  border-left: 2px solid var(--text-muted);
+  padding: 10px 14px;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 6px;
 }
 
 .thread-header {
@@ -77,6 +74,7 @@ const priorityStyle = computed(() => PRIORITY_STYLES[props.thread.priority] ?? P
   gap: 8px;
 }
 .thread-desc {
+  font-family: var(--font-display);
   font-size: 13px;
   color: var(--text-primary);
   line-height: 1.4;
@@ -85,11 +83,9 @@ const priorityStyle = computed(() => PRIORITY_STYLES[props.thread.priority] ?? P
 }
 .priority-badge {
   font-size: 9px;
-  font-weight: 700;
+  font-weight: 600;
   text-transform: uppercase;
-  letter-spacing: 0.4px;
-  padding: 2px 7px;
-  border-radius: 4px;
+  letter-spacing: 1.5px;
   flex-shrink: 0;
 }
 
@@ -109,16 +105,14 @@ const priorityStyle = computed(() => PRIORITY_STYLES[props.thread.priority] ?? P
   white-space: nowrap;
 }
 .scene-link-role {
-  font-size: 10px;
+  font-size: 9px;
   font-weight: 600;
   text-transform: uppercase;
-  letter-spacing: 0.3px;
-  padding: 1px 6px;
-  border-radius: 3px;
+  letter-spacing: 1px;
   flex-shrink: 0;
 }
-.scene-link-role.target { background: var(--accent-bg); color: var(--accent); }
-.scene-link-role.backup { background: var(--bg-tertiary); color: var(--text-muted); }
+.scene-link-role.target { color: var(--accent); }
+.scene-link-role.backup { color: var(--text-muted); }
 
 .uncovered-state {
   display: flex;

@@ -88,12 +88,12 @@ function handleRemove() {
 
 // Scene type -> color
 const SCENE_TYPE_COLORS: Record<string, string> = {
-  roleplay: '#2ab5a0',
-  social: '#2ab5a0',
-  combat: '#e05252',
-  exploration: '#e0a030',
-  puzzle: '#9b6dcf',
-  travel: '#4a9ade',
+  roleplay: '#508a70',
+  social: '#508a70',
+  combat: '#c85060',
+  exploration: '#c89064',
+  puzzle: '#9080b8',
+  travel: '#5a9aaa',
 }
 
 const sceneName = computed(() => String(props.scene.data.name ?? props.scene.slug))
@@ -129,11 +129,10 @@ const bodyExcerpt = computed(() => {
   >
     <!-- Header row -->
     <div class="card-header">
-      <div class="card-header-left">
-        <span v-if="sceneType" class="type-badge" :style="{ color: typeColor, background: typeColor + '22' }">
-          {{ sceneType }}
-        </span>
-        <span class="role-pill" :class="role">{{ role }}</span>
+      <div class="card-meta">
+        <span class="role-label" :class="role">{{ role }}</span>
+        <span v-if="sceneType" class="meta-sep">&middot;</span>
+        <span v-if="sceneType" class="type-label" :style="{ color: typeColor }">{{ sceneType }}</span>
       </div>
       <div ref="menuRef" class="card-header-right" @click.stop>
         <button class="menu-btn" :class="{ active: menuOpen }" @click="toggleMenu">
@@ -158,14 +157,20 @@ const bodyExcerpt = computed(() => {
     <!-- Body excerpt -->
     <div v-if="bodyExcerpt" class="card-body">{{ bodyExcerpt }}</div>
 
-    <!-- Linked entities -->
-    <div v-if="linkedEntities.length" class="entity-chips">
-      <span v-for="ent in linkedEntities" :key="ent" class="entity-chip">{{ ent }}</span>
+    <!-- Linked entities as inline colored text -->
+    <div v-if="linkedEntities.length" class="entity-footer">
+      <template v-for="(ent, i) in linkedEntities" :key="ent">
+        <span v-if="i > 0" class="entity-sep">, </span>
+        <span class="entity-ref">{{ ent }}</span>
+      </template>
     </div>
 
-    <!-- Thread badges -->
-    <div v-if="threads && threads.length" class="thread-badges">
-      <span v-for="t in threads" :key="t.id" class="thread-badge">{{ t.description }}</span>
+    <!-- Thread references -->
+    <div v-if="threads && threads.length" class="thread-refs">
+      <template v-for="(t, i) in threads" :key="t.id">
+        <span v-if="i > 0" class="entity-sep">, </span>
+        <span class="thread-ref">{{ t.description }}</span>
+      </template>
     </div>
 
     <!-- Annotation section -->
@@ -198,22 +203,22 @@ const bodyExcerpt = computed(() => {
   background: var(--bg-secondary);
   border: 1px solid var(--border);
   border-left: 3px solid var(--accent);
-  border-radius: var(--radius-lg);
-  padding: 14px 16px;
+  border-radius: var(--radius-md);
+  padding: 16px;
   cursor: pointer;
   position: relative;
-  transition: transform var(--transition-fast), box-shadow var(--transition-fast), background var(--transition-fast);
+  transition: border-color var(--transition-fast), background var(--transition-fast);
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 6px;
 }
 .scene-card:hover {
-  transform: translateY(-1px);
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.25);
-  background: var(--bg-hover, #1e1e1e);
+  border-color: var(--border-hover);
+  background: var(--bg-hover);
 }
 .scene-card.backup {
-  opacity: 0.8;
+  background: var(--bg-primary);
+  border-color: var(--border);
 }
 
 .card-header {
@@ -221,33 +226,35 @@ const bodyExcerpt = computed(() => {
   justify-content: space-between;
   align-items: center;
 }
-.card-header-left { display: flex; align-items: center; gap: 6px; }
-.card-header-right { position: relative; }
-
-.type-badge {
-  font-size: 10px;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.4px;
-  padding: 2px 7px;
-  border-radius: 4px;
+.card-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
 }
-.role-pill {
-  font-size: 10px;
+.role-label {
+  font-size: 9px;
   font-weight: 600;
   text-transform: uppercase;
-  letter-spacing: 0.4px;
-  padding: 2px 7px;
-  border-radius: 4px;
+  letter-spacing: 1.5px;
+  font-family: var(--font-body);
 }
-.role-pill.target { background: var(--accent-bg); color: var(--accent); border: 1px solid var(--accent-border); }
-.role-pill.backup { background: var(--bg-tertiary); color: var(--text-muted); border: 1px solid var(--border); }
+.role-label.target { color: var(--accent); }
+.role-label.backup { color: var(--text-muted); }
+.meta-sep { color: var(--text-muted); font-size: 9px; }
+.type-label {
+  font-size: 9px;
+  text-transform: uppercase;
+  letter-spacing: 1.5px;
+  font-family: var(--font-body);
+}
+.card-header-right { position: relative; }
 
 .card-name {
+  font-family: var(--font-display);
   font-size: 15px;
-  font-weight: 700;
+  font-weight: 400;
   color: var(--text-primary);
-  line-height: 1.2;
+  line-height: 1.3;
 }
 .card-hook {
   font-size: 12px;
@@ -257,32 +264,21 @@ const bodyExcerpt = computed(() => {
 .card-body {
   font-size: 12px;
   color: var(--text-secondary);
-  line-height: 1.5;
+  line-height: 1.6;
 }
 
-.entity-chips { display: flex; gap: 5px; flex-wrap: wrap; }
-.entity-chip {
+.entity-footer {
   font-size: 10px;
-  padding: 2px 8px;
-  border-radius: 10px;
-  background: var(--bg-tertiary);
-  border: 1px solid var(--border);
-  color: var(--text-secondary);
+  color: var(--text-muted);
 }
+.entity-ref { color: var(--blue); }
+.entity-sep { color: var(--text-muted); }
 
-.thread-badges { display: flex; gap: 5px; flex-wrap: wrap; }
-.thread-badge {
+.thread-refs {
   font-size: 10px;
-  padding: 2px 8px;
-  border-radius: 10px;
-  background: #1f1a2a;
-  color: #c084cf;
-  border: 1px solid #3d2a4a;
-  max-width: 180px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  color: var(--text-muted);
 }
+.thread-ref { color: var(--purple); }
 
 .menu-btn {
   background: none;
@@ -304,7 +300,7 @@ const bodyExcerpt = computed(() => {
   background: var(--bg-secondary);
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
-  box-shadow: 0 6px 20px rgba(0,0,0,0.4);
+  box-shadow: var(--shadow-overlay);
   z-index: 100;
   min-width: 170px;
   overflow: hidden;
@@ -322,7 +318,7 @@ const bodyExcerpt = computed(() => {
   transition: background var(--transition-fast), color var(--transition-fast);
 }
 .menu-item:hover { background: var(--bg-tertiary); color: var(--text-primary); }
-.menu-item.danger:hover { color: #e05252; }
+.menu-item.danger:hover { color: var(--red); }
 
 .annotation-section {
   border-top: 1px solid var(--border);
