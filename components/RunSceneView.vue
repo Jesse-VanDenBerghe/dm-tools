@@ -1,0 +1,224 @@
+<script setup lang="ts">
+import { Search, XCircle } from '@lucide/vue'
+import type { SceneBeat, SceneBeatOutcome, SceneOutcome, SessionBeatUsage } from '~/server/utils/db'
+
+interface VaultScene {
+  data: Record<string, unknown>
+  body: string
+  slug: string
+}
+
+interface ResolvedEntity {
+  data: Record<string, unknown>
+  slug: string
+  type: string
+}
+
+const props = defineProps<{
+  sceneData: VaultScene
+  linkedEntities: ResolvedEntity[]
+  beats: SceneBeat[]
+  beatOutcomes: Record<number, SceneBeatOutcome[]>
+  beatUsage: SessionBeatUsage[]
+  sceneOutcomes: SceneOutcome[]
+}>()
+
+const emit = defineEmits<{
+  'entity-action': [payload: { eventType: string; content: string; entityRef: string }]
+  'beat-used': [beatId: number, outcomeId?: number, customOutcome?: string]
+  deactivate: []
+  search: []
+}>()
+
+const showDeactivateDialog = ref(false)
+
+const SCENE_TYPE_COLORS: Record<string, string> = {
+  roleplay: '#508a70',
+  social: '#508a70',
+  combat: '#c85060',
+  exploration: '#c89064',
+  puzzle: '#9080b8',
+  travel: '#5a9aaa',
+}
+
+const sceneName = computed(() => String(props.sceneData.data.name ?? props.sceneData.slug))
+const sceneType = computed(() => String(props.sceneData.data.sceneType ?? ''))
+const typeColor = computed(() => SCENE_TYPE_COLORS[sceneType.value] ?? 'var(--text-muted)')
+
+const entitiesByType = computed(() => {
+  const grouped: Record<string, ResolvedEntity[]> = {}
+  for (const entity of props.linkedEntities) {
+    const type = entity.type ?? 'unknown'
+    if (!grouped[type]) grouped[type] = []
+    grouped[type].push(entity)
+  }
+  return grouped
+})
+
+function isBeatUsed(beatId: number): boolean {
+  return props.beatUsage.some(u => u.beatId === beatId)
+}
+
+function getBeatUsage(beatId: number): SessionBeatUsage | undefined {
+  return props.beatUsage.find(u => u.beatId === beatId)
+}
+
+const beatsByAnchor = computed(() => {
+  const map: Record<string, SceneBeat[]> = { __top__: [] }
+  for (const beat of props.beats) {
+    const key = beat.anchorHeader ?? '__top__'
+    if (!map[key]) map[key] = []
+    map[key].push(beat)
+  }
+  return map
+})
+
+function handleBeatUse(beatId: number, outcomeId?: number, customOutcome?: string) {
+  emit('beat-used', beatId, outcomeId, customOutcome)
+}
+</script>
+
+<template>
+  <div class="scene-view">
+    <!-- Scene header -->
+    <div class="scene-header">
+      <span v-if="sceneType" class="scene-type" :style="{ color: typeColor }">{{ sceneType }}</span>
+      <h2 class="scene-name">{{ sceneName }}</h2>
+    </div>
+
+    <!-- Entity quick-action bar -->
+    <div v-if="linkedEntities.length > 0" class="entity-bar">
+      <template v-for="(entities, type) in entitiesByType" :key="type">
+        <EntityActionMenu
+          v-for="entity in entities"
+          :key="entity.slug"
+          :entity="{ slug: entity.slug, type: String(type), name: String(entity.data.name ?? entity.slug) }"
+          @action="emit('entity-action', $event)"
+        />
+      </template>
+    </div>
+
+    <!-- Top beats (before any header) -->
+    <div v-if="beatsByAnchor.__top__?.length" class="beats-group">
+      <InlineBeat
+        v-for="beat in beatsByAnchor.__top__"
+        :key="beat.id"
+        :beat="beat"
+        :outcomes="beatOutcomes[beat.id] ?? []"
+        :used="isBeatUsed(beat.id)"
+        :usage="getBeatUsage(beat.id)"
+        @use="handleBeatUse"
+      />
+    </div>
+
+    <!-- Scene body -->
+    <div class="scene-body">
+      <WikilinkBody :text="sceneData.body" />
+    </div>
+
+    <!-- Bottom bar -->
+    <div class="scene-bottom">
+      <button class="search-btn" @click="emit('search')">
+        <Search :size="14" />
+        Search Entities
+      </button>
+      <button class="deactivate-btn" @click="showDeactivateDialog = true">
+        <XCircle :size="14" />
+        Deactivate Scene
+      </button>
+    </div>
+
+    <SceneDeactivateDialog
+      :visible="showDeactivateDialog"
+      :scene-name="sceneName"
+      :outcomes="sceneOutcomes"
+      @confirm="(outcome) => { showDeactivateDialog = false; emit('deactivate') }"
+      @cancel="showDeactivateDialog = false"
+    />
+  </div>
+</template>
+
+<style scoped>
+.scene-view {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  height: 100%;
+}
+
+.scene-header {
+  text-align: center;
+  padding: 8px 0 12px;
+  border-bottom: 1px solid var(--border);
+}
+.scene-type {
+  font-size: 9px;
+  text-transform: uppercase;
+  letter-spacing: 2px;
+}
+.scene-name {
+  font-family: var(--font-display);
+  font-size: 22px;
+  font-weight: 400;
+  color: var(--text-primary);
+  margin: 4px 0 0;
+}
+
+.entity-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 4px 0;
+}
+
+.beats-group {
+  display: flex;
+  flex-direction: column;
+}
+
+.scene-body {
+  flex: 1;
+  overflow-y: auto;
+  font-size: 14px;
+  color: var(--text-secondary);
+  line-height: 1.7;
+}
+
+.scene-bottom {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+}
+
+.search-btn {
+  background: none;
+  border: 1px solid var(--border);
+  color: var(--text-muted);
+  font-size: 12px;
+  padding: 6px 14px;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  transition: color var(--transition-fast), border-color var(--transition-fast);
+}
+.search-btn:hover { color: var(--accent); border-color: var(--accent); }
+
+.deactivate-btn {
+  background: none;
+  border: 1px solid var(--border);
+  color: var(--text-muted);
+  font-size: 12px;
+  padding: 6px 14px;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  transition: color var(--transition-fast), border-color var(--transition-fast);
+}
+.deactivate-btn:hover { color: var(--red); border-color: var(--red); }
+</style>
