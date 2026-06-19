@@ -28,7 +28,7 @@ const headers = computed(() => {
 })
 
 const editingBeat = ref<SceneBeat | null>(null)
-const newDesc = ref('')
+const newDescInputs = reactive<Record<string, string>>({})
 const outcomeInputs = reactive<Record<number, string>>({})
 
 const addingOutcome = ref(false)
@@ -36,13 +36,14 @@ const newSceneOutcomeTitle = ref('')
 const newSceneOutcomeDesc = ref('')
 
 async function addBeat(anchor: string | null) {
-  if (!newDesc.value.trim()) return
+  const key = anchor ?? '__top__'
+  if (!(newDescInputs[key] ?? '').trim()) return
   await createBeat({
-    description: newDesc.value.trim(),
+    description: newDescInputs[key].trim(),
     anchorHeader: anchor,
     sortOrder: beats.value.filter(b => b.anchorHeader === anchor).length,
   })
-  newDesc.value = ''
+  newDescInputs[key] = ''
 }
 
 async function removeBeat(id: number) {
@@ -117,7 +118,7 @@ function beatsForAnchor(anchor: string | null): SceneBeat[] {
           </div>
         </div>
         <div class="add-beat-row">
-          <input v-model="newDesc" class="add-beat-input" placeholder="New beat..." @keydown.enter="addBeat(null)" />
+          <input :value="newDescInputs['__top__'] ?? ''" class="add-beat-input" placeholder="New beat..." @input="e => newDescInputs['__top__'] = (e.target as HTMLInputElement).value" @keydown.enter="addBeat(null)" />
           <button class="add-beat-btn" @click="addBeat(null)"><Plus :size="12" /></button>
         </div>
       </div>
@@ -140,7 +141,7 @@ function beatsForAnchor(anchor: string | null): SceneBeat[] {
           </div>
         </div>
         <div class="add-beat-row">
-          <input v-model="newDesc" class="add-beat-input" placeholder="New beat..." @keydown.enter="addBeat(header)" />
+          <input :value="newDescInputs[header] ?? ''" class="add-beat-input" placeholder="New beat..." @input="e => newDescInputs[header] = (e.target as HTMLInputElement).value" @keydown.enter="addBeat(header)" />
           <button class="add-beat-btn" @click="addBeat(header)"><Plus :size="12" /></button>
         </div>
       </div>

@@ -56,12 +56,11 @@ function showPicker(index: number) {
 }
 
 async function addNoteBlock(index: number) {
-  const content = 'New note...'
-  await addBlock({ blockType: 'note', content, sortOrder: index })
+  const added = await addBlock({ blockType: 'note', content: 'New note...', sortOrder: index })
   await reorder(blocks.value.map(b => b.id))
   showPickerAt.value = null
-  const added = blocks.value.find(b => b.content === content)
-  if (added) startEditNote(added)
+  const block = blocks.value.find(b => b.id === added.id)
+  if (block) startEditNote(block)
 }
 
 function openSceneBrowser(index: number, type: 'scene' | 'backup') {

@@ -6,10 +6,6 @@ const props = defineProps<{
   fromPreviousCount: number
 }>()
 
-const emit = defineEmits<{
-  review: []
-}>()
-
 const totalCount = computed(() => props.fromThreadsCount + props.fromPreviousCount)
 </script>
 
@@ -21,7 +17,6 @@ const totalCount = computed(() => props.fromThreadsCount + props.fromPreviousCou
       <span v-if="fromThreadsCount > 0" class="bar-chip thread-chip">{{ fromThreadsCount }} from threads</span>
       <span v-if="fromPreviousCount > 0" class="bar-chip prev-chip">{{ fromPreviousCount }} carryover</span>
     </div>
-    <button class="review-btn" @click="emit('review')">Review</button>
   </div>
 </template>
 
@@ -29,7 +24,6 @@ const totalCount = computed(() => props.fromThreadsCount + props.fromPreviousCou
 .suggestions-bar {
   display: flex;
   align-items: center;
-  justify-content: space-between;
   gap: 12px;
   background: var(--accent-bg);
   border: 1px solid var(--accent-border);
@@ -52,18 +46,4 @@ const totalCount = computed(() => props.fromThreadsCount + props.fromPreviousCou
 }
 .thread-chip { color: var(--purple); }
 .prev-chip { color: var(--text-muted); }
-
-.review-btn {
-  background: var(--accent);
-  border: none;
-  color: var(--bg-primary);
-  font-size: 12px;
-  font-weight: 600;
-  padding: 6px 16px;
-  border-radius: var(--radius-sm);
-  cursor: pointer;
-  flex-shrink: 0;
-  transition: background var(--transition-fast);
-}
-.review-btn:hover { background: var(--accent-hover); }
 </style>

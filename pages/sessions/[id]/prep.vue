@@ -185,27 +185,6 @@ const suggestionsFromPreviousCount = computed(
 )
 
 // ---- Actions ----
-async function pullScene(slug: string, role: 'target' | 'backup') {
-  await api.post(`/api/sessions/${sessionId}/scenes`, { sceneSlug: slug, role })
-  await loadAll()
-}
-
-async function updateSceneRole(slug: string, role: string) {
-  await api.put(`/api/sessions/${sessionId}/scenes/${slug}`, { role })
-  await loadAll()
-}
-
-async function updateAnnotation(slug: string, annotation: string) {
-  await api.put(`/api/sessions/${sessionId}/scenes/${slug}`, { annotation })
-  const scene = sessionScenes.value.find(s => s.sceneSlug === slug)
-  if (scene) scene.annotation = annotation
-}
-
-async function removeScene(slug: string) {
-  await api.del(`/api/sessions/${sessionId}/scenes/${slug}`)
-  await loadAll()
-}
-
 async function createThread() {
   const description = window.prompt('Thread description:')
   if (!description?.trim()) return
