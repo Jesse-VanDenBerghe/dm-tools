@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { MessageSquare, Plus, ChevronDown, Send, Trash2, Paperclip, X, Link, FileText, FileSpreadsheet } from '@lucide/vue'
+import { Feather, Plus, ChevronDown, Send, Trash2, Paperclip, X, Link, FileText, FileSpreadsheet } from '@lucide/vue'
 import { marked } from 'marked'
 
 marked.setOptions({ breaks: true, gfm: true })
@@ -145,15 +145,18 @@ function openEntityPicker(imageId: string, filename: string) {
   <Transition name="slide-chat">
     <aside v-if="state.isOpen" class="chat-panel">
       <div class="chat-header">
-        <MessageSquare :size="16" class="chat-header-icon" />
-        <span class="chat-header-title">AI Assistant</span>
-        <button class="convo-switcher" @click="switcherOpen = !switcherOpen">
-          {{ activeConvoLabel }}
-          <ChevronDown :size="12" />
-        </button>
+        <div class="header-center">
+          <Feather :size="12" class="header-icon" />
+          <span class="header-label">Quill</span>
+          <button class="convo-switcher" @click="switcherOpen = !switcherOpen">
+            {{ activeConvoLabel }}
+            <ChevronDown :size="10" class="convo-chevron" />
+          </button>
+        </div>
         <button class="new-convo-btn" title="New conversation" @click="handleNewConversation">
-          <Plus :size="14" />
+          <Plus :size="12" /> New
         </button>
+        <div class="header-divider" />
       </div>
 
       <div v-if="switcherOpen" class="convo-dropdown">
@@ -329,24 +332,43 @@ function openEntityPicker(imageId: string, filename: string) {
 .slide-chat-enter-from, .slide-chat-leave-to { flex: 0; min-width: 0; opacity: 0; }
 
 .chat-header {
-  padding: 14px 18px; border-bottom: 1px solid var(--border);
-  display: flex; align-items: center; gap: 10px; flex-shrink: 0;
+  padding: 14px 20px; position: relative;
+  text-align: center;
 }
-.chat-header-icon { color: var(--accent); }
-.chat-header-title { font-weight: 600; font-size: 14px; flex: 1; }
+.header-center {
+  display: flex; flex-direction: column; align-items: center; gap: 2px;
+}
+.header-icon { color: var(--accent); margin-bottom: 2px; }
+.header-label {
+  font-family: var(--font-display);
+  font-size: 9px; text-transform: uppercase;
+  letter-spacing: 3px; color: var(--accent);
+}
 .convo-switcher {
-  background: var(--bg-tertiary); border: 1px solid var(--border); border-radius: var(--radius-md);
-  padding: 5px 10px; color: var(--text-secondary); font-size: 12px;
-  cursor: pointer; display: flex; align-items: center; gap: 6px;
-  transition: border-color var(--transition-fast);
+  background: none; border: none; padding: 0;
+  color: var(--text-primary); font-size: 14px;
+  font-family: var(--font-display);
+  cursor: pointer; display: inline-flex;
+  align-items: center; gap: 4px;
+  transition: color var(--transition-fast);
 }
-.convo-switcher:hover { border-color: var(--accent); }
+.convo-switcher:hover { color: var(--accent); }
+.convo-chevron { color: var(--text-muted); }
 .new-convo-btn {
-  background: none; border: 1px solid var(--border); border-radius: var(--radius-md);
-  color: var(--text-secondary); padding: 5px 8px; cursor: pointer; display: flex; align-items: center;
-  transition: border-color var(--transition-fast), color var(--transition-fast);
+  position: absolute; right: 16px; top: 14px;
+  background: none; border: none;
+  color: var(--text-muted); font-size: 11px;
+  cursor: pointer; display: inline-flex;
+  align-items: center; gap: 3px;
+  transition: color var(--transition-fast);
 }
-.new-convo-btn:hover { border-color: var(--accent); color: var(--accent); }
+.new-convo-btn:hover { color: var(--accent); }
+.header-divider {
+  position: absolute; bottom: 0;
+  left: 10%; right: 10%;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(208, 152, 92, 0.35), transparent);
+}
 
 .convo-dropdown {
   border-bottom: 1px solid var(--border); background: var(--bg-tertiary);
@@ -359,10 +381,11 @@ function openEntityPicker(imageId: string, filename: string) {
 .convo-option {
   flex: 1; padding: 8px 16px; font-size: 12px;
   color: var(--text-secondary); background: none; border: none; text-align: left; cursor: pointer;
+  font-family: var(--font-display);
   transition: color var(--transition-fast);
 }
 .convo-row:hover .convo-option { color: var(--text-primary); }
-.convo-option.active { color: var(--accent); font-weight: 600; }
+.convo-option.active { color: var(--accent); }
 .convo-delete {
   background: none; border: none; color: var(--text-muted); padding: 6px 10px;
   cursor: pointer; display: flex; align-items: center; opacity: 0;

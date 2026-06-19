@@ -5,7 +5,7 @@
       <div class="app-topbar">
         <div id="page-title" class="topbar-title"></div>
         <button class="ai-toggle" :class="{ active: aiChat.state.value.isOpen }" @click="aiChat.toggle()">
-          <MessageSquare :size="16" />
+          <Feather :size="16" />
           <span v-if="!aiChat.state.value.isOpen">AI</span>
         </button>
       </div>
@@ -21,7 +21,7 @@
 </template>
 
 <script setup lang="ts">
-import { MessageSquare } from '@lucide/vue'
+import { Feather } from '@lucide/vue'
 const aiChat = useAiChat()
 const slideOver = useSlideOver()
 
@@ -59,9 +59,9 @@ const layoutClass = computed(() => {
 .panels-both :deep(.slideover) { flex: 30; }
 .app-topbar {
   display: flex;
-  justify-content: space-between;
+  justify-content: center;
   align-items: center;
-  padding: 10px 20px;
+  padding: 18px 20px;
   border-bottom: none;
   flex-shrink: 0;
   background: var(--bg-primary);
@@ -69,8 +69,9 @@ const layoutClass = computed(() => {
 }
 .topbar-title {
   display: flex;
+  flex-direction: column;
   align-items: center;
-  gap: 12px;
+  gap: 6px;
   flex: 1;
   min-width: 0;
 }
@@ -81,13 +82,19 @@ const layoutClass = computed(() => {
   left: 0;
   right: 0;
   height: 1px;
-  background: linear-gradient(90deg, var(--accent-border), rgba(208, 152, 92, 0.08), transparent);
+  background: linear-gradient(90deg, rgba(208, 152, 92, 0.35), transparent 45%, transparent 55%, rgba(208, 152, 92, 0.35));
 }
 .app-content {
   flex: 1;
   overflow-y: auto;
+  overflow-x: hidden;
+  min-width: 0;
 }
 .ai-toggle {
+  position: absolute;
+  right: 20px;
+  top: 50%;
+  transform: translateY(-50%);
   display: flex; align-items: center; gap: 6px;
   background: var(--bg-tertiary); border: 1px solid var(--border); border-radius: var(--radius-md);
   padding: 6px 12px; color: var(--text-secondary); font-size: 12px; cursor: pointer;
