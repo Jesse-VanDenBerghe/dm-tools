@@ -26,7 +26,7 @@ const props = defineProps<{
 const emit = defineEmits<{
   'entity-action': [payload: { eventType: string; content: string; entityRef: string }]
   'beat-used': [beatId: number, outcomeId?: number, customOutcome?: string]
-  deactivate: []
+  deactivate: [outcome: string]
   search: []
 }>()
 
@@ -132,7 +132,7 @@ function handleBeatUse(beatId: number, outcomeId?: number, customOutcome?: strin
       :visible="showDeactivateDialog"
       :scene-name="sceneName"
       :outcomes="sceneOutcomes"
-      @confirm="(outcome) => { showDeactivateDialog = false; emit('deactivate') }"
+      @confirm="(outcome: string) => { showDeactivateDialog = false; emit('deactivate', outcome) }"
       @cancel="showDeactivateDialog = false"
     />
   </div>
