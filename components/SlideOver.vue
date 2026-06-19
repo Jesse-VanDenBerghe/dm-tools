@@ -80,7 +80,7 @@ const entityKey = computed(() => `${state.value.entityType}-${state.value.entity
   padding: 14px 18px; border-bottom: 1px solid var(--border); flex-shrink: 0;
 }
 .slideover-type { font-size: 11px; text-transform: uppercase; font-weight: 600; letter-spacing: 0.3px; }
-.slideover-name { color: var(--text-primary); font-weight: 600; font-size: 14px; flex: 1; min-width: 0; }
+.slideover-name { color: var(--text-primary); font-weight: 600; font-size: 14px; flex: 1; min-width: 0; font-family: var(--font-display); }
 .slideover-actions { display: flex; gap: 4px; align-items: center; flex-shrink: 0; }
 .btn-obsidian, .btn-detail {
   color: var(--text-muted); text-decoration: none;

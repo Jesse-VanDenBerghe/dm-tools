@@ -73,9 +73,9 @@ const entityColor = useEntityColor(entityType)
   width: 100%; background: var(--accent); color: var(--bg-primary);
   border: none; border-radius: var(--radius-md); padding: 9px 0;
   font-size: 12px; font-weight: 600; cursor: pointer; text-align: center;
-  transition: filter var(--transition-fast);
+  transition: background var(--transition-fast);
 }
-.proposal-review-btn:hover { filter: brightness(1.15); }
+.proposal-review-btn:hover { background: var(--accent-hover); }
 .proposal-review-btn.resolved {
   background: var(--bg-tertiary); color: var(--text-secondary);
   text-transform: capitalize;

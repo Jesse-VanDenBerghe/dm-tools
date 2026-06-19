@@ -90,12 +90,12 @@ const suggestedCarryover = computed(() => {
 })
 
 const SCENE_TYPE_COLORS: Record<string, string> = {
-  roleplay: '#2ab5a0',
-  social: '#2ab5a0',
-  combat: '#e05252',
-  exploration: '#e0a030',
-  puzzle: '#9b6dcf',
-  travel: '#4a9ade',
+  roleplay: '#508a70',
+  social: '#508a70',
+  combat: '#c85060',
+  exploration: '#c89064',
+  puzzle: '#9080b8',
+  travel: '#5a9aaa',
 }
 
 function typeColor(sceneType: string) {
@@ -320,7 +320,7 @@ onUnmounted(() => {
   font-size: 10px;
   font-weight: 700;
   padding: 1px 6px;
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
   background: var(--accent-bg);
   color: var(--accent);
 }
@@ -410,8 +410,8 @@ onUnmounted(() => {
 }
 .thread-hint {
   font-size: 11px;
-  color: #c084cf;
-  background: #1f1a2a;
+  color: var(--purple);
+  background: var(--purple-bg);
   padding: 1px 6px;
   border-radius: 3px;
   max-width: 160px;
@@ -435,7 +435,7 @@ onUnmounted(() => {
   color: var(--bg-primary);
   border: none;
 }
-.pull-btn.target:hover { filter: brightness(1.15); }
+.pull-btn.target:hover { background: var(--accent-hover); }
 .pull-btn.backup {
   background: none;
   border: 1px solid var(--border);

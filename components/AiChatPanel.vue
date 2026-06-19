@@ -429,7 +429,7 @@ function openEntityPicker(imageId: string, filename: string) {
   border-radius: var(--radius-lg); padding: 10px 14px; color: var(--text-primary);
   font-size: 13px; resize: none; min-height: 40px; max-height: 120px;
 }
-.chat-input:focus { border-color: var(--accent); outline: none; box-shadow: 0 0 0 2px rgba(42, 181, 160, 0.15); }
+.chat-input:focus { border-color: var(--accent); outline: none; box-shadow: 0 0 0 2px rgba(208, 152, 92, 0.15); }
 .chat-input::placeholder { color: var(--text-muted); }
 .send-btn {
   background: var(--accent); border: none; border-radius: var(--radius-lg);

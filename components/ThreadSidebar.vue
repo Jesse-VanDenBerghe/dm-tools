@@ -116,7 +116,7 @@ function getLinkedScenes(threadId: number): Array<{ slug: string; name: string; 
 }
 .covered { color: var(--accent); }
 .divider { color: var(--text-muted); }
-.uncovered { color: #e0a030; }
+.uncovered { color: var(--orange); }
 
 .thread-list {
   flex: 1;

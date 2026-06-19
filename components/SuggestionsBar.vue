@@ -31,8 +31,8 @@ const totalCount = computed(() => props.fromThreadsCount + props.fromPreviousCou
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  background: var(--accent-bg, rgba(42, 181, 160, 0.08));
-  border: 1px solid var(--accent-border, rgba(42, 181, 160, 0.25));
+  background: var(--accent-bg);
+  border: 1px solid var(--accent-border);
   border-radius: var(--radius-md);
   padding: 10px 14px;
 }
@@ -47,13 +47,11 @@ const totalCount = computed(() => props.fromThreadsCount + props.fromPreviousCou
 .bar-label { font-size: 13px; color: var(--text-secondary); }
 
 .bar-chip {
-  font-size: 11px;
-  font-weight: 600;
-  padding: 2px 8px;
-  border-radius: 10px;
+  font-size: 10px;
+  color: var(--text-muted);
 }
-.thread-chip { background: #1f1a2a; color: #c084cf; }
-.prev-chip { background: var(--bg-tertiary); color: var(--text-muted); border: 1px solid var(--border); }
+.thread-chip { color: var(--purple); }
+.prev-chip { color: var(--text-muted); }
 
 .review-btn {
   background: var(--accent);
@@ -62,10 +60,10 @@ const totalCount = computed(() => props.fromThreadsCount + props.fromPreviousCou
   font-size: 12px;
   font-weight: 600;
   padding: 6px 16px;
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-sm);
   cursor: pointer;
   flex-shrink: 0;
-  transition: filter var(--transition-fast);
+  transition: background var(--transition-fast);
 }
-.review-btn:hover { filter: brightness(1.15); }
+.review-btn:hover { background: var(--accent-hover); }
 </style>
