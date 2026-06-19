@@ -399,8 +399,9 @@ function openBrowser(defaultRole: 'target' | 'backup' = 'target') {
   flex-wrap: wrap;
 }
 .session-label {
-  font-size: 18px;
-  font-weight: 700;
+  font-family: var(--font-display);
+  font-size: 20px;
+  font-weight: 400;
   color: var(--text-primary);
   margin: 0;
 }
@@ -435,19 +436,15 @@ function openBrowser(defaultRole: 'target' | 'backup' = 'target') {
   gap: 8px;
 }
 .section-title {
-  font-size: 13px;
-  font-weight: 700;
+  font-size: 9px;
+  font-weight: 600;
   text-transform: uppercase;
-  letter-spacing: 0.5px;
-  color: var(--text-secondary);
+  letter-spacing: 2.5px;
+  color: var(--accent);
 }
 .section-count {
-  font-size: 11px;
-  padding: 1px 7px;
-  border-radius: 10px;
-  background: var(--bg-tertiary);
+  font-size: 9px;
   color: var(--text-muted);
-  font-weight: 600;
 }
 .section-subtitle {
   font-size: 11px;
@@ -536,10 +533,10 @@ function openBrowser(defaultRole: 'target' | 'backup' = 'target') {
 .entities-section { display: flex; flex-direction: column; gap: 14px; }
 .entity-group { display: flex; flex-direction: column; gap: 8px; }
 .entity-group-label {
-  font-size: 10px;
-  font-weight: 700;
+  font-size: 9px;
+  font-weight: 600;
   text-transform: uppercase;
-  letter-spacing: 0.5px;
+  letter-spacing: 2.5px;
   color: var(--text-muted);
 }
 .entity-group-cards {

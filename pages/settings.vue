@@ -161,7 +161,7 @@ h2 { font-size: 15px; font-weight: 600; margin-bottom: 4px; }
   text-transform: uppercase; letter-spacing: 0.3px;
 }
 .btn-delete {
-  background: var(--red-bg); border-color: #3a2828; color: var(--red);
+  background: var(--red-bg); border-color: var(--red-bg); color: var(--red);
   padding: 5px 14px; font-size: 12px;
   transition: border-color var(--transition-fast);
 }

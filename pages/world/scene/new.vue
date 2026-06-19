@@ -132,7 +132,7 @@ async function create() {
 .new-entity-page { padding: 32px; }
 .back-link { color: var(--text-muted); font-size: 13px; display: inline-flex; align-items: center; gap: 4px; margin-bottom: 16px; text-decoration: none; }
 .back-link:hover { color: var(--accent); }
-h1 { font-size: 24px; font-weight: 600; margin-bottom: 24px; }
+h1 { font-family: var(--font-display); font-size: 24px; font-weight: 400; margin-bottom: 24px; }
 
 .entity-form { display: flex; flex-direction: column; gap: 20px; }
 
@@ -156,7 +156,7 @@ h1 { font-size: 24px; font-weight: 600; margin-bottom: 24px; }
 .tag {
   display: flex; align-items: center; gap: 4px;
   background: var(--bg-tertiary); color: var(--text-secondary);
-  font-size: 11px; padding: 2px 8px; border-radius: 8px;
+  font-size: 11px; padding: 2px 8px; border-radius: var(--radius-sm);
 }
 .tag-remove {
   background: none; border: none; color: var(--text-muted);

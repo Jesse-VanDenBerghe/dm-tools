@@ -84,7 +84,7 @@ async function confirmDelete() {
   transition: color var(--transition-fast), border-color var(--transition-fast);
 }
 .btn-delete:hover { color: var(--red); border-color: var(--red); }
-h1 { font-size: 22px; font-weight: 700; }
+h1 { font-family: var(--font-display); font-size: 22px; font-weight: 400; }
 .fields {
   background: var(--bg-secondary); border: 1px solid var(--border);
   border-radius: var(--radius-lg); padding: 18px 20px; margin-bottom: 20px;

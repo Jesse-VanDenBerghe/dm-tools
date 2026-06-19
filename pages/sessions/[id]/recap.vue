@@ -42,10 +42,10 @@ const { data: session } = await useAsyncData(`session-${sessionId}`, () =>
 <style scoped>
 .recap-page { padding: 28px; max-width: 860px; }
 .phase-header { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 28px; }
-h1 { font-size: 20px; font-weight: 700; margin-bottom: 6px; }
+h1 { font-family: var(--font-display); font-size: 20px; font-weight: 400; margin-bottom: 6px; }
 .phase-badge {
   font-size: 10px; text-transform: uppercase; padding: 3px 10px;
-  border-radius: 10px; font-weight: 600; letter-spacing: 0.5px;
+  border-radius: var(--radius-sm); font-weight: 600; letter-spacing: 0.5px;
   display: inline-block;
 }
 .phase-badge.recap { background: var(--purple-bg); color: var(--purple); border: 1px solid #2a2238; }

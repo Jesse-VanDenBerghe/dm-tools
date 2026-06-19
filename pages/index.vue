@@ -46,7 +46,7 @@ const phaseColors: Record<string, string> = {
 <style scoped>
 .dashboard { padding: 32px; }
 .dashboard-inner { max-width: 800px; }
-h1 { font-size: 22px; font-weight: 700; margin-bottom: 24px; color: var(--accent); }
+h1 { font-family: var(--font-display); font-size: 22px; font-weight: 400; margin-bottom: 24px; color: var(--accent); }
 .section {
   background: var(--bg-secondary); border: 1px solid var(--border);
   border-radius: var(--radius-lg); padding: 24px;

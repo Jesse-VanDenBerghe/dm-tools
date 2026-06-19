@@ -148,7 +148,7 @@ async function save() {
   margin-bottom: 12px; transition: color var(--transition-fast);
 }
 .back-link:hover { color: var(--accent); }
-h1 { font-size: 22px; font-weight: 700; color: var(--accent); }
+h1 { font-family: var(--font-display); font-size: 22px; font-weight: 400; color: var(--accent); }
 .detail-section {
   margin-bottom: 24px; background: var(--bg-secondary); border: 1px solid var(--border);
   border-radius: var(--radius-lg); padding: 24px;

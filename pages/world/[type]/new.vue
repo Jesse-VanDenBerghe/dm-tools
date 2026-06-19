@@ -196,7 +196,7 @@ async function create() {
   transition: color var(--transition-fast);
 }
 .back-link:hover { color: var(--accent); text-decoration: none; }
-h1 { font-size: 22px; font-weight: 700; margin-bottom: 24px; }
+h1 { font-family: var(--font-display); font-size: 22px; font-weight: 400; margin-bottom: 24px; }
 
 .entity-form { display: flex; flex-direction: column; gap: 22px; }
 
@@ -220,7 +220,7 @@ h1 { font-size: 22px; font-weight: 700; margin-bottom: 24px; }
 .tag {
   display: flex; align-items: center; gap: 4px;
   background: var(--bg-tertiary); color: var(--text-secondary);
-  font-size: 11px; padding: 3px 10px; border-radius: 10px;
+  font-size: 11px; padding: 3px 10px; border-radius: var(--radius-sm);
   border: 1px solid var(--border);
 }
 .tag-remove {

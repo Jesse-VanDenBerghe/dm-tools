@@ -44,7 +44,7 @@ const { data: session } = await useAsyncData(`session-${sessionId}`, () =>
 <style scoped>
 .run-page { padding: 28px; height: 100%; display: flex; flex-direction: column; }
 .phase-header { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 20px; }
-h1 { font-size: 20px; font-weight: 700; margin-bottom: 6px; }
+h1 { font-family: var(--font-display); font-size: 20px; font-weight: 400; margin-bottom: 6px; }
 .run-layout { display: flex; gap: 16px; flex: 1; min-height: 0; }
 .run-main { flex: 1; overflow-y: auto; }
 .run-panel { width: 320px; flex-shrink: 0; display: flex; flex-direction: column; gap: 14px; }

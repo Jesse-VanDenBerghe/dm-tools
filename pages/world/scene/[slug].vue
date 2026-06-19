@@ -220,7 +220,7 @@ const sceneTypes = ['combat', 'social', 'exploration', 'puzzle', 'roleplay', 'tr
 }
 .scene-type-select:focus { border-color: var(--accent); box-shadow: none; }
 .name-input {
-  font-size: 22px; font-weight: 700; color: var(--text-primary);
+  font-family: var(--font-display); font-size: 22px; font-weight: 400; color: var(--text-primary);
   background: none; border: none; border-bottom: 1px solid transparent;
   width: 100%; padding: 0 0 4px; outline: none;
   transition: border-bottom-color var(--transition-fast);
