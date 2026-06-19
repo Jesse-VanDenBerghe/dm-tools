@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Plus, GripVertical, Trash2, ChevronDown, ChevronUp, Edit2 } from '@lucide/vue'
+import { Plus, GripVertical, Trash2, Edit2 } from '@lucide/vue'
 import type { SceneBeat, SceneBeatOutcome, SceneOutcome } from '~/server/utils/db'
 
 const props = defineProps<{
@@ -10,8 +10,8 @@ const props = defineProps<{
 const {
   beats, beatOutcomes, sceneOutcomes,
   createBeat, updateBeat, deleteBeat,
-  createBeatOutcome, updateBeatOutcome, deleteBeatOutcome,
-  createSceneOutcome, updateSceneOutcome, deleteSceneOutcome,
+  createBeatOutcome, deleteBeatOutcome,
+  createSceneOutcome, deleteSceneOutcome,
   refresh,
 } = useBeats(props.sceneSlug)
 
@@ -29,8 +29,7 @@ const headers = computed(() => {
 
 const editingBeat = ref<SceneBeat | null>(null)
 const newDesc = ref('')
-const newAnchor = ref<string | null>(null)
-const newOutcomeDesc = ref('')
+const outcomeInputs = reactive<Record<number, string>>({})
 
 const addingOutcome = ref(false)
 const newSceneOutcomeTitle = ref('')
@@ -64,17 +63,14 @@ async function saveEdit() {
 }
 
 async function addOutcome(beatId: number) {
-  if (!newOutcomeDesc.value.trim()) return
+  const text = (outcomeInputs[beatId] ?? '').trim()
+  if (!text) return
   const outcomes = beatOutcomes.value[beatId] ?? []
   await createBeatOutcome(beatId, {
-    description: newOutcomeDesc.value.trim(),
+    description: text,
     sortOrder: outcomes.length,
   })
-  newOutcomeDesc.value = ''
-}
-
-async function removeOutcome(beatId: number, outcomeId: number) {
-  await deleteBeatOutcome(beatId, outcomeId)
+  outcomeInputs[beatId] = ''
 }
 
 async function addSceneOutcomeEntry() {
@@ -117,7 +113,7 @@ function beatsForAnchor(anchor: string | null): SceneBeat[] {
             <span v-for="o in beatOutcomes[beat.id]" :key="o.id" class="outcome-preview-tag">{{ o.description }}</span>
           </div>
           <div class="beat-outcome-add">
-            <input v-model="newOutcomeDesc" class="outcome-input" placeholder="Add outcome..." @keydown.enter="addOutcome(beat.id)" />
+            <input :value="outcomeInputs[beat.id] ?? ''" class="outcome-input" placeholder="Add outcome..." @input="e => outcomeInputs[beat.id] = (e.target as HTMLInputElement).value" @keydown.enter="addOutcome(beat.id)" />
           </div>
         </div>
         <div class="add-beat-row">
@@ -140,7 +136,7 @@ function beatsForAnchor(anchor: string | null): SceneBeat[] {
             <span v-for="o in beatOutcomes[beat.id]" :key="o.id" class="outcome-preview-tag">{{ o.description }}</span>
           </div>
           <div class="beat-outcome-add">
-            <input v-model="newOutcomeDesc" class="outcome-input" placeholder="Add outcome..." @keydown.enter="addOutcome(beat.id)" />
+            <input :value="outcomeInputs[beat.id] ?? ''" class="outcome-input" placeholder="Add outcome..." @input="e => outcomeInputs[beat.id] = (e.target as HTMLInputElement).value" @keydown.enter="addOutcome(beat.id)" />
           </div>
         </div>
         <div class="add-beat-row">
