@@ -36,15 +36,16 @@ async function goToPhase(phase: string) {
 <style scoped>
 .phase-nav { display: flex; align-items: center; gap: 4px; }
 .phase-tab {
-  font-size: 12px; font-weight: 500; color: var(--text-muted);
+  font-size: 9px; font-weight: 600; color: var(--text-muted);
+  text-transform: uppercase; letter-spacing: 1.5px;
   background: none; border: none; cursor: pointer; padding: 4px 10px;
   border-radius: var(--radius-sm);
   transition: color var(--transition-fast), background var(--transition-fast);
 }
 .phase-tab:hover { color: var(--text-primary); background: var(--bg-hover); }
 .phase-tab.active {
-  color: var(--accent); background: var(--accent-bg);
-  font-weight: 600; cursor: default;
+  color: var(--bg-primary); background: var(--accent);
+  cursor: default;
 }
 .phase-sep { color: var(--text-muted); flex-shrink: 0; }
 </style>

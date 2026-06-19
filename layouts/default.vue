@@ -61,9 +61,19 @@ const layoutClass = computed(() => {
   justify-content: flex-end;
   align-items: center;
   padding: 10px 20px;
-  border-bottom: 1px solid var(--border);
+  border-bottom: none;
   flex-shrink: 0;
-  background: var(--bg-secondary);
+  background: var(--bg-primary);
+  position: relative;
+}
+.app-topbar::after {
+  content: '';
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  height: 1px;
+  background: linear-gradient(90deg, var(--accent-border), rgba(208, 152, 92, 0.08), transparent);
 }
 .app-content {
   flex: 1;

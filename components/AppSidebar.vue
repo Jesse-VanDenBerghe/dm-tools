@@ -100,8 +100,8 @@ const navItems: Array<{ label: string; to: string; icon: FunctionalComponent }> 
 <style scoped>
 .sidebar {
   width: 200px;
-  background: var(--bg-secondary);
-  border-right: 1px solid var(--border);
+  background: var(--bg-sidebar);
+  border-right: 1px solid var(--border-sidebar);
   display: flex;
   flex-direction: column;
   flex-shrink: 0;
@@ -114,16 +114,22 @@ const navItems: Array<{ label: string; to: string; icon: FunctionalComponent }> 
   align-items: center;
   justify-content: space-between;
   padding: 14px 12px;
-  border-bottom: 1px solid var(--border);
+  border-bottom: 1px solid var(--border-sidebar);
 }
-.sidebar-title { font-weight: 700; color: var(--accent); font-size: 14px; letter-spacing: 0.3px; }
+.sidebar-title {
+  font-family: var(--font-display);
+  font-weight: 400;
+  color: var(--accent);
+  font-size: 15px;
+  letter-spacing: 0.3px;
+}
 .sidebar-toggle {
   background: none; border: none; color: var(--text-muted); padding: 4px;
   cursor: pointer; display: flex; align-items: center;
   border-radius: var(--radius-sm); transition: color var(--transition-fast), background var(--transition-fast);
 }
 .sidebar-toggle:hover { color: var(--text-secondary); background: var(--bg-tertiary); }
-.campaign-switcher { padding: 10px 12px; border-bottom: 1px solid var(--border); position: relative; }
+.campaign-switcher { padding: 10px 12px; border-bottom: 1px solid var(--border-sidebar); position: relative; }
 .campaign-btn {
   width: 100%; display: flex; justify-content: space-between; align-items: center;
   background: var(--bg-tertiary); border: 1px solid var(--border); border-radius: var(--radius-md);
@@ -146,7 +152,7 @@ const navItems: Array<{ label: string; to: string; icon: FunctionalComponent }> 
 .campaign-option.current { color: var(--accent); font-weight: 600; }
 .settings-link { border-top: 1px solid var(--border); color: var(--text-muted); }
 .sidebar-nav { display: flex; flex-direction: column; padding: 8px 0; flex: 1; gap: 1px; }
-.sidebar-footer { border-top: 1px solid var(--border); padding: 6px 0; }
+.sidebar-footer { border-top: 1px solid var(--border-sidebar); padding: 6px 0; }
 .sidebar-item {
   display: flex;
   align-items: center;
