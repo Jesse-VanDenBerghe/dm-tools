@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { ArrowLeft, Check, X, Eye, Pencil } from '@lucide/vue'
+import { ArrowLeft, Check, X, Eye, Pencil, GitCompareArrows } from '@lucide/vue'
+import { diffLines } from 'diff'
 
 const { state, closeProposalReview, notifyDataChanged } = useAiChat()
 const api = useApi()
@@ -33,7 +34,7 @@ const entityName = computed(() => {
 })
 const decisions = ref<Map<string, FieldDecision>>(new Map())
 const editedValues = ref<Map<string, string>>(new Map())
-const bodyViewMode = ref<'edit' | 'view'>('view')
+const bodyViewMode = ref<'diff' | 'view' | 'edit'>('diff')
 const imageDecision = ref<'accepted' | 'rejected'>('accepted')
 
 watch(() => state.value.reviewingProposalId, async (id) => {
@@ -65,6 +66,13 @@ const acceptedCount = computed(() => {
 
 const fieldChanges = computed(() => changes.value.filter(c => c.field !== 'body'))
 const bodyChange = computed(() => changes.value.find(c => c.field === 'body'))
+
+const bodyDiffParts = computed(() => {
+  if (!bodyChange.value) return []
+  const oldText = String(bodyChange.value.old ?? '')
+  const newText = editedValues.value.get('body') ?? String(bodyChange.value.new ?? '')
+  return diffLines(oldText, newText)
+})
 
 const attachImage = computed(() => {
   if (!proposal.value?.attachImage) return null
@@ -115,33 +123,40 @@ function onFieldInput(field: string, event: Event) {
 
 <template>
   <div v-if="proposal" class="overlay">
+    <!-- TOPBAR -->
     <div class="overlay-topbar">
       <button class="overlay-back" @click="closeProposalReview">
         <ArrowLeft :size="14" /> Back to chat
       </button>
-      <div class="overlay-title">
+      <div class="overlay-center">
         <span class="overlay-badge" :style="{ color: entityColor.color, background: entityColor.bg }">
           {{ proposal.entityType }}
         </span>
-        {{ entityName }}
+        <span class="overlay-entity">{{ entityName }}</span>
       </div>
-      <span v-if="proposal.status === 'pending'" class="overlay-status">Pending review</span>
       <div class="overlay-actions">
         <button class="btn-reject-all" @click="rejectAll">Reject All</button>
         <button class="btn-apply" @click="apply">
           Apply {{ acceptedCount }} of {{ totalItems }} Changes
         </button>
       </div>
+      <div class="topbar-divider" />
     </div>
 
-    <div v-if="proposal.reasoning" class="overlay-reasoning">
-      <strong>Quill's reasoning</strong><br>
-      {{ proposal.reasoning }}
-    </div>
+    <!-- SCROLLABLE CONTENT -->
+    <div class="overlay-scroll">
+      <div class="overlay-column">
 
-    <div class="overlay-content">
-      <div class="fields-column">
-        <div class="fields-header">Frontmatter Changes</div>
+        <!-- REASONING -->
+        <div v-if="proposal.reasoning" class="overlay-reasoning">
+          <div class="section-label">Quill's Reasoning</div>
+          <div class="reasoning-text">{{ proposal.reasoning }}</div>
+        </div>
+        <div class="section-divider" />
+
+        <!-- FRONTMATTER CHANGES -->
+        <div class="section-label">Frontmatter Changes</div>
+
         <div v-for="c in fieldChanges" :key="c.field" class="field-row">
           <div class="field-row-header">
             <span class="field-name">{{ c.field }}</span>
@@ -150,12 +165,12 @@ function onFieldInput(field: string, event: Event) {
                 class="field-btn accept"
                 :class="{ active: decisions.get(c.field)?.decision === 'accepted' }"
                 @click="toggleDecision(c.field, 'accepted')"
-              ><Check :size="14" /></button>
+              ><Check :size="12" /></button>
               <button
                 class="field-btn reject"
                 :class="{ active: decisions.get(c.field)?.decision === 'rejected' }"
                 @click="toggleDecision(c.field, 'rejected')"
-              ><X :size="14" /></button>
+              ><X :size="12" /></button>
             </div>
           </div>
           <div v-if="c.old" class="field-old">{{ c.old }}</div>
@@ -172,7 +187,8 @@ function onFieldInput(field: string, event: Event) {
           </div>
         </div>
 
-        <div v-if="attachImage" class="field-row image-row">
+        <!-- IMAGE ATTACHMENT -->
+        <div v-if="attachImage" class="field-row">
           <div class="field-row-header">
             <span class="field-name">Attach image</span>
             <div class="field-actions">
@@ -180,12 +196,12 @@ function onFieldInput(field: string, event: Event) {
                 class="field-btn accept"
                 :class="{ active: imageDecision === 'accepted' }"
                 @click="imageDecision = 'accepted'"
-              ><Check :size="14" /></button>
+              ><Check :size="12" /></button>
               <button
                 class="field-btn reject"
                 :class="{ active: imageDecision === 'rejected' }"
                 @click="imageDecision = 'rejected'"
-              ><X :size="14" /></button>
+              ><X :size="12" /></button>
             </div>
           </div>
           <div class="image-change" :class="{ rejected: imageDecision === 'rejected' }">
@@ -198,55 +214,86 @@ function onFieldInput(field: string, event: Event) {
             {{ imageDecision === 'rejected' ? 'Rejected -- image will not be attached' : 'Image will be copied to entity folder' }}
           </div>
         </div>
-      </div>
 
-      <div class="body-column">
+        <!-- BODY CONTENT -->
+        <div class="section-divider" />
+
         <div class="body-header">
-          <span>Body Content</span>
+          <span class="section-label" style="margin-bottom: 0;">Body Content</span>
           <div v-if="bodyChange" class="body-header-actions">
             <div class="body-toggle">
               <button
                 class="body-toggle-btn"
+                :class="{ active: bodyViewMode === 'diff' }"
+                @click="bodyViewMode = 'diff'"
+              ><GitCompareArrows :size="12" /> Diff</button>
+              <button
+                class="body-toggle-btn"
                 :class="{ active: bodyViewMode === 'view' }"
                 @click="bodyViewMode = 'view'"
-              ><Eye :size="14" /> View</button>
+              ><Eye :size="12" /> View</button>
               <button
                 class="body-toggle-btn"
                 :class="{ active: bodyViewMode === 'edit' }"
                 @click="bodyViewMode = 'edit'"
-              ><Pencil :size="14" /> Edit</button>
+              ><Pencil :size="12" /> Edit</button>
             </div>
+            <div class="toggle-separator" />
             <div class="field-actions">
               <button
                 class="field-btn accept"
                 :class="{ active: decisions.get('body')?.decision === 'accepted' }"
                 @click="toggleDecision('body', 'accepted')"
-              ><Check :size="14" /></button>
+              ><Check :size="12" /></button>
               <button
                 class="field-btn reject"
                 :class="{ active: decisions.get('body')?.decision === 'rejected' }"
                 @click="toggleDecision('body', 'rejected')"
-              ><X :size="14" /></button>
+              ><X :size="12" /></button>
             </div>
           </div>
         </div>
-        <div v-if="bodyChange && bodyViewMode === 'view'"
+
+        <!-- Diff view -->
+        <div v-if="bodyChange && bodyViewMode === 'diff'"
+          class="body-diff"
+          :class="{ rejected: decisions.get('body')?.decision === 'rejected' }"
+        >
+          <div
+            v-for="(part, i) in bodyDiffParts"
+            :key="i"
+            class="diff-block"
+            :class="{ 'diff-added': part.added, 'diff-removed': part.removed }"
+          ><WikilinkBody :text="part.value" /></div>
+        </div>
+
+        <!-- View mode -->
+        <div v-else-if="bodyChange && bodyViewMode === 'view'"
           class="body-preview"
           :class="{ rejected: decisions.get('body')?.decision === 'rejected' }"
         >
           <WikilinkBody :text="editedValues.get('body') || ''" />
         </div>
+
+        <!-- Edit mode -->
         <textarea
-          v-else-if="bodyChange"
+          v-else-if="bodyChange && bodyViewMode === 'edit'"
           :value="editedValues.get('body')"
           class="body-editor"
           :class="{ rejected: decisions.get('body')?.decision === 'rejected' }"
           @input="onFieldInput('body', $event)"
         />
-        <div v-else class="body-editor-empty">No body changes proposed</div>
-        <div v-if="bodyChange" class="body-edit-bar">
-          {{ bodyViewMode === 'view' ? 'Rendered preview -- switch to Edit to modify' : 'Editable -- make any changes before accepting' }}
+
+        <div v-else class="body-empty">No body changes proposed</div>
+
+        <!-- Status bar -->
+        <div v-if="bodyChange" class="body-status-bar">
+          <div class="status-divider" />
+          <span class="status-text">
+            {{ bodyViewMode === 'diff' ? 'Showing changes between original and proposed body' : bodyViewMode === 'view' ? 'Rendered preview -- switch to Edit to modify' : 'Editable -- make any changes before accepting' }}
+          </span>
         </div>
+
       </div>
     </div>
   </div>
@@ -259,90 +306,126 @@ function onFieldInput(field: string, event: Event) {
   animation: fadeIn 0.15s ease;
 }
 @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+
+/* Topbar */
 .overlay-topbar {
-  padding: 14px 24px; border-bottom: 1px solid var(--border);
-  display: flex; align-items: center; gap: 12px;
-  background: var(--bg-secondary); flex-shrink: 0;
+  padding: 16px 32px; position: relative;
+  display: flex; align-items: center;
 }
 .overlay-back {
-  background: none; border: 1px solid var(--border); border-radius: 6px;
-  color: var(--text-secondary); padding: 6px 12px; font-size: 12px;
-  cursor: pointer; display: flex; align-items: center; gap: 6px;
+  background: none; border: none;
+  color: var(--text-muted); font-size: 11px;
+  cursor: pointer; display: flex; align-items: center; gap: 4px;
+  transition: color var(--transition-fast);
 }
-.overlay-back:hover { border-color: var(--accent); color: var(--accent); }
-.overlay-title {
-  font-weight: 600; font-size: 16px; flex: 1;
-  display: flex; align-items: center; gap: 10px;
+.overlay-back:hover { color: var(--accent); }
+.overlay-center {
+  flex: 1; display: flex; align-items: center; justify-content: center; gap: 10px;
 }
 .overlay-badge {
-  font-size: 10px; font-weight: 700; text-transform: uppercase;
+  font-size: 9px; font-weight: 600; text-transform: uppercase;
   letter-spacing: 0.5px; padding: 2px 8px; border-radius: 4px;
 }
-.overlay-status {
-  font-size: 12px; color: var(--orange); font-weight: 600;
-  padding: 4px 12px; background: var(--orange-bg); border-radius: 6px;
+.overlay-entity {
+  font-family: var(--font-display);
+  font-size: 16px; color: var(--text-primary);
 }
-.overlay-actions { display: flex; gap: 8px; }
+.overlay-actions { display: flex; gap: 12px; align-items: center; }
 .btn-reject-all {
-  background: none; border: 1px solid var(--border); border-radius: 6px;
-  padding: 8px 16px; font-size: 13px; color: var(--text-secondary); cursor: pointer;
+  background: none; border: none;
+  color: var(--text-muted); font-size: 11px; cursor: pointer;
+  transition: color var(--transition-fast);
 }
-.btn-reject-all:hover { border-color: var(--red); color: var(--red); }
+.btn-reject-all:hover { color: var(--red); }
 .btn-apply {
   background: var(--accent); color: var(--bg-primary); border: none;
-  border-radius: var(--radius-md); padding: 8px 20px; font-size: 13px; font-weight: 600; cursor: pointer;
-  transition: filter var(--transition-fast);
+  border-radius: 6px; padding: 7px 18px; font-size: 11px; font-weight: 600; cursor: pointer;
+  transition: background var(--transition-fast);
 }
 .btn-apply:hover { background: var(--accent-hover); }
-
-.overlay-reasoning {
-  padding: 14px 24px; background: var(--bg-secondary);
-  border-bottom: 1px solid var(--border); font-size: 13px;
-  color: var(--text-secondary); font-style: italic; line-height: 1.6; flex-shrink: 0;
-}
-.overlay-reasoning strong {
-  color: var(--accent); font-style: normal; font-size: 11px;
-  text-transform: uppercase; letter-spacing: 0.5px;
+.topbar-divider {
+  position: absolute; bottom: 0; left: 10%; right: 10%;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(208, 152, 92, 0.35), transparent);
 }
 
-.overlay-content { flex: 1; display: flex; overflow: hidden; }
+/* Scrollable content */
+.overlay-scroll {
+  flex: 1; overflow-y: auto; display: flex; justify-content: center;
+}
+.overlay-column {
+  width: 100%; padding: 24px 64px;
+}
 
-.fields-column {
-  width: 420px; border-right: 1px solid var(--border);
-  overflow-y: auto; flex-shrink: 0;
+/* Section labels and dividers */
+.section-label {
+  font-family: var(--font-display);
+  font-size: 9px; text-transform: uppercase;
+  letter-spacing: 1.5px; color: var(--accent);
+  margin-bottom: 14px;
 }
-.fields-header {
-  padding: 12px 20px; font-size: 12px; font-weight: 600;
-  color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.5px;
-  border-bottom: 1px solid var(--border); background: var(--bg-secondary);
+.section-divider {
+  height: 1px; margin: 24px 0;
+  background: linear-gradient(90deg, transparent, rgba(208, 152, 92, 0.2), transparent);
 }
-.field-row { border-bottom: 1px solid var(--border); padding: 14px 20px; }
+
+/* Reasoning */
+.overlay-reasoning { margin-bottom: 0; }
+.reasoning-text {
+  font-size: 12px; color: var(--text-secondary);
+  font-style: italic; line-height: 1.7;
+}
+
+/* Frontmatter fields */
+.field-row {
+  padding: 12px 0;
+  border-bottom: 1px solid rgba(208, 152, 92, 0.08);
+}
 .field-row-header {
   display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px;
 }
-.field-name { font-weight: 600; font-size: 13px; }
-.field-actions { display: flex; gap: 4px; }
-.field-btn {
-  width: 28px; height: 28px; border-radius: 6px;
-  border: 1px solid var(--border); background: var(--bg-tertiary);
-  display: flex; align-items: center; justify-content: center;
-  cursor: pointer; color: var(--text-muted); transition: all 0.15s;
+.field-name {
+  font-family: var(--font-display);
+  font-size: 12px; color: var(--text-primary);
 }
-.field-btn.accept:hover, .field-btn.accept.active { color: var(--green); border-color: var(--green); background: var(--green-bg); }
-.field-btn.reject:hover, .field-btn.reject.active { color: var(--red); border-color: var(--red); background: var(--red-bg); }
+.field-actions { display: flex; gap: 3px; }
+.field-btn {
+  width: 22px; height: 22px; border-radius: 5px;
+  border: 1px solid var(--border); background: none;
+  display: flex; align-items: center; justify-content: center;
+  cursor: pointer; color: var(--text-muted);
+  transition: all 0.15s;
+}
+.field-btn.accept:hover, .field-btn.accept.active {
+  color: var(--green); border-color: var(--green); background: var(--green-bg);
+}
+.field-btn.reject:hover, .field-btn.reject.active {
+  color: var(--red); border-color: var(--red); background: var(--red-bg);
+}
 .field-old {
   font-size: 12px; color: var(--red); text-decoration: line-through; opacity: 0.6;
-  margin-bottom: 6px; padding: 6px 10px; background: var(--red-bg); border-radius: 4px;
+  margin-bottom: 4px; padding: 4px 10px;
+  background: rgba(192, 64, 64, 0.06);
+  border-left: 3px solid rgba(192, 64, 64, 0.35);
 }
-.field-old.empty { text-decoration: none; color: var(--text-muted); font-style: italic; background: none; }
+.field-old.empty {
+  text-decoration: none; color: var(--text-muted); font-style: italic;
+  background: none; border-left: none;
+}
 .field-new {
-  font-size: 12px; width: 100%; padding: 6px 10px;
-  background: var(--bg-tertiary); border: 1px solid var(--border); border-radius: 4px;
+  font-size: 12px; width: 100%; padding: 4px 10px;
+  background: rgba(58, 122, 74, 0.07);
+  border: none;
+  border-left: 3px solid rgba(58, 122, 74, 0.45);
   color: var(--green); resize: vertical; font-family: inherit;
 }
+.field-new:focus { outline: none; }
 .field-new.rejected { opacity: 0.4; text-decoration: line-through; color: var(--text-muted); }
-.field-edit-hint { font-size: 10px; color: var(--text-muted); margin-top: 4px; font-style: italic; }
+.field-edit-hint {
+  font-size: 10px; color: var(--text-muted); margin-top: 4px; font-style: italic;
+}
 
+/* Image attachment */
 .image-change {
   display: flex; align-items: center; gap: 10px; margin-bottom: 4px;
   transition: opacity 0.15s;
@@ -355,43 +438,117 @@ function onFieldInput(field: string, event: Event) {
 .image-thumb:hover { border-color: var(--accent); }
 .image-filename { font-size: 12px; color: var(--text-secondary); }
 
-.body-column { flex: 1; display: flex; flex-direction: column; overflow: hidden; }
+/* Body header */
 .body-header {
-  padding: 12px 20px; font-size: 12px; font-weight: 600;
-  color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.5px;
-  border-bottom: 1px solid var(--border); background: var(--bg-secondary);
   display: flex; align-items: center; justify-content: space-between;
+  margin-bottom: 16px;
 }
 .body-header-actions { display: flex; align-items: center; gap: 8px; }
-.body-toggle { display: flex; gap: 2px; }
+.body-toggle { display: flex; gap: 4px; }
 .body-toggle-btn {
-  background: none; border: 1px solid var(--border); border-radius: 4px;
-  padding: 4px 10px; font-size: 11px; color: var(--text-muted);
+  background: none; border: none; border-radius: 4px;
+  padding: 3px 10px; font-size: 10px; color: var(--text-muted);
   cursor: pointer; display: flex; align-items: center; gap: 4px;
   transition: all 0.15s;
 }
-.body-toggle-btn:hover { border-color: var(--accent); color: var(--text-secondary); }
+.body-toggle-btn:hover { color: var(--text-secondary); }
 .body-toggle-btn.active {
-  background: var(--accent); color: var(--bg-primary); border-color: var(--accent);
+  background: rgba(208, 152, 92, 0.12); color: var(--accent);
 }
+.toggle-separator {
+  width: 1px; height: 14px; background: var(--border);
+}
+
+/* Body diff */
+.body-diff {
+  font-size: 12px; line-height: 1.8; color: var(--text-secondary);
+}
+.body-diff.rejected { opacity: 0.4; }
+.diff-block.diff-added {
+  background: rgba(58, 122, 74, 0.07);
+  border-left: 3px solid rgba(58, 122, 74, 0.45);
+  padding: 8px 16px; margin-bottom: 6px;
+  border-radius: 0 6px 6px 0;
+}
+.diff-block.diff-added :deep(*) { color: var(--green); }
+.diff-block.diff-removed {
+  background: rgba(192, 64, 64, 0.06);
+  border-left: 3px solid rgba(192, 64, 64, 0.35);
+  padding: 8px 16px; margin-bottom: 6px;
+  border-radius: 0 6px 6px 0;
+  text-decoration: line-through; opacity: 0.65;
+}
+.diff-block.diff-removed :deep(*) { color: var(--red); }
+.diff-block :deep(h2) {
+  font-family: var(--font-display);
+  font-size: 15px; font-weight: 400; margin: 8px 0 4px;
+}
+.diff-block :deep(h3) {
+  font-family: var(--font-display);
+  font-size: 14px; font-weight: 400; margin: 6px 0 4px;
+}
+.diff-block :deep(p) { margin: 4px 0; }
+.diff-block :deep(blockquote) {
+  border-left: 2px solid rgba(208, 152, 92, 0.3);
+  margin: 4px 0; padding: 2px 12px; font-style: italic;
+}
+
+/* Body view */
 .body-preview {
-  flex: 1; padding: 20px; font-size: 13px; line-height: 1.8;
-  color: var(--text-primary); overflow-y: auto;
+  font-size: 12px; line-height: 1.8; color: var(--text-primary);
 }
 .body-preview.rejected { opacity: 0.4; }
+.body-preview :deep(h2) {
+  font-family: var(--font-display);
+  font-size: 15px; font-weight: 400; color: var(--accent);
+  margin: 18px 0 8px; padding-bottom: 6px; position: relative;
+}
+.body-preview :deep(h2)::after {
+  content: ''; position: absolute; bottom: 0; left: 0; right: 0;
+  height: 1px;
+  background: linear-gradient(90deg, rgba(208, 152, 92, 0.2), transparent 50%);
+}
+.body-preview :deep(h3) {
+  font-family: var(--font-display);
+  font-size: 14px; font-weight: 400; color: var(--accent); opacity: 0.8;
+  margin: 14px 0 6px;
+}
+.body-preview :deep(blockquote) {
+  border-left: 2px solid rgba(208, 152, 92, 0.3);
+  margin: 8px 0; padding: 3px 12px;
+  color: var(--text-secondary); font-style: italic;
+}
+
+/* Body editor */
 .body-editor {
-  flex: 1; padding: 20px; font-size: 13px; line-height: 1.8;
-  color: var(--text-primary); background: var(--bg-primary);
-  border: none; resize: none; font-family: inherit; width: 100%;
+  width: 100%; min-height: 300px;
+  padding: 16px; font-size: 12px; line-height: 1.8;
+  color: var(--text-primary); background: transparent;
+  border: 1px solid rgba(208, 152, 92, 0.15);
+  border-radius: 8px; resize: vertical; font-family: inherit;
 }
-.body-editor:focus { outline: none; }
+.body-editor:focus {
+  border-color: var(--accent); outline: none;
+  box-shadow: 0 0 0 2px rgba(208, 152, 92, 0.1);
+}
 .body-editor.rejected { opacity: 0.4; }
-.body-editor-empty {
-  flex: 1; display: flex; align-items: center; justify-content: center;
+
+.body-empty {
   color: var(--text-muted); font-size: 13px;
+  font-family: var(--font-display);
+  padding: 40px 0; text-align: center;
 }
-.body-edit-bar {
-  padding: 10px 20px; border-top: 1px solid var(--border);
-  background: var(--bg-secondary); font-size: 12px; color: var(--text-muted); flex-shrink: 0;
+
+/* Status bar */
+.body-status-bar {
+  margin-top: 20px; position: relative; padding-top: 12px;
+}
+.status-divider {
+  position: absolute; top: 0; left: 0; right: 0;
+  height: 1px;
+  background: linear-gradient(90deg, rgba(208, 152, 92, 0.2), transparent 60%);
+}
+.status-text {
+  font-size: 10px; color: var(--text-muted); font-style: italic;
 }
 </style>

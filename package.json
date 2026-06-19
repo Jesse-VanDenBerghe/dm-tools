@@ -15,6 +15,7 @@
     "@lucide/vue": "^1.20.0",
     "@modelcontextprotocol/sdk": "^1.29.0",
     "better-sqlite3": "^12.11.1",
+    "diff": "^9.0.0",
     "gray-matter": "^4.0.3",
     "marked": "^18.0.5",
     "nuxt": "^4.4.8",
