@@ -18,8 +18,8 @@ export function useThreads() {
     threadEntities.value = entMap
   }
 
-  async function createThread(title: string, sourceSessionId?: number) {
-    const thread = await api.post<Thread>('/api/threads', { title, sourceSessionId })
+  async function createThread(title: string, sourceSessionId?: number, description?: string) {
+    const thread = await api.post<Thread>('/api/threads', { title, sourceSessionId, description })
     threads.value = [...threads.value, thread]
     developments.value = { ...developments.value, [thread.id]: [] }
     threadEntities.value = { ...threadEntities.value, [thread.id]: [] }

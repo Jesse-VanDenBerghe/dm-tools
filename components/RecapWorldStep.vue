@@ -9,9 +9,10 @@ const router = useRouter()
 const { toggle, createConversation, sendMessage, state: aiState, onDataChanged } = useAiChat()
 const { events, eventEntities, refresh: refreshTimeline } = useRecapTimeline(props.sessionId)
 const { playerRecap, stateSnapshot, load: loadSummary } = useRecapSummary(props.sessionId)
+const { threads, developments, refresh: refreshThreads } = useThreads()
 
 onMounted(async () => {
-  await Promise.all([refreshTimeline(), loadSummary()])
+  await Promise.all([refreshTimeline(), loadSummary(), refreshThreads()])
   await refreshProposals()
 })
 
@@ -123,12 +124,28 @@ const showFinishDialog = ref(false)
 const activeEventCount = computed(() => events.value.filter(e => !e.deleted).length)
 const acceptedProposalCount = computed(() => proposals.value.filter(p => p.status === 'accepted').length)
 
+const newThreads = computed(() =>
+  threads.value.filter(t => t.sourceSessionId === props.sessionId).length
+)
+
+const threadsConcluded = computed(() =>
+  threads.value.filter(t => t.status === 'concluded' && t.concludedAt !== null).length
+)
+
+const developmentsAdded = computed(() => {
+  let count = 0
+  for (const devList of Object.values(developments.value)) {
+    count += devList.filter(d => d.sessionId === props.sessionId).length
+  }
+  return count
+})
+
 const dialogSummary = computed(() => ({
   playerRecapSnippet: playerRecap.value ? playerRecap.value.slice(0, 80) + (playerRecap.value.length > 80 ? '...' : '') : '',
   timelineEventCount: activeEventCount.value,
-  newThreads: 0,
-  developmentsAdded: 0,
-  threadsConcluded: 0,
+  newThreads: newThreads.value,
+  developmentsAdded: developmentsAdded.value,
+  threadsConcluded: threadsConcluded.value,
   proposalsApplied: acceptedProposalCount.value,
 }))
 

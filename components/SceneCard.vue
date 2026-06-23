@@ -15,7 +15,7 @@ const props = defineProps<{
   scene: { data: Record<string, unknown>; body: string; slug: string }
   role: 'target' | 'backup'
   annotation?: string | null
-  threads?: Array<{ id: number; description: string }>
+  threads?: Array<{ id: number; title: string }>
   entityTypeMap?: Record<string, string>
 }>()
 
@@ -206,7 +206,7 @@ const bodyExcerpt = computed(() => {
     <div v-if="threads && threads.length" class="thread-refs">
       <template v-for="(t, i) in threads" :key="t.id">
         <span v-if="i > 0" class="entity-sep">, </span>
-        <span class="thread-ref">{{ t.description }}</span>
+        <span class="thread-ref">{{ t.title }}</span>
       </template>
     </div>
 

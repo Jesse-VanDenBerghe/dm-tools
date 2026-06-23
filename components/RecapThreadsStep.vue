@@ -105,7 +105,7 @@ async function acceptNewThread(idx: number) {
   if (!suggestions.value) return
   const s = suggestions.value.newThreads[idx]
   if (!s) return
-  await createThread(s.title, props.sessionId)
+  await createThread(s.title, props.sessionId, s.description || undefined)
   dismissedNewThreads.value = new Set([...dismissedNewThreads.value, idx])
 }
 

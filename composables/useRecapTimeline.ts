@@ -37,7 +37,7 @@ export function useRecapTimeline(sessionId: number) {
     eventEntities.value = { ...eventEntities.value, [eventId]: result }
   }
 
-  const editedCount = computed(() => events.value.filter(e => e.editedContent !== null).length)
+  const editedCount = computed(() => events.value.filter(e => e.editedContent !== null && !e.deleted).length)
   const deletedCount = computed(() => events.value.filter(e => e.deleted).length)
 
   return { events, eventEntities, refresh, editEvent, softDelete, restoreEvent, setEventEntities, editedCount, deletedCount }
