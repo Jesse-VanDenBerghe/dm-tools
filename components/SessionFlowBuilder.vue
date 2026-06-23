@@ -108,7 +108,7 @@ function typeColor(slug: string): string {
 }
 
 const dragIndex = ref<number | null>(null)
-const dropIndex = ref<number | null>(null)
+const dropSlot = ref<number | null>(null)
 
 function onDragStart(i: number, e: DragEvent) {
   dragIndex.value = i
@@ -118,34 +118,41 @@ function onDragStart(i: number, e: DragEvent) {
   }
 }
 
-function onDragOver(i: number, e: DragEvent) {
+function onSlotDragOver(slot: number, e: DragEvent) {
   e.preventDefault()
   if (e.dataTransfer) e.dataTransfer.dropEffect = 'move'
-  dropIndex.value = i
+  if (dragIndex.value === null) return
+  if (slot === dragIndex.value || slot === dragIndex.value + 1) {
+    dropSlot.value = null
+    return
+  }
+  dropSlot.value = slot
 }
 
-function onDragLeave() {
-  dropIndex.value = null
+function onSlotDragLeave() {
+  dropSlot.value = null
 }
 
-async function onDrop(targetIndex: number) {
+async function onSlotDrop(slot: number) {
   const from = dragIndex.value
-  if (from === null || from === targetIndex) {
+  if (from === null) return
+  if (slot === from || slot === from + 1) {
     dragIndex.value = null
-    dropIndex.value = null
+    dropSlot.value = null
     return
   }
   const ids = blocks.value.map(b => b.id)
   const [moved] = ids.splice(from, 1)
-  ids.splice(targetIndex, 0, moved)
+  const insertAt = slot > from ? slot - 1 : slot
+  ids.splice(insertAt, 0, moved)
   await reorder(ids)
   dragIndex.value = null
-  dropIndex.value = null
+  dropSlot.value = null
 }
 
 function onDragEnd() {
   dragIndex.value = null
-  dropIndex.value = null
+  dropSlot.value = null
 }
 </script>
 
@@ -162,7 +169,14 @@ function onDragEnd() {
     </div>
 
     <!-- Insert point at top (when blocks exist) -->
-    <div v-if="blocks.length > 0" class="insert-point">
+    <div
+      v-if="blocks.length > 0"
+      class="insert-point"
+      :class="{ 'drop-active': dropSlot === 0 }"
+      @dragover="onSlotDragOver(0, $event)"
+      @dragleave="onSlotDragLeave"
+      @drop="onSlotDrop(0)"
+    >
       <button class="insert-btn" @click="showPicker(-1)">
         <Plus :size="12" />
       </button>
@@ -183,13 +197,9 @@ function onDragEnd() {
           'block-backup': block.blockType === 'backup',
           'block-note': block.blockType === 'note',
           'block-dragging': dragIndex === i,
-          'block-drop-target': dropIndex === i && dragIndex !== i,
         }"
         draggable="true"
         @dragstart="onDragStart(i, $event)"
-        @dragover="onDragOver(i, $event)"
-        @dragleave="onDragLeave"
-        @drop="onDrop(i)"
         @dragend="onDragEnd"
       >
         <div class="block-handle"><GripVertical :size="14" /></div>
@@ -233,7 +243,13 @@ function onDragEnd() {
       </div>
 
       <!-- Insert point after each block -->
-      <div class="insert-point">
+      <div
+        class="insert-point"
+        :class="{ 'drop-active': dropSlot === i + 1 }"
+        @dragover="onSlotDragOver(i + 1, $event)"
+        @dragleave="onSlotDragLeave"
+        @drop="onSlotDrop(i + 1)"
+      >
         <button class="insert-btn" @click="showPicker(i)">
           <Plus :size="12" />
         </button>
@@ -361,7 +377,18 @@ function onDragEnd() {
 .block-note { border-left: 3px solid var(--accent); }
 
 .block-dragging { opacity: 0.4; }
-.block-drop-target { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+
+.insert-point.drop-active {
+  padding: 6px 0;
+}
+.insert-point.drop-active::before {
+  content: '';
+  display: block;
+  height: 2px;
+  background: var(--accent);
+  border-radius: 1px;
+  width: 100%;
+}
 
 .block-handle { color: var(--text-muted); cursor: grab; padding-top: 2px; }
 
