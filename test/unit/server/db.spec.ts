@@ -707,4 +707,55 @@ describe('Database', () => {
       expect(event.beatId).toBeNull()
     })
   })
+
+  describe('timeline event editing', () => {
+    it('soft-deletes a timeline event', () => {
+      const session = db.createSession({ vaultSessionSlug: 's1', phase: 'run' })
+      const event = db.addTimelineEvent(session.id, { eventType: 'free_note', content: 'Test note' })
+      db.updateTimelineEvent(event.id, { deleted: true })
+      const events = db.getTimelineEvents(session.id)
+      expect(events[0].deleted).toBe(true)
+    })
+
+    it('edits timeline event content', () => {
+      const session = db.createSession({ vaultSessionSlug: 's1', phase: 'run' })
+      const event = db.addTimelineEvent(session.id, { eventType: 'free_note', content: 'Original' })
+      db.updateTimelineEvent(event.id, { editedContent: 'Revised content' })
+      const events = db.getTimelineEvents(session.id)
+      expect(events[0].editedContent).toBe('Revised content')
+      expect(events[0].content).toBe('Original')
+    })
+
+    it('restores a soft-deleted event', () => {
+      const session = db.createSession({ vaultSessionSlug: 's1', phase: 'run' })
+      const event = db.addTimelineEvent(session.id, { eventType: 'free_note', content: 'Test' })
+      db.updateTimelineEvent(event.id, { deleted: true })
+      db.updateTimelineEvent(event.id, { deleted: false })
+      const events = db.getTimelineEvents(session.id)
+      expect(events[0].deleted).toBe(false)
+    })
+  })
+
+  describe('timeline_event_entities table', () => {
+    it('sets and retrieves entity links for an event', () => {
+      const session = db.createSession({ vaultSessionSlug: 's1', phase: 'run' })
+      const event = db.addTimelineEvent(session.id, { eventType: 'entity_action', content: 'Met Kael' })
+      db.setTimelineEventEntities(event.id, [
+        { entityType: 'npc', entitySlug: 'kael' },
+        { entityType: 'location', entitySlug: 'docks' },
+      ])
+      const entities = db.getTimelineEventEntities(event.id)
+      expect(entities).toHaveLength(2)
+    })
+
+    it('replaces entity links on subsequent set', () => {
+      const session = db.createSession({ vaultSessionSlug: 's1', phase: 'run' })
+      const event = db.addTimelineEvent(session.id, { eventType: 'entity_action', content: 'Test' })
+      db.setTimelineEventEntities(event.id, [{ entityType: 'npc', entitySlug: 'kael' }])
+      db.setTimelineEventEntities(event.id, [{ entityType: 'npc', entitySlug: 'mira' }])
+      const entities = db.getTimelineEventEntities(event.id)
+      expect(entities).toHaveLength(1)
+      expect(entities[0].entitySlug).toBe('mira')
+    })
+  })
 })

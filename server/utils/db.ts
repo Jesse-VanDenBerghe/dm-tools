@@ -32,9 +32,17 @@ export interface TimelineEvent {
   sessionId: number
   eventType: string
   content: string
+  editedContent: string | null
+  deleted: boolean
   entityRef: string | null
   beatId: number | null
   createdAt: string
+}
+
+export interface TimelineEventEntity {
+  eventId: number
+  entityType: string
+  entitySlug: string
 }
 
 export interface SceneBeat {
@@ -139,6 +147,9 @@ export interface Database {
   addTimelineEvent(sessionId: number, input: { eventType: string; content: string; entityRef?: string; beatId?: number }): TimelineEvent
   getTimelineEvents(sessionId: number): TimelineEvent[]
   deleteTimelineEvent(id: number): void
+  updateTimelineEvent(id: number, updates: { editedContent?: string | null; deleted?: boolean }): void
+  getTimelineEventEntities(eventId: number): TimelineEventEntity[]
+  setTimelineEventEntities(eventId: number, entities: { entityType: string; entitySlug: string }[]): void
 
   createThread(input: { title: string; description?: string; priority?: string; sourceSessionId?: number }): Thread
   getThread(id: number): Thread | undefined
@@ -231,6 +242,13 @@ export function createDatabase(dbPath: string): Database {
       content TEXT NOT NULL DEFAULT '',
       entity_ref TEXT,
       created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS timeline_event_entities (
+      event_id INTEGER NOT NULL REFERENCES timeline_events(id) ON DELETE CASCADE,
+      entity_type TEXT NOT NULL,
+      entity_slug TEXT NOT NULL,
+      PRIMARY KEY (event_id, entity_type, entity_slug)
     );
 
     DROP TABLE IF EXISTS situations;
@@ -365,6 +383,12 @@ export function createDatabase(dbPath: string): Database {
   if (!timelineCols.some(c => c.name === 'beat_id')) {
     sqlite.exec('ALTER TABLE timeline_events ADD COLUMN beat_id INTEGER')
   }
+  if (!timelineCols.some(c => c.name === 'edited_content')) {
+    sqlite.exec('ALTER TABLE timeline_events ADD COLUMN edited_content TEXT')
+  }
+  if (!timelineCols.some(c => c.name === 'deleted')) {
+    sqlite.exec('ALTER TABLE timeline_events ADD COLUMN deleted INTEGER NOT NULL DEFAULT 0')
+  }
 
   const ai = createAiTables(sqlite)
 
@@ -397,9 +421,19 @@ export function createDatabase(dbPath: string): Database {
       sessionId: row.session_id as number,
       eventType: row.event_type as string,
       content: row.content as string,
+      editedContent: (row.edited_content as string) ?? null,
+      deleted: (row.deleted as number) === 1,
       entityRef: (row.entity_ref as string) || null,
       beatId: (row.beat_id as number) ?? null,
       createdAt: row.created_at as string,
+    }
+  }
+
+  function mapTimelineEventEntity(row: Record<string, unknown>): TimelineEventEntity {
+    return {
+      eventId: row.event_id as number,
+      entityType: row.entity_type as string,
+      entitySlug: row.entity_slug as string,
     }
   }
 
@@ -596,6 +630,39 @@ export function createDatabase(dbPath: string): Database {
 
     deleteTimelineEvent(id) {
       sqlite.prepare('DELETE FROM timeline_events WHERE id = ?').run(id)
+    },
+
+    updateTimelineEvent(id, updates) {
+      const sets: string[] = []
+      const values: unknown[] = []
+      if ('editedContent' in updates) {
+        sets.push('edited_content = ?')
+        values.push(updates.editedContent ?? null)
+      }
+      if ('deleted' in updates) {
+        sets.push('deleted = ?')
+        values.push(updates.deleted ? 1 : 0)
+      }
+      if (sets.length === 0) return
+      values.push(id)
+      sqlite.prepare(`UPDATE timeline_events SET ${sets.join(', ')} WHERE id = ?`).run(...values)
+    },
+
+    getTimelineEventEntities(eventId) {
+      const rows = sqlite.prepare('SELECT * FROM timeline_event_entities WHERE event_id = ?').all(eventId) as Record<string, unknown>[]
+      return rows.map(mapTimelineEventEntity)
+    },
+
+    setTimelineEventEntities(eventId, entities) {
+      const deleteStmt = sqlite.prepare('DELETE FROM timeline_event_entities WHERE event_id = ?')
+      const insertStmt = sqlite.prepare('INSERT INTO timeline_event_entities (event_id, entity_type, entity_slug) VALUES (?, ?, ?)')
+      const run = sqlite.transaction(() => {
+        deleteStmt.run(eventId)
+        for (const e of entities) {
+          insertStmt.run(eventId, e.entityType, e.entitySlug)
+        }
+      })
+      run()
     },
 
     createThread({ title, description, priority, sourceSessionId }) {
