@@ -736,6 +736,41 @@ describe('Database', () => {
     })
   })
 
+  describe('session_recap table', () => {
+    it('upserts and retrieves a recap', () => {
+      const session = db.createSession({ vaultSessionSlug: 's1', phase: 'recap' })
+      db.upsertSessionRecap(session.id, { playerRecap: 'The party ventured forth...', currentStep: 'summary' })
+      const recap = db.getSessionRecap(session.id)
+      expect(recap).toBeDefined()
+      expect(recap!.playerRecap).toBe('The party ventured forth...')
+      expect(recap!.stateSnapshot).toBeNull()
+      expect(recap!.currentStep).toBe('summary')
+    })
+
+    it('updates existing recap without overwriting other fields', () => {
+      const session = db.createSession({ vaultSessionSlug: 's1', phase: 'recap' })
+      db.upsertSessionRecap(session.id, { playerRecap: 'Draft 1' })
+      db.upsertSessionRecap(session.id, { stateSnapshot: 'Party is at the docks' })
+      const recap = db.getSessionRecap(session.id)
+      expect(recap!.playerRecap).toBe('Draft 1')
+      expect(recap!.stateSnapshot).toBe('Party is at the docks')
+    })
+
+    it('returns undefined for session without recap', () => {
+      const session = db.createSession({ vaultSessionSlug: 's1', phase: 'run' })
+      expect(db.getSessionRecap(session.id)).toBeUndefined()
+    })
+  })
+
+  describe('finish session', () => {
+    it('marks session as finished', () => {
+      const session = db.createSession({ vaultSessionSlug: 's1', phase: 'recap' })
+      db.finishSession(session.id)
+      const updated = db.getSession(session.id)
+      expect(updated!.phase).toBe('finished')
+    })
+  })
+
   describe('timeline_event_entities table', () => {
     it('sets and retrieves entity links for an event', () => {
       const session = db.createSession({ vaultSessionSlug: 's1', phase: 'run' })

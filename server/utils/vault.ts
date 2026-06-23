@@ -155,6 +155,15 @@ export class VaultService {
     await this.writeEntity(entityType, slug, entity.data, body)
   }
 
+  async writeSessionFile(slug: string, frontmatter: Record<string, unknown>, body: string): Promise<void> {
+    const sessionsDir = join(this.vaultPath, 'sessions')
+    if (!existsSync(sessionsDir)) {
+      await mkdir(sessionsDir, { recursive: true })
+    }
+    const content = serializeFrontmatter(frontmatter, body)
+    await writeFile(join(sessionsDir, `${slug}.md`), content, 'utf-8')
+  }
+
   async search(query: string): Promise<Array<ParsedEntity & { slug: string; entityType: string }>> {
     const q = query.toLowerCase()
     const results: Array<ParsedEntity & { slug: string; entityType: string }> = []

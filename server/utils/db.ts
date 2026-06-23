@@ -4,9 +4,16 @@ import { createAiTables, type AiDatabase } from './aiDb'
 export interface Session {
   id: number
   vaultSessionSlug: string
-  phase: 'prep' | 'run' | 'recap'
+  phase: 'prep' | 'run' | 'recap' | 'finished'
   activeSceneSlug: string | null
   createdAt: string
+}
+
+export interface SessionRecap {
+  sessionId: number
+  playerRecap: string | null
+  stateSnapshot: string | null
+  currentStep: string
 }
 
 export interface Combatant {
@@ -203,6 +210,10 @@ export interface Database {
 
   getActiveSceneSlug(sessionId: number): string | null
   setActiveSceneSlug(sessionId: number, slug: string | null): void
+
+  getSessionRecap(sessionId: number): SessionRecap | undefined
+  upsertSessionRecap(sessionId: number, updates: { playerRecap?: string; stateSnapshot?: string; currentStep?: string }): void
+  finishSession(sessionId: number): void
 }
 
 export function createDatabase(dbPath: string): Database {
@@ -373,6 +384,13 @@ export function createDatabase(dbPath: string): Database {
       content TEXT,
       sort_order INTEGER NOT NULL DEFAULT 0
     );
+
+    CREATE TABLE IF NOT EXISTS session_recap (
+      session_id INTEGER PRIMARY KEY REFERENCES sessions(id) ON DELETE CASCADE,
+      player_recap TEXT,
+      state_snapshot TEXT,
+      current_step TEXT NOT NULL DEFAULT 'timeline'
+    );
   `)
 
   const sessionCols = sqlite.prepare('PRAGMA table_info(sessions)').all() as Array<{ name: string }>
@@ -528,6 +546,15 @@ export function createDatabase(dbPath: string): Database {
       sceneSlug: (row.scene_slug as string) ?? null,
       content: (row.content as string) ?? null,
       sortOrder: row.sort_order as number,
+    }
+  }
+
+  function mapSessionRecap(row: Record<string, unknown>): SessionRecap {
+    return {
+      sessionId: row.session_id as number,
+      playerRecap: (row.player_recap as string) ?? null,
+      stateSnapshot: (row.state_snapshot as string) ?? null,
+      currentStep: row.current_step as string,
     }
   }
 
@@ -942,6 +969,37 @@ export function createDatabase(dbPath: string): Database {
 
     setActiveSceneSlug(sessionId, slug) {
       sqlite.prepare('UPDATE sessions SET active_scene_slug = ? WHERE id = ?').run(slug, sessionId)
+    },
+
+    getSessionRecap(sessionId) {
+      const row = sqlite.prepare('SELECT * FROM session_recap WHERE session_id = ?').get(sessionId) as Record<string, unknown> | undefined
+      return row ? mapSessionRecap(row) : undefined
+    },
+
+    upsertSessionRecap(sessionId, updates) {
+      const existing = sqlite.prepare('SELECT session_id FROM session_recap WHERE session_id = ?').get(sessionId)
+      if (!existing) {
+        sqlite.prepare('INSERT INTO session_recap (session_id, player_recap, state_snapshot, current_step) VALUES (?, ?, ?, ?)').run(
+          sessionId,
+          updates.playerRecap ?? null,
+          updates.stateSnapshot ?? null,
+          updates.currentStep ?? 'timeline',
+        )
+      } else {
+        const sets: string[] = []
+        const values: unknown[] = []
+        if ('playerRecap' in updates) { sets.push('player_recap = ?'); values.push(updates.playerRecap ?? null) }
+        if ('stateSnapshot' in updates) { sets.push('state_snapshot = ?'); values.push(updates.stateSnapshot ?? null) }
+        if ('currentStep' in updates) { sets.push('current_step = ?'); values.push(updates.currentStep) }
+        if (sets.length > 0) {
+          values.push(sessionId)
+          sqlite.prepare(`UPDATE session_recap SET ${sets.join(', ')} WHERE session_id = ?`).run(...values)
+        }
+      }
+    },
+
+    finishSession(sessionId) {
+      sqlite.prepare('UPDATE sessions SET phase = ? WHERE id = ?').run('finished', sessionId)
     },
   }
 
