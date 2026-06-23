@@ -81,7 +81,7 @@ function onRefineKeydown(e: KeyboardEvent, section: 'playerRecap' | 'stateSnapsh
       >
         <Loader2 v-if="isGenerating" :size="14" class="spin" />
         <Sparkles v-else :size="14" />
-        {{ isGenerating ? 'Generating...' : 'Generate with AI' }}
+        {{ isGenerating ? 'Generating...' : 'Generate with Quill' }}
       </button>
       <span class="generate-hint">Drafts both sections from the timeline</span>
     </div>
