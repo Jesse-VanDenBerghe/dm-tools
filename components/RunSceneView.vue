@@ -154,7 +154,16 @@ function handleBeatUse(beatId: number, outcomeId?: number, customOutcome?: strin
 .scene-header {
   text-align: center;
   padding: 8px 0 12px;
-  border-bottom: 1px solid var(--border);
+  position: relative;
+}
+.scene-header::after {
+  content: '';
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(208, 152, 92, 0.35), transparent);
 }
 .scene-type {
   font-size: 9px;
@@ -194,38 +203,45 @@ function handleBeatUse(beatId: number, outcomeId?: number, customOutcome?: strin
   justify-content: space-between;
   gap: 10px;
   padding-top: 8px;
-  border-top: 1px solid var(--border);
+  position: relative;
+}
+.scene-bottom::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 1px;
+  background: linear-gradient(90deg, rgba(208, 152, 92, 0.25), transparent 80%);
 }
 
 .search-btn {
   background: none;
-  border: 1px solid var(--border);
+  border: none;
   color: var(--text-muted);
   font-size: 12px;
-  padding: 6px 14px;
-  border-radius: var(--radius-sm);
+  padding: 6px 8px;
   cursor: pointer;
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  transition: color var(--transition-fast), border-color var(--transition-fast);
+  transition: color var(--transition-fast);
 }
-.search-btn:hover { color: var(--accent); border-color: var(--accent); }
+.search-btn:hover { color: var(--accent); }
 
 .deactivate-btn {
   background: none;
-  border: 1px solid var(--border);
+  border: none;
   color: var(--text-muted);
   font-size: 12px;
-  padding: 6px 14px;
-  border-radius: var(--radius-sm);
+  padding: 6px 8px;
   cursor: pointer;
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  transition: color var(--transition-fast), border-color var(--transition-fast);
+  transition: color var(--transition-fast);
 }
-.deactivate-btn:hover { color: var(--red); border-color: var(--red); }
+.deactivate-btn:hover { color: var(--red); }
 
 .cancel-btn {
   background: none;
@@ -237,6 +253,7 @@ function handleBeatUse(beatId: number, outcomeId?: number, customOutcome?: strin
   display: inline-flex;
   align-items: center;
   gap: 4px;
+  transition: color var(--transition-fast);
 }
 .cancel-btn:hover { color: var(--text-secondary); }
 </style>

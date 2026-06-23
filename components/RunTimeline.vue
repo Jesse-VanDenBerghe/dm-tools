@@ -92,10 +92,6 @@ onMounted(() => {
   display: flex;
   flex-direction: column;
   height: 100%;
-  background: var(--bg-secondary);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  overflow: hidden;
 }
 
 .timeline-header {
@@ -103,10 +99,19 @@ onMounted(() => {
   align-items: center;
   gap: 8px;
   padding: 14px 16px;
-  border-bottom: 1px solid var(--border);
   font-family: var(--font-display);
   font-size: 14px;
   color: var(--accent);
+  position: relative;
+}
+.timeline-header::after {
+  content: '';
+  position: absolute;
+  bottom: 0;
+  left: 16px;
+  right: 16px;
+  height: 1px;
+  background: linear-gradient(90deg, rgba(208, 152, 92, 0.35), transparent 80%);
 }
 .event-count { font-size: 11px; color: var(--text-muted); font-family: var(--font-body); }
 
@@ -131,7 +136,9 @@ onMounted(() => {
   padding: 6px 16px;
   font-size: 12px;
   line-height: 1.5;
+  transition: background var(--transition-fast);
 }
+.timeline-event:hover { background: rgba(208, 152, 92, 0.04); }
 
 .event-time {
   color: var(--text-muted);
@@ -157,8 +164,17 @@ onMounted(() => {
 .timeline-input {
   display: flex;
   gap: 8px;
-  padding: 10px 12px;
-  border-top: 1px solid var(--border);
+  padding: 10px 16px;
+  position: relative;
+}
+.timeline-input::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 16px;
+  right: 16px;
+  height: 1px;
+  background: linear-gradient(90deg, rgba(208, 152, 92, 0.25), transparent 80%);
 }
 
 .note-input {
@@ -175,17 +191,16 @@ onMounted(() => {
 .note-input:focus { border-color: var(--accent); }
 
 .note-submit {
-  background: var(--accent-bg);
-  border: 1px solid var(--accent-border);
-  color: var(--accent);
+  background: none;
+  border: none;
+  color: var(--text-muted);
   font-size: 11px;
-  padding: 6px 14px;
-  border-radius: var(--radius-sm);
+  padding: 6px 10px;
   cursor: pointer;
-  transition: opacity var(--transition-fast);
+  transition: color var(--transition-fast);
 }
 .note-submit:disabled { opacity: 0.4; cursor: default; }
-.note-submit:not(:disabled):hover { border-color: var(--accent); }
+.note-submit:not(:disabled):hover { color: var(--accent); }
 
 .fade-enter-active, .fade-leave-active { transition: opacity 0.1s; }
 .fade-enter-from, .fade-leave-to { opacity: 0; }

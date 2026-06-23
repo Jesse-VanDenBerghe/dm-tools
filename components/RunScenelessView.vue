@@ -85,12 +85,17 @@ const nextSceneIndex = computed(() => {
           'block-next': i === nextSceneIndex,
         }"
       >
-        <div class="flow-connector">
-          <span class="connector-dot" :class="{ 'dot-hollow': block.blockType === 'backup', 'dot-diamond': block.blockType === 'note' }" />
-          <span v-if="i < flowBlocks.length - 1" class="connector-line" :class="{ 'line-dashed': flowBlocks[i + 1]?.blockType === 'backup' }" />
+        <div class="flow-rail">
+          <span
+            class="rail-dot"
+            :class="{ 'dot-backup': block.blockType === 'backup', 'dot-note': block.blockType === 'note', 'dot-completed': block.sceneSlug && completedScenes.has(block.sceneSlug) }"
+            :style="block.sceneSlug && block.blockType === 'scene' ? { background: typeColor(block.sceneSlug) } : undefined"
+          />
         </div>
-
-        <div class="flow-block-content">
+        <div
+          class="flow-block-content"
+          :style="block.sceneSlug && block.blockType === 'scene' ? { borderLeftColor: typeColor(block.sceneSlug) } : undefined"
+        >
           <template v-if="block.blockType === 'note'">
             <div class="note-content">{{ block.content }}</div>
           </template>
@@ -149,7 +154,6 @@ const nextSceneIndex = computed(() => {
   text-transform: uppercase;
   letter-spacing: 1px;
   color: var(--text-muted);
-  font-weight: 600;
   margin-bottom: 8px;
 }
 .recent-bar { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -166,7 +170,7 @@ const nextSceneIndex = computed(() => {
 }
 .search-btn {
   background: none;
-  border: 1px solid var(--border);
+  border: none;
   color: var(--text-muted);
   font-size: 12px;
   padding: 5px 12px;
@@ -175,8 +179,9 @@ const nextSceneIndex = computed(() => {
   display: inline-flex;
   align-items: center;
   gap: 5px;
+  transition: color var(--transition-fast);
 }
-.search-btn:hover { border-color: var(--accent); color: var(--accent); }
+.search-btn:hover { color: var(--accent); }
 
 .flow-empty {
   color: var(--text-muted);
@@ -186,63 +191,95 @@ const nextSceneIndex = computed(() => {
   padding: 30px 0;
 }
 
-.flow-list { display: flex; flex-direction: column; }
+.flow-list {
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  padding-bottom: 20px;
+}
+.flow-list::before {
+  content: '';
+  position: absolute;
+  top: 16px;
+  left: 5px;
+  bottom: 0;
+  width: 1px;
+  background: linear-gradient(180deg, rgba(208, 152, 92, 0.35) 0%, rgba(208, 152, 92, 0.15) 70%, transparent 100%);
+  pointer-events: none;
+}
 
 .flow-block {
   display: flex;
-  gap: 14px;
+  gap: 12px;
   position: relative;
 }
 .flow-block.block-completed { opacity: 0.5; }
 .flow-block.block-next .flow-block-content {
-  border-color: var(--accent);
-  background: var(--accent-bg);
+  background: rgba(208, 152, 92, 0.06);
 }
 
-.flow-connector {
+/* Timeline rail */
+.flow-rail {
   display: flex;
   flex-direction: column;
   align-items: center;
-  width: 16px;
+  width: 12px;
   flex-shrink: 0;
+  position: relative;
+  z-index: 1;
 }
-.connector-dot {
-  width: 10px;
-  height: 10px;
+.rail-dot {
+  width: 7px;
+  height: 7px;
   border-radius: 50%;
   background: var(--accent);
   flex-shrink: 0;
-  margin-top: 14px;
+  margin-top: 13px;
+  transition: background var(--transition-fast), box-shadow var(--transition-fast);
 }
-.dot-hollow {
-  background: none;
-  border: 2px solid var(--text-muted);
+.block-next .rail-dot {
+  box-shadow: 0 0 6px rgba(208, 152, 92, 0.5);
 }
-.dot-diamond {
-  border-radius: 2px;
+.dot-backup {
+  background: none !important;
+  border: 1.5px solid var(--text-muted);
+  width: 7px;
+  height: 7px;
+}
+.dot-note {
+  width: 5px;
+  height: 5px;
+  border-radius: 1px;
   transform: rotate(45deg);
-  width: 8px;
-  height: 8px;
-  background: var(--accent);
+  background: rgba(208, 152, 92, 1) !important;
 }
-.connector-line {
-  flex: 1;
-  width: 2px;
-  background: var(--border);
-  min-height: 8px;
+.dot-completed {
+  opacity: 0.5;
 }
-.line-dashed { background: repeating-linear-gradient(to bottom, var(--border) 0, var(--border) 4px, transparent 4px, transparent 8px); }
 
 .flow-block-content {
   flex: 1;
-  padding: 10px 14px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  margin-bottom: 4px;
-  transition: border-color var(--transition-fast), background var(--transition-fast);
+  padding: 8px 14px;
+  border-left: 2px solid var(--accent);
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+  transition: background var(--transition-base);
+  position: relative;
 }
-.block-backup .flow-block-content { border-style: dashed; }
-.block-note .flow-block-content { border-left: 3px solid var(--accent); }
+.flow-block-content::after {
+  content: '';
+  position: absolute;
+  bottom: 0;
+  left: 2px;
+  right: 0;
+  height: 1px;
+  background: linear-gradient(90deg, rgba(208, 152, 92, 0.15), transparent 60%);
+}
+.flow-block-content:hover { background: rgba(208, 152, 92, 0.04); }
+.block-backup .flow-block-content {
+  border-left-style: dashed;
+  border-left-color: var(--text-muted);
+}
+.block-note .flow-block-content { border-left-color: transparent; }
 
 .note-content { font-size: 13px; color: var(--text-secondary); line-height: 1.5; }
 
@@ -257,9 +294,6 @@ const nextSceneIndex = computed(() => {
   text-transform: uppercase;
   letter-spacing: 1px;
   color: var(--text-muted);
-  background: var(--bg-tertiary);
-  padding: 1px 6px;
-  border-radius: 3px;
 }
 
 .scene-block-name {
@@ -283,17 +317,17 @@ const nextSceneIndex = computed(() => {
 }
 
 .activate-btn {
-  background: var(--accent-bg);
-  border: 1px solid var(--accent-border);
-  color: var(--accent);
+  background: none;
+  border: none;
+  color: var(--text-muted);
   font-size: 11px;
-  padding: 4px 12px;
-  border-radius: var(--radius-sm);
+  padding: 4px 0;
   cursor: pointer;
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  margin-top: 8px;
+  margin-top: 4px;
+  transition: color var(--transition-fast);
 }
-.activate-btn:hover { border-color: var(--accent); }
+.activate-btn:hover { color: var(--accent); }
 </style>

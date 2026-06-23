@@ -161,12 +161,6 @@ async function handleUpdateCombatant(id: number, updates: Partial<{ currentHp: n
         <span class="topbar-eyebrow">Session</span>
         <h1 class="topbar-h1">{{ session?.vaultSessionSlug ?? 'Untitled' }}</h1>
       </div>
-      <div class="topbar-right">
-        <div class="session-clock">
-          <Clock :size="13" />
-          <span>{{ sessionClock }}</span>
-        </div>
-      </div>
     </Teleport>
 
     <div class="run-layout">
@@ -179,6 +173,10 @@ async function handleUpdateCombatant(id: number, updates: Partial<{ currentHp: n
           <button class="tab-btn" :class="{ active: activeTab === 'combat' }" @click="activeTab = 'combat'">
             <Swords :size="14" /> Combat
           </button>
+          <div class="session-clock">
+            <Clock :size="12" />
+            <span>{{ sessionClock }}</span>
+          </div>
         </div>
 
         <div v-if="activeTab === 'scene'" class="tab-content">
@@ -241,15 +239,14 @@ async function handleUpdateCombatant(id: number, updates: Partial<{ currentHp: n
 .topbar-center { display: flex; flex-direction: column; align-items: center; flex: 1; }
 .topbar-eyebrow { font-size: 9px; text-transform: uppercase; letter-spacing: 3px; color: var(--accent); opacity: 0.6; }
 .topbar-h1 { font-family: var(--font-display); font-size: 24px; font-weight: 400; color: var(--text-primary); margin: 0; letter-spacing: 0.5px; }
-.topbar-right { position: absolute; right: 20px; top: 50%; transform: translateY(-50%); }
-
 .session-clock {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
   color: var(--text-muted);
-  font-size: 13px;
+  font-size: 11px;
   font-variant-numeric: tabular-nums;
+  margin-left: auto;
 }
 
 .run-layout { display: flex; gap: 0; flex: 1; min-height: 0; }
@@ -259,15 +256,33 @@ async function handleUpdateCombatant(id: number, updates: Partial<{ currentHp: n
   display: flex;
   flex-direction: column;
   min-width: 0;
-  border-right: 1px solid var(--border);
+  position: relative;
+}
+.run-main::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 1px;
+  background: linear-gradient(180deg, rgba(208, 152, 92, 0.35), transparent 80%);
 }
 
 .tab-bar {
   display: flex;
   gap: 0;
-  border-bottom: 1px solid var(--border);
   padding: 0 20px;
   flex-shrink: 0;
+  position: relative;
+}
+.tab-bar::after {
+  content: '';
+  position: absolute;
+  bottom: 0;
+  left: 20px;
+  right: 20px;
+  height: 1px;
+  background: linear-gradient(90deg, rgba(208, 152, 92, 0.3), transparent 80%);
 }
 
 .tab-btn {
