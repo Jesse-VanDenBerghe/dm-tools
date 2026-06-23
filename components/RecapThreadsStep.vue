@@ -4,12 +4,15 @@ import type { Thread } from '~/server/utils/db'
 
 const props = defineProps<{ sessionId: number }>()
 
-const { threads, developments, threadEntities, refresh, createThread, updateThread, addDevelopment, setEntities } = useThreads()
+const { threads, developments, threadEntities, refresh, createThread, updateThread, addDevelopment, deleteDevelopment, setEntities } = useThreads()
 
 onMounted(() => refresh())
 
 // Sort: active first, then dormant, then concluded THIS session, hide concluded from prior sessions by default
 const showOldConcluded = ref(false)
+
+// Track threads concluded during this recap session (not by sourceSessionId which tracks creation)
+const concludedIds = ref(new Set<number>())
 
 const sortedThreads = computed(() => {
   const active: Thread[] = []
@@ -20,7 +23,7 @@ const sortedThreads = computed(() => {
   for (const t of threads.value) {
     if (t.status === 'active') active.push(t)
     else if (t.status === 'dormant') dormant.push(t)
-    else if (t.status === 'concluded' && t.sourceSessionId === props.sessionId) concludedThisSession.push(t)
+    else if (t.status === 'concluded' && concludedIds.value.has(t.id)) concludedThisSession.push(t)
     else concludedOther.push(t)
   }
 
@@ -34,7 +37,14 @@ async function handleAddDevelopment(threadId: number, sessionId: number, content
   await addDevelopment(threadId, sessionId, content)
 }
 
+async function handleDeleteDevelopment(threadId: number, devId: number) {
+  await deleteDevelopment(threadId, devId)
+}
+
 async function handleUpdateThread(id: number, updates: Record<string, unknown>) {
+  if (updates.status === 'concluded') {
+    concludedIds.value = new Set([...concludedIds.value, id])
+  }
   await updateThread(id, updates)
 }
 
@@ -214,6 +224,7 @@ const hasSuggestions = computed(() =>
         :entities="threadEntities[thread.id] ?? []"
         :session-id="sessionId"
         @add-development="handleAddDevelopment"
+        @delete-development="handleDeleteDevelopment"
         @update-thread="handleUpdateThread"
         @set-entities="handleSetEntities"
       />

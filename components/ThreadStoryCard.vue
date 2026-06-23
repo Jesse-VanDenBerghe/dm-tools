@@ -11,13 +11,13 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   addDevelopment: [threadId: number, sessionId: number, content: string]
+  deleteDevelopment: [threadId: number, devId: number]
   updateThread: [id: number, updates: Record<string, unknown>]
   setEntities: [threadId: number, entities: { entityType: string; entitySlug: string }[]]
 }>()
 
 const expanded = ref(false)
 const newDevContent = ref('')
-const addingDev = ref(false)
 const showEntityPicker = ref(false)
 
 const statusLabel: Record<string, string> = {
@@ -29,10 +29,12 @@ const statusLabel: Record<string, string> = {
 function handleAddDev() {
   const content = newDevContent.value.trim()
   if (!content) return
-  addingDev.value = true
   emit('addDevelopment', props.thread.id, props.sessionId, content)
   newDevContent.value = ''
-  addingDev.value = false
+}
+
+function handleDeleteDev(devId: number) {
+  emit('deleteDevelopment', props.thread.id, devId)
 }
 
 function handleDevKeydown(e: KeyboardEvent) {
@@ -102,6 +104,9 @@ function conclude() {
         <div v-for="dev in developments" :key="dev.id" class="dev-entry">
           <span class="dev-session">Session {{ dev.sessionId }}</span>
           <span class="dev-content">{{ dev.content }}</span>
+          <button class="dev-delete-btn" @click="handleDeleteDev(dev.id)">
+            <Trash2 :size="11" />
+          </button>
         </div>
       </div>
 
@@ -112,12 +117,11 @@ function conclude() {
           v-model="newDevContent"
           class="dev-input"
           placeholder="Add what happened this session..."
-          :disabled="addingDev"
           @keydown="handleDevKeydown"
         />
         <button
           class="dev-add-btn"
-          :disabled="addingDev || !newDevContent.trim()"
+          :disabled="!newDevContent.trim()"
           @click="handleAddDev"
         >
           <Plus :size="12" />
@@ -326,6 +330,28 @@ function conclude() {
   display: flex;
   gap: 8px;
   align-items: baseline;
+}
+
+.dev-delete-btn {
+  background: none;
+  border: none;
+  cursor: pointer;
+  color: var(--text-muted);
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  opacity: 0;
+  transition: opacity var(--transition-fast), color var(--transition-fast);
+  flex-shrink: 0;
+  margin-left: auto;
+}
+
+.dev-entry:hover .dev-delete-btn {
+  opacity: 1;
+}
+
+.dev-delete-btn:hover {
+  color: var(--red);
 }
 
 .dev-session {

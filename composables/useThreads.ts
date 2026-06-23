@@ -41,10 +41,18 @@ export function useThreads() {
     return dev
   }
 
+  async function deleteDevelopment(threadId: number, devId: number) {
+    await api.del(`/api/threads/${threadId}/developments/${devId}`)
+    developments.value = {
+      ...developments.value,
+      [threadId]: (developments.value[threadId] ?? []).filter(d => d.id !== devId),
+    }
+  }
+
   async function setEntities(threadId: number, entities: { entityType: string; entitySlug: string }[]) {
     const result = await api.put<ThreadEntity[]>(`/api/threads/${threadId}/entities`, { entities })
     threadEntities.value = { ...threadEntities.value, [threadId]: result }
   }
 
-  return { threads, developments, threadEntities, refresh, createThread, updateThread, addDevelopment, setEntities }
+  return { threads, developments, threadEntities, refresh, createThread, updateThread, addDevelopment, deleteDevelopment, setEntities }
 }
