@@ -154,6 +154,11 @@ async function handleEndCombat() {
 async function handleUpdateCombatant(id: number, updates: Partial<{ currentHp: number; conditions: string; initiative: number }>) {
   await updateCombatant(id, updates, addEvent)
 }
+
+async function handleDeleteEvent(eventId: number) {
+  await api.del(`/api/sessions/${sessionId}/timeline/${eventId}`)
+  await refreshTimeline()
+}
 </script>
 
 <template>
@@ -232,6 +237,7 @@ async function handleUpdateCombatant(id: number, updates: Partial<{ currentHp: n
         <RunTimeline
           :events="events"
           @add-note="addFreeNote"
+          @delete-event="handleDeleteEvent"
         />
       </div>
     </div>

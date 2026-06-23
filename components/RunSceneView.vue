@@ -78,21 +78,23 @@ const beatsByAnchor = computed(() => {
 const bodySections = computed(() => {
   const body = props.sceneData.body ?? ''
   const lines = body.split('\n')
-  const sections: Array<{ header: string | null; content: string }> = []
+  const sections: Array<{ header: string | null; headerLine: string; bodyContent: string }> = []
   let currentHeader: string | null = null
+  let currentHeaderLine = ''
   let currentLines: string[] = []
 
   for (const line of lines) {
     const headerMatch = line.match(/^#{1,4}\s+(.+)/)
     if (headerMatch) {
-      sections.push({ header: currentHeader, content: currentLines.join('\n') })
+      sections.push({ header: currentHeader, headerLine: currentHeaderLine, bodyContent: currentLines.join('\n') })
       currentHeader = headerMatch[1].trim()
-      currentLines = [line]
+      currentHeaderLine = line
+      currentLines = []
     } else {
       currentLines.push(line)
     }
   }
-  sections.push({ header: currentHeader, content: currentLines.join('\n') })
+  sections.push({ header: currentHeader, headerLine: currentHeaderLine, bodyContent: currentLines.join('\n') })
   return sections
 })
 
@@ -138,18 +140,25 @@ function handleBeatUse(beatId: number, outcomeId?: number, customOutcome?: strin
     <!-- Scene body with inline beats -->
     <div class="scene-body">
       <template v-for="(section, i) in bodySections" :key="i">
-        <WikilinkBody v-if="section.content.trim()" :text="section.content" />
-        <div v-if="section.header && beatsByAnchor[section.header]?.length" class="beats-group">
-          <InlineBeat
-            v-for="beat in beatsByAnchor[section.header]"
-            :key="beat.id"
-            :beat="beat"
-            :outcomes="beatOutcomes[beat.id] ?? []"
-            :used="isBeatUsed(beat.id)"
-            :usage="getBeatUsage(beat.id)"
-            @use="handleBeatUse"
-          />
-        </div>
+        <template v-if="!section.header">
+          <WikilinkBody v-if="section.bodyContent.trim()" :text="section.bodyContent" />
+        </template>
+        <template v-else>
+          <WikilinkBody v-if="section.headerLine" :text="section.headerLine" />
+          <div v-if="beatsByAnchor[section.header]?.length" class="beats-group">
+            <InlineBeat
+              v-for="beat in beatsByAnchor[section.header]"
+              :key="beat.id"
+              :beat="beat"
+              :outcomes="beatOutcomes[beat.id] ?? []"
+              :used="isBeatUsed(beat.id)"
+              :usage="getBeatUsage(beat.id)"
+              @use="handleBeatUse"
+              @unuse="(id: number) => emit('beat-unused', id)"
+            />
+          </div>
+          <WikilinkBody v-if="section.bodyContent.trim()" :text="section.bodyContent" />
+        </template>
       </template>
     </div>
 

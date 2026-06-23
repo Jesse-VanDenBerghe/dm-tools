@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { ArrowLeft, ExternalLink, Trash2, Users, MapPin, Shield, Sword, ScrollText, Clapperboard } from '@lucide/vue'
+import { ArrowLeft, ExternalLink, Trash2, Users, MapPin, Shield, Sword, ScrollText, Clapperboard, Plus, GripVertical, Edit2 } from '@lucide/vue'
 import type { FunctionalComponent } from 'vue'
+import type { SceneBeat } from '~/server/utils/db'
 
 const ENTITY_TYPE_ICONS: Record<string, FunctionalComponent> = {
   npc: Users,
@@ -21,6 +22,146 @@ const entityColor = useEntityColor('scene')
 const { data: entity } = await useAsyncData(`scene-${slug}`, () =>
   api.get<{ data: Record<string, unknown>; body: string; slug: string; obsidianUri?: string }>(`/api/vault/scene/${slug}`)
 )
+
+const {
+  beats, beatOutcomes, sceneOutcomes,
+  createBeat, updateBeat, deleteBeat,
+  createBeatOutcome, deleteBeatOutcome,
+  createSceneOutcome, deleteSceneOutcome,
+  refresh: refreshBeats,
+} = useBeats(slug)
+
+onMounted(() => refreshBeats())
+
+const bodySections = computed(() => {
+  const body = entity.value?.body ?? ''
+  const lines = body.split('\n')
+  const sections: Array<{ header: string | null; headerLine: string; bodyContent: string }> = []
+  let currentHeader: string | null = null
+  let currentHeaderLine = ''
+  let currentLines: string[] = []
+  for (const line of lines) {
+    const headerMatch = line.match(/^#{1,4}\s+(.+)/)
+    if (headerMatch) {
+      sections.push({ header: currentHeader, headerLine: currentHeaderLine, bodyContent: currentLines.join('\n') })
+      currentHeader = headerMatch[1].trim()
+      currentHeaderLine = line
+      currentLines = []
+    } else {
+      currentLines.push(line)
+    }
+  }
+  sections.push({ header: currentHeader, headerLine: currentHeaderLine, bodyContent: currentLines.join('\n') })
+  return sections
+})
+
+function beatsForAnchor(anchor: string | null): SceneBeat[] {
+  return beats.value.filter(b => b.anchorHeader === anchor)
+}
+
+const outcomeInputs = reactive<Record<number, string>>({})
+const editingBeat = ref<SceneBeat | null>(null)
+
+const addingBeatAt = ref<string | null>(null)
+const newBeatDesc = ref('')
+
+function insertKey(anchor: string | null, position: 'top' | 'bottom'): string {
+  return `${anchor ?? '__top__'}::${position}`
+}
+
+function showAddBeat(key: string) {
+  if (addingBeatAt.value === key) {
+    addingBeatAt.value = null
+    newBeatDesc.value = ''
+    return
+  }
+  addingBeatAt.value = key
+  newBeatDesc.value = ''
+  nextTick(() => {
+    document.querySelector<HTMLInputElement>('.beat-add-input')?.focus()
+  })
+}
+
+function anchorFromKey(key: string): string | null {
+  const anchor = key.split('::')[0]
+  return anchor === '__top__' ? null : anchor
+}
+
+async function submitNewBeat() {
+  if (!newBeatDesc.value.trim() || addingBeatAt.value === null) return
+  const anchor = anchorFromKey(addingBeatAt.value)
+  const isTop = addingBeatAt.value.endsWith('::top')
+  const existing = beats.value.filter(b => b.anchorHeader === anchor)
+  const sortOrder = isTop ? 0 : existing.length
+  if (isTop && existing.length > 0) {
+    for (let i = 0; i < existing.length; i++) {
+      await updateBeat(existing[i].id, { sortOrder: i + 1 })
+    }
+  }
+  await createBeat({
+    description: newBeatDesc.value.trim(),
+    anchorHeader: anchor,
+    sortOrder,
+  })
+  newBeatDesc.value = ''
+  addingBeatAt.value = null
+}
+
+function cancelAddBeat() {
+  addingBeatAt.value = null
+  newBeatDesc.value = ''
+}
+
+const addingOutcome = ref(false)
+const newSceneOutcomeTitle = ref('')
+const newSceneOutcomeDesc = ref('')
+
+async function removeBeat(id: number) {
+  await deleteBeat(id)
+}
+
+function startEdit(beat: SceneBeat) {
+  editingBeat.value = { ...beat }
+}
+
+async function saveEdit() {
+  if (!editingBeat.value) return
+  await updateBeat(editingBeat.value.id, {
+    description: editingBeat.value.description,
+    anchorHeader: editingBeat.value.anchorHeader,
+  })
+  editingBeat.value = null
+}
+
+const headers = computed(() => {
+  return bodySections.value
+    .filter(s => s.header !== null)
+    .map(s => s.header!)
+})
+
+async function addOutcome(beatId: number) {
+  const text = (outcomeInputs[beatId] ?? '').trim()
+  if (!text) return
+  const outcomes = beatOutcomes.value[beatId] ?? []
+  await createBeatOutcome(beatId, { description: text, sortOrder: outcomes.length })
+  outcomeInputs[beatId] = ''
+}
+
+async function addSceneOutcomeEntry() {
+  if (!newSceneOutcomeTitle.value.trim()) return
+  await createSceneOutcome({
+    title: newSceneOutcomeTitle.value.trim(),
+    description: newSceneOutcomeDesc.value.trim() || undefined,
+    sortOrder: sceneOutcomes.value.length,
+  })
+  newSceneOutcomeTitle.value = ''
+  newSceneOutcomeDesc.value = ''
+  addingOutcome.value = false
+}
+
+async function removeSceneOutcome(id: number) {
+  await deleteSceneOutcome(id)
+}
 
 const resolvedEntities = ref<Record<string, { entityType: string; slug: string }>>({})
 
@@ -153,15 +294,153 @@ async function confirmDelete() {
       <!-- Transition divider -->
       <div class="body-divider" />
 
-      <!-- Body content -->
+      <!-- Body content with inline beats -->
       <div v-if="entity.body" class="body-content">
-        <WikilinkBody :text="entity.body" />
+        <template v-for="(section, i) in bodySections" :key="i">
+          <!-- First section (no header): intro content + top beats -->
+          <template v-if="!section.header">
+            <WikilinkBody v-if="section.bodyContent.trim()" :text="section.bodyContent" />
+
+            <div class="beat-insert-point" @click="showAddBeat(insertKey(null, 'top'))">
+              <span class="insert-icon"><Plus :size="11" /></span>
+            </div>
+            <Transition name="fade">
+              <div v-if="addingBeatAt === insertKey(null, 'top')" class="beat-add-form">
+                <input v-model="newBeatDesc" class="beat-add-input" placeholder="Beat description..." @keydown.enter="submitNewBeat" @keydown.escape="cancelAddBeat" />
+                <button class="beat-add-submit" @click="submitNewBeat"><Plus :size="12" /></button>
+              </div>
+            </Transition>
+
+            <div v-if="beatsForAnchor(null).length" class="inline-beats-group">
+              <div v-for="beat in beatsForAnchor(null)" :key="beat.id" class="edit-beat-item">
+                <div class="edit-beat-row">
+                  <GripVertical :size="12" class="drag-handle" />
+                  <span class="edit-beat-text">{{ beat.description }}</span>
+                  <button class="icon-btn" @click="startEdit(beat)"><Edit2 :size="12" /></button>
+                  <button class="icon-btn danger" @click="removeBeat(beat.id)"><Trash2 :size="12" /></button>
+                </div>
+                <div v-if="(beatOutcomes[beat.id] ?? []).length" class="edit-beat-outcomes">
+                  <span v-for="o in beatOutcomes[beat.id]" :key="o.id" class="outcome-tag">
+                    {{ o.description }}
+                    <button class="outcome-remove" @click="deleteBeatOutcome(beat.id, o.id)">&times;</button>
+                  </span>
+                </div>
+                <div class="edit-beat-outcome-add">
+                  <input :value="outcomeInputs[beat.id] ?? ''" class="outcome-input" placeholder="Add outcome..." @input="e => outcomeInputs[beat.id] = (e.target as HTMLInputElement).value" @keydown.enter="addOutcome(beat.id)" />
+                </div>
+              </div>
+            </div>
+
+            <div class="beat-insert-point" @click="showAddBeat(insertKey(null, 'bottom'))">
+              <span class="insert-icon"><Plus :size="11" /></span>
+            </div>
+            <Transition name="fade">
+              <div v-if="addingBeatAt === insertKey(null, 'bottom')" class="beat-add-form">
+                <input v-model="newBeatDesc" class="beat-add-input" placeholder="Beat description..." @keydown.enter="submitNewBeat" @keydown.escape="cancelAddBeat" />
+                <button class="beat-add-submit" @click="submitNewBeat"><Plus :size="12" /></button>
+              </div>
+            </Transition>
+          </template>
+
+          <!-- Sections with headers -->
+          <template v-else>
+            <!-- Render header line -->
+            <WikilinkBody v-if="section.headerLine" :text="section.headerLine" />
+
+            <!-- Insert point right under header -->
+            <div class="beat-insert-point" @click="showAddBeat(insertKey(section.header, 'top'))">
+              <span class="insert-icon"><Plus :size="11" /></span>
+            </div>
+            <Transition name="fade">
+              <div v-if="addingBeatAt === insertKey(section.header, 'top')" class="beat-add-form">
+                <input v-model="newBeatDesc" class="beat-add-input" placeholder="Beat description..." @keydown.enter="submitNewBeat" @keydown.escape="cancelAddBeat" />
+                <button class="beat-add-submit" @click="submitNewBeat"><Plus :size="12" /></button>
+              </div>
+            </Transition>
+
+            <!-- Existing beats -->
+            <div v-if="beatsForAnchor(section.header).length" class="inline-beats-group">
+              <div v-for="beat in beatsForAnchor(section.header)" :key="beat.id" class="edit-beat-item">
+                <div class="edit-beat-row">
+                  <GripVertical :size="12" class="drag-handle" />
+                  <span class="edit-beat-text">{{ beat.description }}</span>
+                  <button class="icon-btn" @click="startEdit(beat)"><Edit2 :size="12" /></button>
+                  <button class="icon-btn danger" @click="removeBeat(beat.id)"><Trash2 :size="12" /></button>
+                </div>
+                <div v-if="(beatOutcomes[beat.id] ?? []).length" class="edit-beat-outcomes">
+                  <span v-for="o in beatOutcomes[beat.id]" :key="o.id" class="outcome-tag">
+                    {{ o.description }}
+                    <button class="outcome-remove" @click="deleteBeatOutcome(beat.id, o.id)">&times;</button>
+                  </span>
+                </div>
+                <div class="edit-beat-outcome-add">
+                  <input :value="outcomeInputs[beat.id] ?? ''" class="outcome-input" placeholder="Add outcome..." @input="e => outcomeInputs[beat.id] = (e.target as HTMLInputElement).value" @keydown.enter="addOutcome(beat.id)" />
+                </div>
+              </div>
+            </div>
+
+            <!-- Section body content -->
+            <WikilinkBody v-if="section.bodyContent.trim()" :text="section.bodyContent" />
+
+            <!-- Insert point after content -->
+            <div class="beat-insert-point" @click="showAddBeat(insertKey(section.header, 'bottom'))">
+              <span class="insert-icon"><Plus :size="11" /></span>
+            </div>
+            <Transition name="fade">
+              <div v-if="addingBeatAt === insertKey(section.header, 'bottom')" class="beat-add-form">
+                <input v-model="newBeatDesc" class="beat-add-input" placeholder="Beat description..." @keydown.enter="submitNewBeat" @keydown.escape="cancelAddBeat" />
+                <button class="beat-add-submit" @click="submitNewBeat"><Plus :size="12" /></button>
+              </div>
+            </Transition>
+          </template>
+        </template>
       </div>
 
-      <!-- Beat editor -->
-      <section class="beat-section">
-        <BeatEditor :scene-slug="slug" :scene-body="entity?.body ?? ''" />
+      <!-- Scene Outcomes -->
+      <section class="outcomes-section">
+        <h3 class="outcomes-title">Scene Outcomes</h3>
+        <p class="outcomes-hint">Predefined outcomes for when this scene is deactivated during a session.</p>
+
+        <div v-for="outcome in sceneOutcomes" :key="outcome.id" class="outcome-item">
+          <span class="outcome-item-title">{{ outcome.title }}</span>
+          <span v-if="outcome.description" class="outcome-item-desc">{{ outcome.description }}</span>
+          <button class="icon-btn danger" @click="removeSceneOutcome(outcome.id)"><Trash2 :size="12" /></button>
+        </div>
+
+        <div v-if="addingOutcome" class="outcome-add-form">
+          <input v-model="newSceneOutcomeTitle" class="outcome-form-input" placeholder="Outcome title..." />
+          <input v-model="newSceneOutcomeDesc" class="outcome-form-input" placeholder="Description (optional)..." />
+          <div class="outcome-add-actions">
+            <button class="save-btn" @click="addSceneOutcomeEntry">Add</button>
+            <button class="cancel-edit-btn" @click="addingOutcome = false">Cancel</button>
+          </div>
+        </div>
+        <button v-else class="add-outcome-btn" @click="addingOutcome = true">
+          <Plus :size="12" /> Add Outcome
+        </button>
       </section>
+
+      <!-- Edit beat overlay -->
+      <Teleport to="body">
+        <Transition name="fade">
+          <div v-if="editingBeat" class="edit-overlay" @click.self="editingBeat = null">
+            <div class="edit-panel">
+              <h3>Edit Beat</h3>
+              <label class="edit-label">Description</label>
+              <textarea v-model="editingBeat.description" class="edit-textarea" rows="3" />
+              <label class="edit-label">Anchor</label>
+              <select v-model="editingBeat.anchorHeader" class="edit-select">
+                <option :value="null">Top of scene</option>
+                <option v-for="h in headers" :key="h" :value="h">After: {{ h }}</option>
+              </select>
+              <div class="edit-actions">
+                <button class="save-btn" @click="saveEdit">Save</button>
+                <button class="cancel-edit-btn" @click="editingBeat = null">Cancel</button>
+              </div>
+            </div>
+          </div>
+        </Transition>
+      </Teleport>
 
       <!-- Attachments -->
       <div v-if="entity.data.image" class="attachments">
@@ -352,12 +631,290 @@ async function confirmDelete() {
   background: linear-gradient(90deg, rgba(208, 152, 92, 0.2), transparent 50%);
 }
 
-/* Beat editor */
-.beat-section {
+/* Hover insert points */
+.beat-insert-point {
+  position: relative;
+  height: 22px;
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+}
+.beat-insert-point::before,
+.beat-insert-point::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  height: 1px;
+  opacity: 0;
+  transition: opacity var(--transition-base);
+  pointer-events: none;
+}
+.beat-insert-point::before {
+  left: 0;
+  right: calc(50% + 14px);
+  background: linear-gradient(90deg, transparent, rgba(208, 152, 92, 0.45));
+}
+.beat-insert-point::after {
+  left: calc(50% + 14px);
+  right: 0;
+  background: linear-gradient(90deg, rgba(208, 152, 92, 0.45), transparent);
+}
+.beat-insert-point:hover::before,
+.beat-insert-point:hover::after { opacity: 1; }
+
+.insert-icon {
+  position: relative;
+  z-index: 1;
+  margin: 0 auto;
+  background: var(--bg-primary);
+  color: var(--accent);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2px 10px;
+  opacity: 0;
+  transition: opacity var(--transition-base);
+}
+.beat-insert-point:hover .insert-icon { opacity: 0.5; }
+.beat-insert-point:hover:active .insert-icon { opacity: 1; }
+
+/* Add beat form (expanded from insert point) */
+.beat-add-form {
+  display: flex;
+  gap: 6px;
+  margin: 4px 0 8px;
+  padding-left: 12px;
+  border-left: 2px solid rgba(208, 152, 92, 0.3);
+}
+.beat-add-input {
+  flex: 1;
+  background: var(--bg-tertiary);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  color: var(--text-primary);
+  font-size: 12px;
+  padding: 6px 10px;
+  font-family: inherit;
+  outline: none;
+}
+.beat-add-input:focus { border-color: var(--accent); }
+.beat-add-submit {
+  background: none;
+  border: none;
+  color: var(--accent);
+  padding: 4px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  opacity: 0.7;
+  transition: opacity var(--transition-fast);
+}
+.beat-add-submit:hover { opacity: 1; }
+
+/* Inline beats group */
+.inline-beats-group {
+  margin: 6px 0;
+  padding-left: 12px;
+  border-left: 2px solid rgba(208, 152, 92, 0.2);
+}
+
+.edit-beat-item {
+  margin-bottom: 4px;
+}
+
+.edit-beat-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+  background: var(--accent-bg);
+  transition: background var(--transition-fast);
+}
+.edit-beat-row:hover { background: rgba(208, 152, 92, 0.1); }
+
+.drag-handle { color: var(--text-muted); cursor: grab; flex-shrink: 0; }
+.edit-beat-text { flex: 1; font-size: 13px; color: var(--text-primary); }
+
+.icon-btn {
+  background: none;
+  border: none;
+  color: var(--text-muted);
+  cursor: pointer;
+  padding: 2px;
+  border-radius: 3px;
+  flex-shrink: 0;
+}
+.icon-btn:hover { color: var(--text-primary); }
+.icon-btn.danger:hover { color: var(--red); }
+
+.edit-beat-outcomes {
+  display: flex; flex-wrap: wrap; gap: 4px;
+  margin-top: 4px; padding-left: 26px;
+}
+.outcome-tag {
+  font-size: 11px;
+  padding: 2px 8px;
+  background: var(--bg-tertiary);
+  border-radius: 3px;
+  color: var(--text-muted);
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.outcome-remove {
+  background: none; border: none; color: var(--text-muted);
+  cursor: pointer; font-size: 13px; padding: 0; line-height: 1;
+}
+.outcome-remove:hover { color: var(--red); }
+
+.edit-beat-outcome-add {
+  margin-top: 3px; padding-left: 26px;
+}
+.outcome-input {
+  width: 100%;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 3px;
+  color: var(--text-primary);
+  font-size: 11px;
+  padding: 3px 8px;
+  font-family: inherit;
+  outline: none;
+  box-sizing: border-box;
+}
+.outcome-input:focus { border-color: var(--accent); background: var(--bg-tertiary); }
+
+/* Scene outcomes */
+.outcomes-section {
   margin-top: 24px;
   padding-top: 24px;
-  border-top: 1px solid var(--border);
+  position: relative;
 }
+.outcomes-section::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 1px;
+  background: linear-gradient(90deg, rgba(208, 152, 92, 0.25), transparent 70%);
+}
+.outcomes-title {
+  font-family: var(--font-display);
+  font-size: 15px;
+  font-weight: 400;
+  color: var(--accent);
+  margin: 0 0 4px;
+}
+.outcomes-hint { font-size: 12px; color: var(--text-muted); margin: 0 0 10px; }
+
+.outcome-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 0;
+}
+.outcome-item-title { font-size: 13px; color: var(--text-primary); flex: 1; }
+.outcome-item-desc { font-size: 11px; color: var(--text-muted); }
+
+.outcome-add-form { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; }
+.outcome-add-form .outcome-form-input {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 5px 8px;
+  background: var(--bg-tertiary);
+  color: var(--text-primary);
+  font-size: 12px;
+  font-family: inherit;
+  outline: none;
+}
+.outcome-add-form .outcome-form-input:focus { border-color: var(--accent); }
+.outcome-add-actions { display: flex; gap: 6px; }
+.save-btn {
+  background: none;
+  border: none;
+  color: var(--accent);
+  font-size: 11px;
+  padding: 4px 10px;
+  cursor: pointer;
+}
+.save-btn:hover { text-decoration: underline; }
+.cancel-edit-btn {
+  background: none;
+  border: none;
+  color: var(--text-muted);
+  font-size: 11px;
+  padding: 4px 10px;
+  cursor: pointer;
+}
+
+.add-outcome-btn {
+  background: none;
+  border: none;
+  color: var(--text-muted);
+  font-size: 12px;
+  padding: 8px 0;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  transition: color var(--transition-fast);
+}
+.add-outcome-btn:hover { color: var(--accent); }
+
+/* Edit overlay */
+.edit-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.6);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 1000;
+}
+.edit-panel {
+  background: var(--bg-secondary);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: 20px;
+  width: 400px;
+  max-width: 90vw;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.edit-panel h3 { font-family: var(--font-display); font-size: 16px; color: var(--text-primary); margin: 0; }
+.edit-label { font-size: 11px; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.5px; }
+.edit-textarea {
+  width: 100%;
+  background: var(--bg-tertiary);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  color: var(--text-primary);
+  font-size: 13px;
+  padding: 8px;
+  font-family: inherit;
+  resize: none;
+  outline: none;
+  box-sizing: border-box;
+}
+.edit-textarea:focus { border-color: var(--accent); }
+.edit-select {
+  width: 100%;
+  background: var(--bg-tertiary);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  color: var(--text-primary);
+  font-size: 13px;
+  padding: 6px 8px;
+  font-family: inherit;
+  outline: none;
+}
+.edit-actions { display: flex; gap: 6px; margin-top: 4px; }
+
+.fade-enter-active, .fade-leave-active { transition: opacity 0.15s; }
+.fade-enter-from, .fade-leave-to { opacity: 0; }
 
 /* Attachments */
 .attachments { margin-top: 32px; }

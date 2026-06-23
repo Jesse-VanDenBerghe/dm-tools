@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Play, Square, Swords, CheckCircle, MessageSquare, Zap, Clock } from '@lucide/vue'
+import { Play, Square, Swords, CheckCircle, MessageSquare, Zap, Clock, Trash2 } from '@lucide/vue'
 import type { TimelineEvent } from '~/server/utils/db'
 
 const props = defineProps<{
@@ -8,10 +8,27 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   'add-note': [content: string]
+  'delete-event': [eventId: number]
 }>()
 
 const noteInput = ref('')
 const timelineEnd = ref<HTMLElement | null>(null)
+const confirmingDelete = ref<number | null>(null)
+
+function requestDelete(eventId: number) {
+  confirmingDelete.value = eventId
+}
+
+function confirmDelete() {
+  if (confirmingDelete.value !== null) {
+    emit('delete-event', confirmingDelete.value)
+    confirmingDelete.value = null
+  }
+}
+
+function cancelDelete() {
+  confirmingDelete.value = null
+}
 
 const EVENT_STYLES: Record<string, { icon: unknown; colorClass: string }> = {
   scene_activated: { icon: Play, colorClass: 'event-scene-active' },
@@ -71,9 +88,25 @@ onMounted(() => {
         <span class="event-time">{{ formatTime(event.createdAt) }}</span>
         <component :is="getStyle(event.eventType).icon" :size="13" class="event-icon" />
         <span class="event-content">{{ event.content }}</span>
+        <button class="event-delete" @click="requestDelete(event.id)"><Trash2 :size="11" /></button>
       </div>
       <div ref="timelineEnd" />
     </div>
+
+    <!-- Delete confirmation -->
+    <Teleport to="body">
+      <Transition name="fade">
+        <div v-if="confirmingDelete !== null" class="confirm-overlay" @click.self="cancelDelete">
+          <div class="confirm-dialog">
+            <p class="confirm-msg">Delete this timeline entry?</p>
+            <div class="confirm-actions">
+              <button class="confirm-yes" @click="confirmDelete">Delete</button>
+              <button class="confirm-no" @click="cancelDelete">Cancel</button>
+            </div>
+          </div>
+        </div>
+      </Transition>
+    </Teleport>
 
     <div class="timeline-input">
       <input
@@ -201,6 +234,65 @@ onMounted(() => {
 }
 .note-submit:disabled { opacity: 0.4; cursor: default; }
 .note-submit:not(:disabled):hover { color: var(--accent); }
+
+.event-delete {
+  background: none;
+  border: none;
+  color: var(--text-muted);
+  cursor: pointer;
+  padding: 2px;
+  flex-shrink: 0;
+  opacity: 0;
+  transition: opacity var(--transition-fast), color var(--transition-fast);
+}
+.timeline-event:hover .event-delete { opacity: 1; }
+.event-delete:hover { color: var(--red); }
+
+.confirm-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.5);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 1000;
+}
+.confirm-dialog {
+  background: var(--bg-secondary);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 20px;
+  min-width: 240px;
+  text-align: center;
+}
+.confirm-msg {
+  font-size: 13px;
+  color: var(--text-primary);
+  margin: 0 0 16px;
+}
+.confirm-actions {
+  display: flex;
+  justify-content: center;
+  gap: 10px;
+}
+.confirm-yes {
+  background: none;
+  border: none;
+  color: var(--red);
+  font-size: 12px;
+  padding: 6px 14px;
+  cursor: pointer;
+  transition: opacity var(--transition-fast);
+}
+.confirm-yes:hover { opacity: 0.7; }
+.confirm-no {
+  background: none;
+  border: none;
+  color: var(--text-muted);
+  font-size: 12px;
+  padding: 6px 14px;
+  cursor: pointer;
+}
 
 .fade-enter-active, .fade-leave-active { transition: opacity 0.1s; }
 .fade-enter-from, .fade-leave-to { opacity: 0; }

@@ -4,7 +4,7 @@ export default defineEventHandler(async (event) => {
   const db = event.context.db as Database
   const id = Number(getRouterParam(event, 'id'))
   const body = await readBody(event)
-  const { eventType, content, entityRef } = body
+  const { eventType, content, entityRef, beatId } = body
 
   if (!eventType || !content) {
     throw createError({
@@ -17,5 +17,6 @@ export default defineEventHandler(async (event) => {
     eventType,
     content,
     entityRef,
+    beatId,
   })
 })
