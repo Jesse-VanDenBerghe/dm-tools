@@ -93,6 +93,12 @@ export function useBeats(sceneSlug: Ref<string> | string, sessionId?: number) {
     return usage
   }
 
+  async function unmarkUsed(beatId: number) {
+    if (!sessionId) return
+    await api.del(`/api/sessions/${sessionId}/beat-usage/${beatId}`)
+    beatUsage.value = beatUsage.value.filter(u => u.beatId !== beatId)
+  }
+
   function isUsed(beatId: number): boolean {
     return beatUsage.value.some(u => u.beatId === beatId)
   }
@@ -106,7 +112,7 @@ export function useBeats(sceneSlug: Ref<string> | string, sessionId?: number) {
     createBeat, updateBeat, deleteBeat,
     createBeatOutcome, updateBeatOutcome, deleteBeatOutcome,
     createSceneOutcome, updateSceneOutcome, deleteSceneOutcome,
-    markUsed, isUsed, getUsage,
+    markUsed, unmarkUsed, isUsed, getUsage,
     refresh,
   }
 }

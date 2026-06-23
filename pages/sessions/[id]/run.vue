@@ -17,7 +17,7 @@ const { state: combatState, combatants, startCombat, endCombat, advanceTurn, add
 const { activeSceneSlug, sceneData, linkedEntities, activateScene, deactivateScene, refresh: refreshScene } = useActiveScene(sessionId)
 
 const beatsSlug = computed(() => activeSceneSlug.value ?? '')
-const { beats, beatOutcomes, sceneOutcomes, beatUsage, markUsed, refresh: refreshBeats } = useBeats(beatsSlug, sessionId)
+const { beats, beatOutcomes, sceneOutcomes, beatUsage, markUsed, unmarkUsed, refresh: refreshBeats } = useBeats(beatsSlug, sessionId)
 
 const { blocks: flowBlocks, refresh: refreshFlow } = useSessionFlow(sessionId)
 
@@ -121,6 +121,11 @@ async function handleBeatUsed(beatId: number, outcomeId?: number, customOutcome?
   }
 }
 
+async function handleBeatUnused(beatId: number) {
+  await unmarkUsed(beatId)
+  await refreshTimeline()
+}
+
 async function handleEntityAction(payload: { eventType: string; content: string; entityRef: string }) {
   await addEvent(payload)
   // Track recently used entities (keep last 6, deduplicated by entityRef)
@@ -190,6 +195,7 @@ async function handleUpdateCombatant(id: number, updates: Partial<{ currentHp: n
             :scene-outcomes="sceneOutcomes"
             @entity-action="handleEntityAction"
             @beat-used="handleBeatUsed"
+            @beat-unused="handleBeatUnused"
             @deactivate="handleDeactivateScene"
             @cancel="handleCancelScene"
           />

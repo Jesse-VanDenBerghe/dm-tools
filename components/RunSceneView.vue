@@ -26,6 +26,7 @@ const props = defineProps<{
 const emit = defineEmits<{
   'entity-action': [payload: { eventType: string; content: string; entityRef: string }]
   'beat-used': [beatId: number, outcomeId?: number, customOutcome?: string]
+  'beat-unused': [beatId: number]
   deactivate: [outcome: string]
   cancel: []
   search: []
@@ -130,6 +131,7 @@ function handleBeatUse(beatId: number, outcomeId?: number, customOutcome?: strin
         :used="isBeatUsed(beat.id)"
         :usage="getBeatUsage(beat.id)"
         @use="handleBeatUse"
+        @unuse="(id: number) => emit('beat-unused', id)"
       />
     </div>
 

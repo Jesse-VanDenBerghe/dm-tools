@@ -11,6 +11,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   use: [beatId: number, outcomeId?: number, customOutcome?: string]
+  unuse: [beatId: number]
 }>()
 
 const expanded = ref(false)
@@ -29,6 +30,10 @@ const resolvedOutcome = computed(() => {
 })
 
 function handleSimpleUse() {
+  if (props.used) {
+    emit('unuse', props.beat.id)
+    return
+  }
   if (isOutcomeBeat.value) {
     expanded.value = !expanded.value
   } else {

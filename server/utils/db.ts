@@ -158,6 +158,7 @@ export interface Database {
   deleteSceneOutcome(id: number): void
 
   markBeatUsed(sessionId: number, input: { beatId: number; outcomeId?: number; customOutcome?: string }): SessionBeatUsage
+  deleteBeatUsage(sessionId: number, beatId: number): void
   getBeatUsage(sessionId: number): SessionBeatUsage[]
 
   createFlowBlock(sessionId: number, input: { blockType: string; sceneSlug?: string; content?: string; sortOrder: number }): SessionFlowBlock
@@ -711,6 +712,10 @@ export function createDatabase(dbPath: string): Database {
       const stmt = sqlite.prepare('INSERT OR REPLACE INTO session_beat_usage (session_id, beat_id, outcome_id, custom_outcome) VALUES (?, ?, ?, ?)')
       stmt.run(sessionId, beatId, outcomeId ?? null, customOutcome ?? null)
       return mapBeatUsage(sqlite.prepare('SELECT * FROM session_beat_usage WHERE session_id = ? AND beat_id = ?').get(sessionId, beatId) as Record<string, unknown>)
+    },
+
+    deleteBeatUsage(sessionId, beatId) {
+      sqlite.prepare('DELETE FROM session_beat_usage WHERE session_id = ? AND beat_id = ?').run(sessionId, beatId)
     },
 
     getBeatUsage(sessionId) {
