@@ -6,6 +6,10 @@ const sessionId = Number(route.params.id)
 const { data: session } = await useAsyncData(`session-${sessionId}`, () =>
   api.get<Record<string, unknown>>(`/api/sessions/${sessionId}`)
 )
+
+const { step, steps, goToStep, loadRecap } = useRecap(sessionId)
+
+onMounted(() => loadRecap())
 </script>
 
 <template>
@@ -20,41 +24,103 @@ const { data: session } = await useAsyncData(`session-${sessionId}`, () =>
       </div>
     </Teleport>
 
-    <div class="placeholder-section">
-      <h2>Session Summary</h2>
-      <p class="placeholder">Write or edit a session summary. AI generation coming in a future update.</p>
+    <RecapStepNav :current-step="step" :steps="steps" @navigate="goToStep($event as any)" />
+
+    <div class="recap-content">
+      <RecapTimelineStep v-if="step === 'timeline'" :session-id="sessionId" />
+      <RecapSummaryStep v-if="step === 'summary'" :session-id="sessionId" />
+      <RecapThreadsStep v-if="step === 'threads'" :session-id="sessionId" />
+      <RecapWorldStep v-if="step === 'world'" :session-id="sessionId" />
     </div>
 
-    <div class="placeholder-section">
-      <h2>World State Updates</h2>
-      <p class="placeholder">Review entities referenced during play and update their states.</p>
-    </div>
-
-    <div class="placeholder-section">
-      <h2>Thread Management</h2>
-      <p class="placeholder">Resolve completed threads, flag new ones for next session.</p>
-    </div>
-
-    <div class="placeholder-section">
-      <h2>Save to Vault</h2>
-      <p class="placeholder">Save the session record to the Obsidian vault.</p>
+    <div class="recap-footer">
+      <button
+        v-if="step !== 'timeline'"
+        class="nav-btn dim"
+        @click="goToStep(steps[steps.indexOf(step) - 1] as any)"
+      >
+        &lt; {{ steps[steps.indexOf(step) - 1] }}
+      </button>
+      <span v-else />
+      <button
+        v-if="step !== 'world'"
+        class="nav-btn primary"
+        @click="goToStep(steps[steps.indexOf(step) + 1] as any)"
+      >
+        Next: {{ steps[steps.indexOf(step) + 1] }} &gt;
+      </button>
     </div>
   </div>
 </template>
 
 <style scoped>
-.recap-page { padding: 28px; max-width: 860px; display: flex; flex-direction: column; gap: 14px; }
-.topbar-left { position: absolute; left: 20px; top: 50%; transform: translateY(-50%); }
-.topbar-center { display: flex; flex-direction: column; align-items: center; flex: 1; }
-.topbar-eyebrow { font-size: 9px; text-transform: uppercase; letter-spacing: 3px; color: var(--accent); opacity: 0.6; }
-.topbar-h1 { font-family: var(--font-display); font-size: 24px; font-weight: 400; color: var(--text-primary); margin: 0; letter-spacing: 0.5px; }
-.placeholder-section {
-  background: var(--bg-secondary); border: 1px solid var(--border);
-  border-radius: var(--radius-lg); padding: 22px;
+.recap-page {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
 }
-.placeholder-section h2 {
-  font-family: var(--font-display); font-size: 16px; font-weight: 400;
-  color: var(--accent); margin-bottom: 8px;
+
+/* Topbar */
+.topbar-left {
+  position: absolute;
+  left: 20px;
+  top: 50%;
+  transform: translateY(-50%);
 }
-.placeholder { color: var(--text-muted); font-size: 13px; font-style: italic; }
+.topbar-center {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  flex: 1;
+}
+.topbar-eyebrow {
+  font-size: 9px;
+  text-transform: uppercase;
+  letter-spacing: 3px;
+  color: var(--accent);
+  opacity: 0.6;
+}
+.topbar-h1 {
+  font-family: var(--font-display);
+  font-size: 24px;
+  font-weight: 400;
+  color: var(--text-primary);
+  margin: 0;
+  letter-spacing: 0.5px;
+}
+
+/* Content */
+.recap-content {
+  flex: 1;
+  overflow-y: auto;
+  padding: 20px 28px;
+  max-width: 860px;
+  width: 100%;
+  margin: 0 auto;
+}
+
+/* Footer nav */
+.recap-footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 10px 28px;
+  border-top: 1px solid var(--border);
+}
+.nav-btn {
+  font-size: 12px;
+  padding: 6px 16px;
+  border-radius: var(--radius-md);
+  background: none;
+  border: none;
+  cursor: pointer;
+  transition: all var(--transition-fast);
+}
+.nav-btn.primary {
+  background: rgba(208, 152, 92, 0.12);
+  color: var(--accent);
+}
+.nav-btn.primary:hover { background: rgba(208, 152, 92, 0.2); }
+.nav-btn.dim { color: var(--text-muted); }
+.nav-btn.dim:hover { color: var(--text-secondary); }
 </style>
