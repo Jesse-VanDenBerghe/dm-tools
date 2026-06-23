@@ -1,13 +1,396 @@
 <script setup lang="ts">
-defineProps<{ sessionId: number }>()
+import { MessageSquare, Loader2 } from '@lucide/vue'
+import type { TimelineEventEntity } from '~/server/utils/db'
+
+const props = defineProps<{ sessionId: number }>()
+
+const api = useApi()
+const router = useRouter()
+const { toggle, createConversation, sendMessage, state: aiState, onDataChanged } = useAiChat()
+const { events, eventEntities, refresh: refreshTimeline } = useRecapTimeline(props.sessionId)
+const { playerRecap, stateSnapshot, load: loadSummary } = useRecapSummary(props.sessionId)
+
+onMounted(async () => {
+  await Promise.all([refreshTimeline(), loadSummary()])
+  await refreshProposals()
+})
+
+// --- Entity reference list ---
+
+interface EntityRef {
+  entityType: string
+  entitySlug: string
+  count: number
+}
+
+interface EntityGroup {
+  type: string
+  entities: EntityRef[]
+}
+
+const entityRefs = computed<EntityRef[]>(() => {
+  const map = new Map<string, EntityRef>()
+  for (const entities of Object.values(eventEntities.value)) {
+    for (const e of entities as TimelineEventEntity[]) {
+      const key = `${e.entityType}::${e.entitySlug}`
+      const existing = map.get(key)
+      if (existing) {
+        existing.count++
+      } else {
+        map.set(key, { entityType: e.entityType, entitySlug: e.entitySlug, count: 1 })
+      }
+    }
+  }
+  return Array.from(map.values()).sort((a, b) => a.entityType.localeCompare(b.entityType) || a.entitySlug.localeCompare(b.entitySlug))
+})
+
+const entityGroups = computed<EntityGroup[]>(() => {
+  const groups = new Map<string, EntityRef[]>()
+  for (const ref of entityRefs.value) {
+    const list = groups.get(ref.entityType) ?? []
+    list.push(ref)
+    groups.set(ref.entityType, list)
+  }
+  return Array.from(groups.entries()).map(([type, entities]) => ({ type, entities }))
+})
+
+function getEntityColor(type: string) {
+  return useEntityColor(type).value
+}
+
+// --- Proposals ---
+
+interface AiProposal {
+  id: number
+  entityType: string
+  slug: string
+  changes: string
+  reasoning: string
+  status: string
+}
+
+const proposals = ref<AiProposal[]>([])
+
+async function refreshProposals() {
+  try {
+    proposals.value = await api.get<AiProposal[]>('/api/ai/proposals?status=pending')
+  } catch {
+    proposals.value = []
+  }
+}
+
+onDataChanged(() => refreshProposals())
+
+// --- Launch Quill ---
+
+const isLaunchingQuill = ref(false)
+
+async function launchQuill() {
+  isLaunchingQuill.value = true
+  try {
+    const label = `Session ${props.sessionId} World Updates`
+    await createConversation(label)
+
+    const activeEvents = events.value.filter(e => !e.deleted)
+    const timelineText = activeEvents.map(e => `- ${e.editedContent ?? e.content}`).join('\n')
+
+    const contextMessage = [
+      `Context for Session ${props.sessionId} world update review:`,
+      '',
+      '## Cleaned Timeline',
+      timelineText || '(no timeline events)',
+      '',
+      '## Player Recap',
+      playerRecap.value || '(not written)',
+      '',
+      '## State Snapshot',
+      stateSnapshot.value || '(not written)',
+      '',
+      'Please review the entities referenced in this session and propose any relevant world updates using the propose_entity_update tool.',
+    ].join('\n')
+
+    toggle()
+    await sendMessage(contextMessage)
+  } finally {
+    isLaunchingQuill.value = false
+  }
+}
+
+// --- Finish session dialog ---
+
+const showFinishDialog = ref(false)
+
+const activeEventCount = computed(() => events.value.filter(e => !e.deleted).length)
+const acceptedProposalCount = computed(() => proposals.value.filter(p => p.status === 'accepted').length)
+
+const dialogSummary = computed(() => ({
+  playerRecapSnippet: playerRecap.value ? playerRecap.value.slice(0, 80) + (playerRecap.value.length > 80 ? '...' : '') : '',
+  timelineEventCount: activeEventCount.value,
+  newThreads: 0,
+  developmentsAdded: 0,
+  threadsConcluded: 0,
+  proposalsApplied: acceptedProposalCount.value,
+}))
+
+const isFinishing = ref(false)
+
+async function handleFinish() {
+  isFinishing.value = true
+  try {
+    await api.post(`/api/sessions/${props.sessionId}/finish`, {})
+    router.push('/sessions')
+  } finally {
+    isFinishing.value = false
+    showFinishDialog.value = false
+  }
+}
 </script>
 
 <template>
-  <div class="step-placeholder">
-    <p class="placeholder-text">World state updates -- coming soon.</p>
+  <div class="world-step">
+    <!-- Entity reference list -->
+    <div class="section">
+      <div class="section-label">Entities Referenced This Session</div>
+      <div v-if="entityGroups.length === 0" class="empty-hint">
+        No entities were tagged in the timeline.
+      </div>
+      <div v-else class="entity-groups">
+        <div v-for="group in entityGroups" :key="group.type" class="entity-group">
+          <div class="group-type-label" :style="{ color: getEntityColor(group.type).color }">
+            {{ group.type }}
+          </div>
+          <div class="entity-list">
+            <div v-for="ref in group.entities" :key="ref.entitySlug" class="entity-row">
+              <span
+                class="entity-dot"
+                :style="{ background: getEntityColor(ref.entityType).color }"
+              />
+              <span class="entity-name">{{ ref.entitySlug.replace(/-/g, ' ') }}</span>
+              <span class="entity-count">x{{ ref.count }}</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Quill launcher -->
+    <div class="quill-bar">
+      <button
+        class="quill-btn"
+        :disabled="isLaunchingQuill || aiState.isStreaming"
+        @click="launchQuill"
+      >
+        <Loader2 v-if="isLaunchingQuill" :size="14" class="spin" />
+        <MessageSquare v-else :size="14" />
+        {{ isLaunchingQuill ? 'Opening Quill...' : 'Launch Quill for World Updates' }}
+      </button>
+      <span class="quill-hint">Quill will review the timeline and propose entity updates</span>
+    </div>
+
+    <!-- Proposals -->
+    <div v-if="proposals.length > 0" class="proposals-section">
+      <div class="section-label">Pending Entity Proposals</div>
+      <div class="proposals-list">
+        <AiProposalCard
+          v-for="proposal in proposals"
+          :key="proposal.id"
+          :proposal-id="proposal.id"
+        />
+      </div>
+    </div>
+
+    <!-- Finish button -->
+    <div class="finish-bar">
+      <button
+        class="finish-btn"
+        :disabled="isFinishing"
+        @click="showFinishDialog = true"
+      >
+        <Loader2 v-if="isFinishing" :size="13" class="spin" />
+        {{ isFinishing ? 'Finishing...' : 'Finish Session' }}
+      </button>
+    </div>
+
+    <!-- Finish dialog -->
+    <FinishSessionDialog
+      :visible="showFinishDialog"
+      :summary="dialogSummary"
+      @confirm="handleFinish"
+      @cancel="showFinishDialog = false"
+    />
   </div>
 </template>
 
 <style scoped>
-.step-placeholder { color: var(--text-muted); font-style: italic; padding: 40px 0; text-align: center; }
+.world-step {
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+}
+
+/* Section */
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.section-label {
+  font-size: 9px;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.empty-hint {
+  font-size: 12px;
+  color: var(--text-muted);
+  font-style: italic;
+}
+
+/* Entity groups */
+.entity-groups {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.entity-group {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.group-type-label {
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.6px;
+  font-weight: 600;
+}
+
+.entity-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.entity-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 0;
+}
+
+.entity-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.entity-name {
+  font-size: 13px;
+  color: var(--text-primary);
+  text-transform: capitalize;
+  flex: 1;
+}
+
+.entity-count {
+  font-size: 10px;
+  color: var(--text-muted);
+}
+
+/* Quill bar */
+.quill-bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.quill-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: none;
+  border: 1px solid var(--accent);
+  color: var(--accent);
+  font-size: 12px;
+  font-family: inherit;
+  padding: 6px 14px;
+  border-radius: var(--radius-md);
+  cursor: pointer;
+  transition: background var(--transition-fast);
+  flex-shrink: 0;
+}
+
+.quill-btn:hover:not(:disabled) {
+  background: rgba(208, 152, 92, 0.1);
+}
+
+.quill-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.quill-hint {
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+/* Proposals section */
+.proposals-section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.proposals-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+/* Finish bar */
+.finish-bar {
+  display: flex;
+  justify-content: flex-end;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+}
+
+.finish-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: rgba(80, 138, 112, 0.12);
+  border: 1px solid rgba(80, 138, 112, 0.3);
+  color: var(--green);
+  font-size: 13px;
+  font-family: inherit;
+  padding: 8px 20px;
+  border-radius: var(--radius-md);
+  cursor: pointer;
+  transition: background var(--transition-fast), border-color var(--transition-fast);
+}
+
+.finish-btn:hover:not(:disabled) {
+  background: rgba(80, 138, 112, 0.22);
+  border-color: rgba(80, 138, 112, 0.5);
+}
+
+.finish-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* Spinner */
+.spin {
+  animation: spin 1s linear infinite;
+}
+
+@keyframes spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
 </style>
