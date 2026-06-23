@@ -146,6 +146,7 @@ export interface Database {
 
   addTimelineEvent(sessionId: number, input: { eventType: string; content: string; entityRef?: string; beatId?: number }): TimelineEvent
   getTimelineEvents(sessionId: number): TimelineEvent[]
+  getTimelineEvent(id: number): TimelineEvent | undefined
   deleteTimelineEvent(id: number): void
   updateTimelineEvent(id: number, updates: { editedContent?: string | null; deleted?: boolean }): void
   getTimelineEventEntities(eventId: number): TimelineEventEntity[]
@@ -626,6 +627,11 @@ export function createDatabase(dbPath: string): Database {
     getTimelineEvents(sessionId) {
       const rows = sqlite.prepare('SELECT * FROM timeline_events WHERE session_id = ? ORDER BY created_at ASC, id ASC').all(sessionId) as Record<string, unknown>[]
       return rows.map(mapTimelineEvent)
+    },
+
+    getTimelineEvent(id) {
+      const row = sqlite.prepare('SELECT * FROM timeline_events WHERE id = ?').get(id) as Record<string, unknown> | undefined
+      return row ? mapTimelineEvent(row) : undefined
     },
 
     deleteTimelineEvent(id) {
