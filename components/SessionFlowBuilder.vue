@@ -7,7 +7,8 @@ const props = defineProps<{
 }>()
 
 const api = useApi()
-const { blocks, addBlock, updateBlock, deleteBlock, reorder, refresh } = useSessionFlow(props.sessionId)
+const injected = inject<ReturnType<typeof useSessionFlow>>('sessionFlow', null)
+const { blocks, addBlock, updateBlock, deleteBlock, reorder, refresh } = injected ?? useSessionFlow(props.sessionId)
 
 const showPickerAt = ref<number | null>(null)
 const editingNoteId = ref<number | null>(null)
@@ -40,9 +41,27 @@ async function loadSceneData() {
   sceneDataMap.value = newMap
 }
 
+function dismissPickerOnClick(e: MouseEvent) {
+  const target = e.target as HTMLElement
+  if (showPickerAt.value !== null && !target.closest('.type-picker') && !target.closest('.insert-point')) {
+    showPickerAt.value = null
+  }
+}
+
+function dismissPickerOnKey(e: KeyboardEvent) {
+  if (e.key === 'Escape') showPickerAt.value = null
+}
+
 onMounted(async () => {
+  document.addEventListener('click', dismissPickerOnClick)
+  document.addEventListener('keydown', dismissPickerOnKey)
   await refresh()
   await loadSceneData()
+})
+
+onUnmounted(() => {
+  document.removeEventListener('click', dismissPickerOnClick)
+  document.removeEventListener('keydown', dismissPickerOnKey)
 })
 
 watch(() => blocks.value.length, () => loadSceneData())
@@ -56,8 +75,10 @@ function showPicker(index: number) {
 }
 
 async function addNoteBlock(index: number) {
-  const added = await addBlock({ blockType: 'note', content: 'New note...', sortOrder: index })
-  await reorder(blocks.value.map(b => b.id))
+  const added = await addBlock({ blockType: 'note', content: '', sortOrder: index })
+  const ids = blocks.value.filter(b => b.id !== added.id).map(b => b.id)
+  ids.splice(index, 0, added.id)
+  await reorder(ids)
   showPickerAt.value = null
   const block = blocks.value.find(b => b.id === added.id)
   if (block) startEditNote(block)
@@ -71,14 +92,19 @@ function openSceneBrowser(index: number, type: 'scene' | 'backup') {
 }
 
 async function pullScene(slug: string) {
-  await addBlock({ blockType: addingBlockType.value, sceneSlug: slug, sortOrder: addingAtIndex.value })
-  await reorder(blocks.value.map(b => b.id))
+  const added = await addBlock({ blockType: addingBlockType.value, sceneSlug: slug, sortOrder: addingAtIndex.value })
+  const ids = blocks.value.filter(b => b.id !== added.id).map(b => b.id)
+  ids.splice(addingAtIndex.value, 0, added.id)
+  await reorder(ids)
   browserVisible.value = false
 }
 
 function startEditNote(block: SessionFlowBlock) {
   editingNoteId.value = block.id
   editNoteText.value = block.content ?? ''
+  nextTick(() => {
+    document.querySelector<HTMLTextAreaElement>('.note-textarea')?.focus()
+  })
 }
 
 async function saveNote(id: number) {
@@ -160,12 +186,12 @@ function onDragEnd() {
   <div class="flow-builder">
     <!-- Empty state -->
     <div v-if="blocks.length === 0" class="empty-state">
-      <p class="empty-text">No scenes planned yet. Build your session flow.</p>
-      <div class="empty-actions">
-        <button class="empty-action-btn" @click="openSceneBrowser(0, 'scene')"><Clapperboard :size="14" /> Add Scene</button>
-        <button class="empty-action-btn secondary" @click="addNoteBlock(0)"><FileText :size="14" /> Add Note</button>
-        <button class="empty-action-btn secondary" @click="openSceneBrowser(0, 'backup')"><ArrowRightCircle :size="14" /> Add Backup</button>
-      </div>
+      <span class="empty-prompt">Plan your session</span>
+      <button class="empty-primary" @click="openSceneBrowser(0, 'scene')"><Clapperboard :size="14" /> Add a scene</button>
+      <span class="empty-alt">
+        or start with a
+        <button class="empty-link" @click="addNoteBlock(0)">note</button>
+      </span>
     </div>
 
     <!-- Insert point at top (when blocks exist) -->
@@ -173,15 +199,14 @@ function onDragEnd() {
       v-if="blocks.length > 0"
       class="insert-point"
       :class="{ 'drop-active': dropSlot === 0 }"
+      @click="showPicker(-1)"
       @dragover="onSlotDragOver(0, $event)"
       @dragleave="onSlotDragLeave"
       @drop="onSlotDrop(0)"
     >
-      <button class="insert-btn" @click="showPicker(-1)">
-        <Plus :size="12" />
-      </button>
+      <span class="insert-icon"><Plus :size="12" /></span>
       <Transition name="fade">
-        <div v-if="showPickerAt === -1" class="type-picker">
+        <div v-if="showPickerAt === -1" class="type-picker" @click.stop>
           <button class="picker-item" @click="openSceneBrowser(0, 'scene')"><Clapperboard :size="13" /> Scene</button>
           <button class="picker-item" @click="addNoteBlock(0)"><FileText :size="13" /> Note</button>
           <button class="picker-item" @click="openSceneBrowser(0, 'backup')"><ArrowRightCircle :size="13" /> Backup</button>
@@ -198,6 +223,7 @@ function onDragEnd() {
           'block-note': block.blockType === 'note',
           'block-dragging': dragIndex === i,
         }"
+        :style="block.sceneSlug && block.blockType === 'scene' ? { borderLeftColor: typeColor(block.sceneSlug) } : undefined"
         draggable="true"
         @dragstart="onDragStart(i, $event)"
         @dragend="onDragEnd"
@@ -211,6 +237,7 @@ function onDragEnd() {
                 v-model="editNoteText"
                 class="note-textarea"
                 rows="2"
+                placeholder="Write a note..."
                 @keydown.enter.ctrl="saveNote(block.id)"
                 @keydown.escape="editingNoteId = null"
               />
@@ -219,8 +246,8 @@ function onDragEnd() {
                 <button class="cancel-btn" @click="editingNoteId = null">Cancel</button>
               </div>
             </div>
-            <div v-else class="note-display" @click="startEditNote(block)">
-              {{ block.content }}
+            <div v-else class="note-display" :class="{ 'note-empty': !block.content }" @click="startEditNote(block)">
+              {{ block.content || 'Click to add a note...' }}
             </div>
           </template>
 
@@ -246,15 +273,14 @@ function onDragEnd() {
       <div
         class="insert-point"
         :class="{ 'drop-active': dropSlot === i + 1 }"
+        @click="showPicker(i)"
         @dragover="onSlotDragOver(i + 1, $event)"
         @dragleave="onSlotDragLeave"
         @drop="onSlotDrop(i + 1)"
       >
-        <button class="insert-btn" @click="showPicker(i)">
-          <Plus :size="12" />
-        </button>
+        <span class="insert-icon"><Plus :size="12" /></span>
         <Transition name="fade">
-          <div v-if="showPickerAt === i" class="type-picker">
+          <div v-if="showPickerAt === i" class="type-picker" @click.stop>
             <button class="picker-item" @click="openSceneBrowser(i + 1, 'scene')"><Clapperboard :size="13" /> Scene</button>
             <button class="picker-item" @click="addNoteBlock(i + 1)"><FileText :size="13" /> Note</button>
             <button class="picker-item" @click="openSceneBrowser(i + 1, 'backup')"><ArrowRightCircle :size="13" /> Backup</button>
@@ -276,64 +302,103 @@ function onDragEnd() {
 <style scoped>
 .flow-builder { display: flex; flex-direction: column; }
 
+/* Empty state */
 .empty-state {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 12px;
-  padding: 24px 16px;
-  border: 1px dashed var(--border);
-  border-radius: var(--radius-md);
+  gap: 14px;
+  padding: 32px 16px;
 }
-.empty-text { font-size: 13px; color: var(--text-muted); margin: 0; }
-.empty-actions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
-.empty-action-btn {
+.empty-prompt {
+  font-family: var(--font-display);
+  font-size: 15px;
+  color: var(--text-muted);
+  letter-spacing: 0.3px;
+}
+.empty-primary {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   background: var(--accent-bg);
   border: 1px solid var(--accent-border);
   color: var(--accent);
   font-size: 13px;
-  padding: 7px 14px;
+  padding: 8px 18px;
   border-radius: var(--radius-sm);
   cursor: pointer;
-  transition: background var(--transition-fast);
+  transition: background var(--transition-fast), border-color var(--transition-fast);
 }
-.empty-action-btn:hover { background: var(--accent-hover-bg); }
-.empty-action-btn.secondary {
-  background: none;
-  border-color: var(--border);
-  color: var(--text-secondary);
-}
-.empty-action-btn.secondary:hover { border-color: var(--accent); color: var(--accent); }
-
-.insert-point {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 4px 0;
-  position: relative;
-}
-
-.insert-btn {
-  background: none;
-  border: 1px dashed var(--border);
+.empty-primary:hover { background: rgba(208, 152, 92, 0.15); border-color: var(--accent); }
+.empty-alt {
+  font-size: 12px;
   color: var(--text-muted);
-  width: 28px;
-  height: 28px;
-  border-radius: 50%;
+}
+.empty-link {
+  background: none;
+  border: none;
+  color: var(--text-secondary);
+  font-size: 12px;
+  padding: 0;
   cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  transition: color var(--transition-fast);
+}
+.empty-link:hover { color: var(--accent); }
+
+/* Insert points - copper gradient focuses on center "+" */
+.insert-point {
+  position: relative;
+  height: 24px;
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+}
+.insert-point::before,
+.insert-point::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  height: 1px;
+  opacity: 0;
+  transition: opacity var(--transition-base);
+  pointer-events: none;
+}
+.insert-point::before {
+  left: 0;
+  right: calc(50% + 14px);
+  background: linear-gradient(90deg, transparent, rgba(208, 152, 92, 0.45));
+}
+.insert-point::after {
+  left: calc(50% + 14px);
+  right: 0;
+  background: linear-gradient(90deg, rgba(208, 152, 92, 0.45), transparent);
+}
+.insert-point:hover::before,
+.insert-point:hover::after { opacity: 1; }
+
+.insert-icon {
+  position: relative;
+  z-index: 1;
+  margin: 0 auto;
+  background: var(--bg-primary);
+  color: var(--accent);
   display: flex;
   align-items: center;
   justify-content: center;
-  transition: border-color var(--transition-fast), color var(--transition-fast), background var(--transition-fast);
+  padding: 2px 10px;
+  font-size: 11px;
+  opacity: 0;
+  transition: opacity var(--transition-base);
+  pointer-events: none;
 }
-.insert-btn:hover { border-color: var(--accent); color: var(--accent); background: var(--accent-bg); }
+.insert-point:hover .insert-icon { opacity: 0.5; }
+.insert-point:hover:active .insert-icon { opacity: 1; }
 
 .type-picker {
   position: absolute;
-  top: calc(100% - 4px);
+  top: calc(100% - 2px);
   left: 50%;
   transform: translateX(-50%);
   background: var(--bg-secondary);
@@ -360,37 +425,59 @@ function onDragEnd() {
 }
 .picker-item:hover { background: var(--bg-tertiary); color: var(--text-primary); }
 
+/* Flow blocks */
 .flow-item { display: flex; flex-direction: column; }
 
 .flow-block {
   display: flex;
   align-items: flex-start;
   gap: 8px;
-  padding: 10px 12px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  transition: border-color var(--transition-fast);
+  padding: 8px 12px;
+  border-left: 2px solid transparent;
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+  transition: background var(--transition-base);
+  position: relative;
 }
-.flow-block:hover { border-color: var(--border-hover); }
-.block-scene { border-left: 3px solid var(--accent); }
-.block-backup { border-style: dashed; }
-.block-note { border-left: 3px solid var(--accent); }
+.flow-block::after {
+  content: '';
+  position: absolute;
+  bottom: -1px;
+  left: 2px;
+  right: 0;
+  height: 1px;
+  background: linear-gradient(90deg, rgba(208, 152, 92, 0.2), transparent 60%);
+  opacity: 0;
+  transition: opacity var(--transition-base);
+}
+.flow-block:hover { background: rgba(208, 152, 92, 0.04); }
+.flow-block:hover::after { opacity: 1; }
+
+.block-scene { border-left-color: var(--accent); }
+.block-backup {
+  border-left-style: dashed;
+  border-left-color: var(--text-muted);
+}
+.block-note { border-left-color: transparent; }
 
 .block-dragging { opacity: 0.4; }
 
-.insert-point.drop-active {
-  padding: 6px 0;
-}
-.insert-point.drop-active::before {
-  content: '';
-  display: block;
+/* Drop target during drag */
+.insert-point.drop-active::before,
+.insert-point.drop-active::after {
+  opacity: 1 !important;
   height: 2px;
-  background: var(--accent);
-  border-radius: 1px;
-  width: 100%;
+  background: var(--accent) !important;
 }
 
-.block-handle { color: var(--text-muted); cursor: grab; padding-top: 2px; }
+.block-handle {
+  color: var(--accent);
+  cursor: grab;
+  padding-top: 2px;
+  opacity: 0;
+  transition: opacity var(--transition-base);
+}
+.flow-block:hover .block-handle { opacity: 0.5; }
+.block-handle:hover { opacity: 1 !important; }
 
 .block-body { flex: 1; min-width: 0; }
 
@@ -405,9 +492,6 @@ function onDragEnd() {
   text-transform: uppercase;
   letter-spacing: 1px;
   color: var(--text-muted);
-  background: var(--bg-tertiary);
-  padding: 1px 6px;
-  border-radius: 3px;
 }
 
 .scene-name-link {
@@ -425,9 +509,14 @@ function onDragEnd() {
   color: var(--text-secondary);
   cursor: text;
   line-height: 1.5;
+  padding-left: 22px;
+}
+.note-display.note-empty {
+  color: var(--text-muted);
+  font-style: italic;
 }
 
-.note-edit { display: flex; flex-direction: column; gap: 6px; }
+.note-edit { display: flex; flex-direction: column; gap: 6px; padding-left: 22px; }
 .note-textarea {
   width: 100%;
   background: var(--bg-tertiary);
@@ -470,7 +559,10 @@ function onDragEnd() {
   padding: 3px;
   border-radius: var(--radius-sm);
   flex-shrink: 0;
+  opacity: 0;
+  transition: opacity var(--transition-fast), color var(--transition-fast);
 }
+.flow-block:hover .delete-btn { opacity: 1; }
 .delete-btn:hover { color: var(--red); }
 
 .fade-enter-active, .fade-leave-active { transition: opacity 0.1s; }

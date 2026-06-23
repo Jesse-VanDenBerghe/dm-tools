@@ -18,13 +18,6 @@ const { onDataChanged } = useAiChat()
 const sessionId = Number(route.params.id)
 
 // ---- Types ----
-interface SessionScene {
-  sceneSlug: string
-  role: 'target' | 'backup'
-  annotation: string | null
-  sortOrder: number
-}
-
 interface VaultScene {
   data: Record<string, unknown>
   body: string
@@ -54,8 +47,22 @@ const { data: session } = await useAsyncData(`session-${sessionId}`, () =>
   api.get<Record<string, unknown>>(`/api/sessions/${sessionId}`),
 )
 
+// ---- Session flow (source of truth for scenes) ----
+const sessionFlow = useSessionFlow(sessionId)
+provide('sessionFlow', sessionFlow)
+const { blocks: flowBlocks, refresh: refreshFlow } = sessionFlow
+
+const flowSceneSlugs = computed(() =>
+  flowBlocks.value.filter(b => b.sceneSlug).map(b => b.sceneSlug!),
+)
+
+const flowAsSessionScenes = computed(() =>
+  flowBlocks.value
+    .filter(b => b.sceneSlug)
+    .map(b => ({ sceneSlug: b.sceneSlug!, role: b.blockType === 'backup' ? 'backup' : 'target' })),
+)
+
 // ---- Reactive state ----
-const sessionScenes = ref<SessionScene[]>([])
 const sceneDataMap = ref<Record<string, VaultScene>>({})
 const threads = ref<Thread[]>([])
 const threadSceneMap = ref<Record<number, string[]>>({})
@@ -67,19 +74,17 @@ const loading = ref(true)
 async function loadAll() {
   loading.value = true
   try {
-    // Parallel: session scenes, threads, suggestions
-    const [scenesRes, threadsRes, suggestionsRes] = await Promise.all([
-      api.get<SessionScene[]>(`/api/sessions/${sessionId}/scenes`),
+    const [, threadsRes, suggestionsRes] = await Promise.all([
+      refreshFlow(),
       api.get<Thread[]>('/api/threads?status=open'),
       api.get<SuggestionsData>(`/api/sessions/${sessionId}/suggestions`).catch(() => null),
     ])
 
-    sessionScenes.value = scenesRes ?? []
     threads.value = threadsRes ?? []
     suggestions.value = suggestionsRes
 
-    // Fetch vault scene data for each session scene (parallel)
-    const uniqueSlugs = [...new Set(sessionScenes.value.map(s => s.sceneSlug))]
+    // Fetch vault scene data for flow block scenes
+    const uniqueSlugs = [...new Set(flowSceneSlugs.value)]
     const sceneDataResults = await Promise.all(
       uniqueSlugs.map(slug =>
         api.get<VaultScene>(`/api/vault/scene/${slug}`).catch(() => null),
@@ -111,9 +116,9 @@ async function loadAll() {
 }
 
 async function resolveLinkedEntities() {
-  const targetSlugs = sessionScenes.value
-    .filter(s => s.role === 'target')
-    .map(s => s.sceneSlug)
+  const targetSlugs = flowBlocks.value
+    .filter(b => b.blockType === 'scene' && b.sceneSlug)
+    .map(b => b.sceneSlug!)
 
   const allLinked = new Set<string>()
   for (const slug of targetSlugs) {
@@ -156,6 +161,21 @@ async function resolveLinkedEntities() {
 // Load on mount + refresh after AI proposal applied
 onMounted(() => loadAll())
 onDataChanged(() => loadAll())
+
+// Re-resolve entities when flow blocks change
+watch(flowSceneSlugs, async (newSlugs) => {
+  const uniqueSlugs = [...new Set(newSlugs)]
+  const missing = uniqueSlugs.filter(s => !sceneDataMap.value[s])
+  if (missing.length) {
+    const results = await Promise.all(
+      missing.map(slug => api.get<VaultScene>(`/api/vault/scene/${slug}`).catch(() => null)),
+    )
+    const updated = { ...sceneDataMap.value }
+    results.forEach((res, i) => { if (res) updated[missing[i]] = res })
+    sceneDataMap.value = updated
+  }
+  await resolveLinkedEntities()
+}, { deep: true })
 
 // ---- Computed ----
 const sceneNames = computed(() => {
@@ -257,7 +277,7 @@ function createSceneForThread(threadId: number) {
     <!-- Thread sidebar -->
     <ThreadSidebar
       :threads="threads"
-      :session-scenes="sessionScenes"
+      :session-scenes="flowAsSessionScenes"
       :thread-scene-map="threadSceneMap"
       :scene-names="sceneNames"
       @create-thread="createThread"
