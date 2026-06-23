@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { Plus, Layers, Users, MapPin, Shield, Sword, ScrollText, Clapperboard } from '@lucide/vue'
+import { Users, MapPin, Shield, Sword, ScrollText, Clapperboard } from '@lucide/vue'
+import type { Session, SessionRecap } from '~/server/utils/db'
 import type { FunctionalComponent } from 'vue'
 
 const ENTITY_TYPE_ICONS: Record<string, FunctionalComponent> = {
@@ -68,17 +69,21 @@ const threads = ref<Thread[]>([])
 const threadSceneMap = ref<Record<number, string[]>>({})
 const suggestions = ref<SuggestionsData | null>(null)
 const resolvedEntities = ref<ResolvedEntity[]>([])
+const lastFinished = ref<{ session: Session; recap: SessionRecap } | null>(null)
 const loading = ref(true)
 
 
 async function loadAll() {
   loading.value = true
   try {
-    const [, threadsRes, suggestionsRes] = await Promise.all([
+    const [, threadsRes, suggestionsRes, lastFinishedRes] = await Promise.all([
       refreshFlow(),
       api.get<Thread[]>('/api/threads?status=active'),
       api.get<SuggestionsData>(`/api/sessions/${sessionId}/suggestions`).catch(() => null),
+      api.get<{ session: Session; recap: SessionRecap } | null>('/api/sessions/last-finished').catch(() => null),
     ])
+
+    lastFinished.value = lastFinishedRes ?? null
 
     threads.value = threadsRes ?? []
     suggestions.value = suggestionsRes
@@ -231,10 +236,13 @@ function createSceneForThread(threadId: number) {
         </div>
       </Teleport>
 
-      <!-- Recap placeholder -->
-      <div class="recap-placeholder">
-        <span class="recap-icon"><Layers :size="16" /></span>
-        <span>Last session recap -- <em>coming soon</em></span>
+      <!-- Previous session state snapshot -->
+      <div v-if="lastFinished?.recap?.stateSnapshot" class="prev-session">
+        <div class="section-header">
+          <span class="section-title">Previous Session</span>
+          <span class="section-subtitle">{{ lastFinished.session.vaultSessionSlug }}</span>
+        </div>
+        <p class="prev-snapshot">{{ lastFinished.recap.stateSnapshot }}</p>
       </div>
 
       <!-- Suggestions bar -->
@@ -333,19 +341,15 @@ function createSceneForThread(threadId: number) {
   letter-spacing: 0.5px;
 }
 
-/* Recap placeholder */
-.recap-placeholder {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  border: 1px dashed var(--border);
-  border-radius: var(--radius-lg);
-  padding: 16px 20px;
-  color: var(--text-muted);
+/* Previous session */
+.prev-session { display: flex; flex-direction: column; gap: 12px; }
+.prev-snapshot {
   font-size: 13px;
-  font-style: italic;
+  line-height: 1.65;
+  color: var(--text-secondary);
+  white-space: pre-wrap;
+  margin: 0;
 }
-.recap-icon { color: var(--text-muted); flex-shrink: 0; display: flex; }
 
 /* Scene sections */
 .scene-section { display: flex; flex-direction: column; gap: 12px; }
