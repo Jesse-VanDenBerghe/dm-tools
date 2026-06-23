@@ -3,15 +3,15 @@ import type { Database } from '~/server/utils/db'
 export default defineEventHandler(async (event) => {
   const db = event.context.db as Database
   const body = await readBody(event)
-  const { description, priority, sourceSessionId } = body
+  const { title, description, priority, sourceSessionId } = body
 
-  if (!description) {
-    throw createError({ statusCode: 400, statusMessage: 'Missing required field: description' })
+  if (!title) {
+    throw createError({ statusCode: 400, statusMessage: 'Missing required field: title' })
   }
 
   if (priority && !['urgent', 'active', 'background'].includes(priority)) {
     throw createError({ statusCode: 400, statusMessage: 'Invalid priority. Must be: urgent, active, or background' })
   }
 
-  return db.createThread({ description, priority, sourceSessionId })
+  return db.createThread({ title, description, priority, sourceSessionId })
 })

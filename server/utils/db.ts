@@ -80,12 +80,27 @@ export interface SessionFlowBlock {
 
 export interface Thread {
   id: number
-  description: string
+  title: string
+  description: string | null
   priority: string
   status: string
   createdAt: string
-  resolvedAt: string | null
+  concludedAt: string | null
   sourceSessionId: number | null
+}
+
+export interface ThreadDevelopment {
+  id: number
+  threadId: number
+  sessionId: number
+  content: string
+  createdAt: string
+}
+
+export interface ThreadEntity {
+  threadId: number
+  entityType: string
+  entitySlug: string
 }
 
 export interface SessionScene {
@@ -125,11 +140,18 @@ export interface Database {
   getTimelineEvents(sessionId: number): TimelineEvent[]
   deleteTimelineEvent(id: number): void
 
-  createThread(input: { description: string; priority?: string; sourceSessionId?: number }): Thread
+  createThread(input: { title: string; description?: string; priority?: string; sourceSessionId?: number }): Thread
   getThread(id: number): Thread | undefined
   listThreads(status?: string): Thread[]
   updateThread(id: number, updates: Record<string, unknown>): void
   deleteThread(id: number): void
+
+  addThreadDevelopment(threadId: number, sessionId: number, content: string): ThreadDevelopment
+  getThreadDevelopments(threadId: number): ThreadDevelopment[]
+  deleteThreadDevelopment(id: number): void
+
+  setThreadEntities(threadId: number, entities: { entityType: string; entitySlug: string }[]): void
+  getThreadEntities(threadId: number): ThreadEntity[]
 
   addSessionScene(sessionId: number, input: { sceneSlug: string; role?: string; annotation?: string }): SessionScene
   getSessionScenes(sessionId: number): SessionScene[]
@@ -228,14 +250,27 @@ export function createDatabase(dbPath: string): Database {
     sqlite.exec(`
       CREATE TABLE IF NOT EXISTS threads (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
-        description TEXT NOT NULL,
+        title TEXT NOT NULL,
+        description TEXT,
         priority TEXT NOT NULL DEFAULT 'active',
-        status TEXT NOT NULL DEFAULT 'open',
+        status TEXT NOT NULL DEFAULT 'active',
         created_at TEXT NOT NULL DEFAULT (datetime('now')),
-        resolved_at TEXT,
+        concluded_at TEXT,
         source_session_id INTEGER
       );
     `)
+  }
+
+  // Migrate threads from description/open-resolved model to title/storyline model
+  const freshThreadCols = sqlite.prepare('PRAGMA table_info(threads)').all() as Array<{ name: string }>
+  if (freshThreadCols.length > 0 && freshThreadCols.some(c => c.name === 'description') && !freshThreadCols.some(c => c.name === 'title')) {
+    sqlite.exec('ALTER TABLE threads RENAME COLUMN description TO title')
+    sqlite.exec('ALTER TABLE threads ADD COLUMN description TEXT')
+    sqlite.exec(`UPDATE threads SET status = 'active' WHERE status = 'open'`)
+    sqlite.exec(`UPDATE threads SET status = 'concluded' WHERE status = 'resolved'`)
+    if (freshThreadCols.some(c => c.name === 'resolved_at')) {
+      sqlite.exec('ALTER TABLE threads RENAME COLUMN resolved_at TO concluded_at')
+    }
   }
 
   sqlite.exec(`
@@ -253,6 +288,21 @@ export function createDatabase(dbPath: string): Database {
       thread_id INTEGER NOT NULL REFERENCES threads(id) ON DELETE CASCADE,
       scene_slug TEXT NOT NULL,
       PRIMARY KEY (thread_id, scene_slug)
+    );
+
+    CREATE TABLE IF NOT EXISTS thread_developments (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      thread_id INTEGER NOT NULL REFERENCES threads(id) ON DELETE CASCADE,
+      session_id INTEGER NOT NULL REFERENCES sessions(id),
+      content TEXT NOT NULL,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS thread_entities (
+      thread_id INTEGER NOT NULL REFERENCES threads(id) ON DELETE CASCADE,
+      entity_type TEXT NOT NULL,
+      entity_slug TEXT NOT NULL,
+      PRIMARY KEY (thread_id, entity_type, entity_slug)
     );
   `)
 
@@ -356,12 +406,31 @@ export function createDatabase(dbPath: string): Database {
   function mapThread(row: Record<string, unknown>): Thread {
     return {
       id: row.id as number,
-      description: row.description as string,
+      title: row.title as string,
+      description: (row.description as string) ?? null,
       priority: row.priority as string,
       status: row.status as string,
       createdAt: row.created_at as string,
-      resolvedAt: (row.resolved_at as string) ?? null,
+      concludedAt: (row.concluded_at as string) ?? null,
       sourceSessionId: (row.source_session_id as number) ?? null,
+    }
+  }
+
+  function mapThreadDevelopment(row: Record<string, unknown>): ThreadDevelopment {
+    return {
+      id: row.id as number,
+      threadId: row.thread_id as number,
+      sessionId: row.session_id as number,
+      content: row.content as string,
+      createdAt: row.created_at as string,
+    }
+  }
+
+  function mapThreadEntity(row: Record<string, unknown>): ThreadEntity {
+    return {
+      threadId: row.thread_id as number,
+      entityType: row.entity_type as string,
+      entitySlug: row.entity_slug as string,
     }
   }
 
@@ -529,9 +598,9 @@ export function createDatabase(dbPath: string): Database {
       sqlite.prepare('DELETE FROM timeline_events WHERE id = ?').run(id)
     },
 
-    createThread({ description, priority, sourceSessionId }) {
-      const stmt = sqlite.prepare('INSERT INTO threads (description, priority, source_session_id) VALUES (?, ?, ?)')
-      const result = stmt.run(description, priority ?? 'active', sourceSessionId ?? null)
+    createThread({ title, description, priority, sourceSessionId }) {
+      const stmt = sqlite.prepare('INSERT INTO threads (title, description, priority, source_session_id) VALUES (?, ?, ?, ?)')
+      const result = stmt.run(title, description ?? null, priority ?? 'active', sourceSessionId ?? null)
       return mapThread(sqlite.prepare('SELECT * FROM threads WHERE id = ?').get(result.lastInsertRowid) as Record<string, unknown>)
     },
 
@@ -564,6 +633,38 @@ export function createDatabase(dbPath: string): Database {
 
     deleteThread(id) {
       sqlite.prepare('DELETE FROM threads WHERE id = ?').run(id)
+    },
+
+    addThreadDevelopment(threadId, sessionId, content) {
+      const stmt = sqlite.prepare('INSERT INTO thread_developments (thread_id, session_id, content) VALUES (?, ?, ?)')
+      const result = stmt.run(threadId, sessionId, content)
+      return mapThreadDevelopment(sqlite.prepare('SELECT * FROM thread_developments WHERE id = ?').get(result.lastInsertRowid) as Record<string, unknown>)
+    },
+
+    getThreadDevelopments(threadId) {
+      const rows = sqlite.prepare('SELECT * FROM thread_developments WHERE thread_id = ? ORDER BY created_at ASC, id ASC').all(threadId) as Record<string, unknown>[]
+      return rows.map(mapThreadDevelopment)
+    },
+
+    deleteThreadDevelopment(id) {
+      sqlite.prepare('DELETE FROM thread_developments WHERE id = ?').run(id)
+    },
+
+    setThreadEntities(threadId, entities) {
+      const deleteStmt = sqlite.prepare('DELETE FROM thread_entities WHERE thread_id = ?')
+      const insertStmt = sqlite.prepare('INSERT INTO thread_entities (thread_id, entity_type, entity_slug) VALUES (?, ?, ?)')
+      const run = sqlite.transaction(() => {
+        deleteStmt.run(threadId)
+        for (const e of entities) {
+          insertStmt.run(threadId, e.entityType, e.entitySlug)
+        }
+      })
+      run()
+    },
+
+    getThreadEntities(threadId) {
+      const rows = sqlite.prepare('SELECT * FROM thread_entities WHERE thread_id = ?').all(threadId) as Record<string, unknown>[]
+      return rows.map(mapThreadEntity)
     },
 
     addSessionScene(sessionId, { sceneSlug, role, annotation }) {

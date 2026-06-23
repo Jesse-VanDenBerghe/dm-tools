@@ -7,7 +7,7 @@ interface SceneItem {
 }
 
 interface SuggestionsData {
-  fromThreads: Array<{ thread: { id: number; description: string }; scenes: string[] }>
+  fromThreads: Array<{ thread: { id: number; title: string }; scenes: string[] }>
   fromPrevious: string[]
 }
 
@@ -202,7 +202,7 @@ onUnmounted(() => {
                       {{ item.scene.data.sceneType }}
                     </span>
                     <span class="scene-row-name">{{ item.scene?.data.name ?? item.slug }}</span>
-                    <span class="thread-hint">{{ item.thread.description }}</span>
+                    <span class="thread-hint">{{ item.thread.title }}</span>
                   </div>
                   <div class="scene-row-actions">
                     <button class="pull-btn target" @click="handlePull(item.slug, 'target')">Target</button>

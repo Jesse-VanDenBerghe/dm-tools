@@ -124,29 +124,37 @@ describe('Database', () => {
     })
   })
 
-  describe('threads table (campaign-level)', () => {
-    it('creates a thread with defaults', () => {
-      const thread = db.createThread({ description: 'Find the missing sword' })
+  describe('threads table (storyline model)', () => {
+    it('creates a thread with title and defaults', () => {
+      const thread = db.createThread({ title: 'The Shadow Guild Conspiracy' })
       expect(thread.id).toBeDefined()
-      expect(thread.description).toBe('Find the missing sword')
+      expect(thread.title).toBe('The Shadow Guild Conspiracy')
+      expect(thread.description).toBeNull()
       expect(thread.priority).toBe('active')
-      expect(thread.status).toBe('open')
-      expect(thread.resolvedAt).toBeNull()
+      expect(thread.status).toBe('active')
+      expect(thread.concludedAt).toBeNull()
       expect(thread.sourceSessionId).toBeNull()
     })
 
-    it('creates a thread with sourceSessionId', () => {
-      const session = db.createSession({ vaultSessionSlug: 'session-001', phase: 'prep' })
-      const thread = db.createThread({ description: 'Investigate the cult', priority: 'urgent', sourceSessionId: session.id })
+    it('creates a thread with all fields', () => {
+      const session = db.createSession({ vaultSessionSlug: 's1', phase: 'run' })
+      const thread = db.createThread({
+        title: 'Urgent Quest',
+        description: 'A longer description of the storyline',
+        priority: 'urgent',
+        sourceSessionId: session.id,
+      })
+      expect(thread.title).toBe('Urgent Quest')
+      expect(thread.description).toBe('A longer description of the storyline')
       expect(thread.priority).toBe('urgent')
       expect(thread.sourceSessionId).toBe(session.id)
     })
 
     it('gets a thread by id', () => {
-      const created = db.createThread({ description: 'Mystery thread' })
+      const created = db.createThread({ title: 'Mystery thread' })
       const fetched = db.getThread(created.id)
       expect(fetched).toBeDefined()
-      expect(fetched!.description).toBe('Mystery thread')
+      expect(fetched!.title).toBe('Mystery thread')
     })
 
     it('returns undefined for missing thread', () => {
@@ -155,41 +163,109 @@ describe('Database', () => {
     })
 
     it('lists all threads when no status filter', () => {
-      db.createThread({ description: 'Thread A' })
-      db.createThread({ description: 'Thread B' })
+      db.createThread({ title: 'Thread A' })
+      db.createThread({ title: 'Thread B' })
       const threads = db.listThreads()
       expect(threads).toHaveLength(2)
     })
 
     it('lists threads filtered by status', () => {
-      db.createThread({ description: 'Open thread' })
-      const thread2 = db.createThread({ description: 'Another thread' })
-      db.updateThread(thread2.id, { status: 'resolved' })
+      db.createThread({ title: 'Active thread' })
+      const t2 = db.createThread({ title: 'Concluded thread' })
+      db.updateThread(t2.id, { status: 'concluded', concludedAt: new Date().toISOString() })
 
-      const open = db.listThreads('open')
-      expect(open).toHaveLength(1)
-      expect(open[0].description).toBe('Open thread')
-
-      const resolved = db.listThreads('resolved')
-      expect(resolved).toHaveLength(1)
-      expect(resolved[0].description).toBe('Another thread')
+      const active = db.listThreads('active')
+      expect(active).toHaveLength(1)
+      expect(active[0].title).toBe('Active thread')
     })
 
-    it('updates a thread', () => {
-      const thread = db.createThread({ description: 'Find the sword' })
-      db.updateThread(thread.id, { status: 'resolved', resolvedAt: '2026-06-17T12:00:00' })
-
+    it('updates thread status to dormant', () => {
+      const thread = db.createThread({ title: 'Fading storyline' })
+      db.updateThread(thread.id, { status: 'dormant' })
       const updated = db.getThread(thread.id)
-      expect(updated!.status).toBe('resolved')
-      expect(updated!.resolvedAt).toBe('2026-06-17T12:00:00')
+      expect(updated!.status).toBe('dormant')
     })
 
     it('deletes a thread', () => {
-      const thread = db.createThread({ description: 'Temporary thread' })
+      const thread = db.createThread({ title: 'Temporary thread' })
       db.deleteThread(thread.id)
 
       const fetched = db.getThread(thread.id)
       expect(fetched).toBeUndefined()
+    })
+  })
+
+  describe('thread_developments table', () => {
+    it('adds a development to a thread', () => {
+      const session = db.createSession({ vaultSessionSlug: 's1', phase: 'run' })
+      const thread = db.createThread({ title: 'Main quest' })
+      const dev = db.addThreadDevelopment(thread.id, session.id, 'Party discovered the hidden entrance')
+      expect(dev.id).toBeDefined()
+      expect(dev.threadId).toBe(thread.id)
+      expect(dev.sessionId).toBe(session.id)
+      expect(dev.content).toBe('Party discovered the hidden entrance')
+    })
+
+    it('lists developments in chronological order', () => {
+      const s1 = db.createSession({ vaultSessionSlug: 's1', phase: 'run' })
+      const s2 = db.createSession({ vaultSessionSlug: 's2', phase: 'run' })
+      const thread = db.createThread({ title: 'Main quest' })
+      db.addThreadDevelopment(thread.id, s1.id, 'First event')
+      db.addThreadDevelopment(thread.id, s2.id, 'Second event')
+
+      const devs = db.getThreadDevelopments(thread.id)
+      expect(devs).toHaveLength(2)
+      expect(devs[0].content).toBe('First event')
+      expect(devs[1].content).toBe('Second event')
+    })
+
+    it('deletes a development', () => {
+      const session = db.createSession({ vaultSessionSlug: 's1', phase: 'run' })
+      const thread = db.createThread({ title: 'Main quest' })
+      const dev = db.addThreadDevelopment(thread.id, session.id, 'To be removed')
+      db.deleteThreadDevelopment(dev.id)
+      expect(db.getThreadDevelopments(thread.id)).toHaveLength(0)
+    })
+
+    it('cascade deletes developments when thread is deleted', () => {
+      const session = db.createSession({ vaultSessionSlug: 's1', phase: 'run' })
+      const thread = db.createThread({ title: 'Doomed quest' })
+      db.addThreadDevelopment(thread.id, session.id, 'Some progress')
+      db.deleteThread(thread.id)
+      expect(db.getThreadDevelopments(thread.id)).toHaveLength(0)
+    })
+  })
+
+  describe('thread_entities table', () => {
+    it('sets and retrieves thread entities', () => {
+      const thread = db.createThread({ title: 'Guild conspiracy' })
+      db.setThreadEntities(thread.id, [
+        { entityType: 'faction', entitySlug: 'shadow-guild' },
+        { entityType: 'npc', entitySlug: 'kael' },
+      ])
+      const entities = db.getThreadEntities(thread.id)
+      expect(entities).toHaveLength(2)
+      expect(entities.map(e => e.entitySlug).sort()).toEqual(['kael', 'shadow-guild'])
+    })
+
+    it('replaces entities on subsequent set', () => {
+      const thread = db.createThread({ title: 'Guild conspiracy' })
+      db.setThreadEntities(thread.id, [
+        { entityType: 'npc', entitySlug: 'kael' },
+      ])
+      db.setThreadEntities(thread.id, [
+        { entityType: 'npc', entitySlug: 'mira' },
+      ])
+      const entities = db.getThreadEntities(thread.id)
+      expect(entities).toHaveLength(1)
+      expect(entities[0].entitySlug).toBe('mira')
+    })
+
+    it('cascade deletes entities when thread is deleted', () => {
+      const thread = db.createThread({ title: 'Doomed' })
+      db.setThreadEntities(thread.id, [{ entityType: 'npc', entitySlug: 'kael' }])
+      db.deleteThread(thread.id)
+      expect(db.getThreadEntities(thread.id)).toHaveLength(0)
     })
   })
 
@@ -266,7 +342,7 @@ describe('Database', () => {
 
   describe('thread_scenes table', () => {
     it('links a thread to a scene', () => {
-      const thread = db.createThread({ description: 'Find the artifact' })
+      const thread = db.createThread({ title: 'Find the artifact' })
       db.linkThreadScene(thread.id, 'ancient-ruins')
 
       const scenes = db.getThreadScenes(thread.id)
@@ -275,7 +351,7 @@ describe('Database', () => {
     })
 
     it('links a thread to multiple scenes', () => {
-      const thread = db.createThread({ description: 'Grand quest' })
+      const thread = db.createThread({ title: 'Grand quest' })
       db.linkThreadScene(thread.id, 'scene-one')
       db.linkThreadScene(thread.id, 'scene-two')
       db.linkThreadScene(thread.id, 'scene-three')
@@ -285,8 +361,8 @@ describe('Database', () => {
     })
 
     it('reverse lookup: getSceneThreads returns threads linked to a scene', () => {
-      const thread1 = db.createThread({ description: 'Thread about ruins' })
-      const thread2 = db.createThread({ description: 'Another thread about ruins' })
+      const thread1 = db.createThread({ title: 'Thread about ruins' })
+      const thread2 = db.createThread({ title: 'Another thread about ruins' })
       db.linkThreadScene(thread1.id, 'ancient-ruins')
       db.linkThreadScene(thread2.id, 'ancient-ruins')
 
@@ -298,7 +374,7 @@ describe('Database', () => {
     })
 
     it('setThreadScenes replaces all scene links', () => {
-      const thread = db.createThread({ description: 'Evolving quest' })
+      const thread = db.createThread({ title: 'Evolving quest' })
       db.linkThreadScene(thread.id, 'old-scene-one')
       db.linkThreadScene(thread.id, 'old-scene-two')
 
@@ -313,7 +389,7 @@ describe('Database', () => {
     })
 
     it('unlinks a thread from a scene', () => {
-      const thread = db.createThread({ description: 'Thread to partially unlink' })
+      const thread = db.createThread({ title: 'Thread to partially unlink' })
       db.linkThreadScene(thread.id, 'scene-keep')
       db.linkThreadScene(thread.id, 'scene-remove')
 
@@ -325,7 +401,7 @@ describe('Database', () => {
     })
 
     it('cascade deletes thread_scenes when thread is deleted', () => {
-      const thread = db.createThread({ description: 'Doomed thread' })
+      const thread = db.createThread({ title: 'Doomed thread' })
       db.linkThreadScene(thread.id, 'scene-one')
       db.linkThreadScene(thread.id, 'scene-two')
 
@@ -336,7 +412,7 @@ describe('Database', () => {
     })
 
     it('ignores duplicate link (idempotent)', () => {
-      const thread = db.createThread({ description: 'Stable thread' })
+      const thread = db.createThread({ title: 'Stable thread' })
       db.linkThreadScene(thread.id, 'my-scene')
       db.linkThreadScene(thread.id, 'my-scene')
 

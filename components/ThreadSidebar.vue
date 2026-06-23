@@ -3,7 +3,7 @@ import { Plus } from '@lucide/vue'
 
 interface Thread {
   id: number
-  description: string
+  title: string
   priority: string
   status: string
 }

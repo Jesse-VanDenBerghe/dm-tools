@@ -26,13 +26,13 @@ interface VaultScene {
 
 interface Thread {
   id: number
-  description: string
+  title: string
   priority: string
   status: string
 }
 
 interface SuggestionsData {
-  fromThreads: Array<{ thread: { id: number; description: string }; scenes: string[] }>
+  fromThreads: Array<{ thread: { id: number; title: string }; scenes: string[] }>
   fromPrevious: string[]
 }
 
@@ -76,7 +76,7 @@ async function loadAll() {
   try {
     const [, threadsRes, suggestionsRes] = await Promise.all([
       refreshFlow(),
-      api.get<Thread[]>('/api/threads?status=open'),
+      api.get<Thread[]>('/api/threads?status=active'),
       api.get<SuggestionsData>(`/api/sessions/${sessionId}/suggestions`).catch(() => null),
     ])
 
@@ -206,9 +206,9 @@ const suggestionsFromPreviousCount = computed(
 
 // ---- Actions ----
 async function createThread() {
-  const description = window.prompt('Thread description:')
-  if (!description?.trim()) return
-  await api.post('/api/threads', { description: description.trim() })
+  const title = window.prompt('Thread title:')
+  if (!title?.trim()) return
+  await api.post('/api/threads', { title: title.trim() })
   await loadAll()
 }
 

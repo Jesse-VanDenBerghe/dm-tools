@@ -9,8 +9,8 @@ export default defineEventHandler(async (event) => {
   const currentScenes = db.getSessionScenes(sessionId)
   const currentSlugs = new Set(currentScenes.map(s => s.sceneSlug))
 
-  const openThreads = db.listThreads('open')
-  const fromThreads: Array<{ thread: { id: number; description: string }; scenes: string[] }> = []
+  const openThreads = db.listThreads('active')
+  const fromThreads: Array<{ thread: { id: number; title: string }; scenes: string[] }> = []
 
   for (const thread of openThreads) {
     const linkedSlugs = db.getThreadScenes(thread.id)
@@ -27,7 +27,7 @@ export default defineEventHandler(async (event) => {
       }
     }
     if (available.length > 0) {
-      fromThreads.push({ thread: { id: thread.id, description: thread.description }, scenes: available })
+      fromThreads.push({ thread: { id: thread.id, title: thread.title }, scenes: available })
     }
   }
 

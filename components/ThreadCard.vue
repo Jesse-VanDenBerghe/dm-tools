@@ -2,7 +2,7 @@
 import { Plus, Check } from '@lucide/vue'
 
 const props = defineProps<{
-  thread: { id: number; description: string; priority: string; status: string }
+  thread: { id: number; title: string; priority: string; status: string }
   linkedScenes: Array<{ slug: string; name: string; role: 'target' | 'backup' }>
 }>()
 
@@ -32,7 +32,7 @@ const priorityStyle = computed(() => PRIORITY_STYLES[props.thread.priority] ?? P
 <template>
   <div class="thread-card" :style="{ borderLeftColor: leftBorderColor }">
     <div class="thread-header">
-      <p class="thread-desc">{{ thread.description }}</p>
+      <p class="thread-desc">{{ thread.title }}</p>
       <span
         v-if="thread.priority"
         class="priority-badge"

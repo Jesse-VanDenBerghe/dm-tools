@@ -10,7 +10,7 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 404, statusMessage: `Thread not found: ${id}` })
   }
 
-  const allowed = ['description', 'priority', 'status', 'resolvedAt']
+  const allowed = ['title', 'description', 'priority', 'status', 'concludedAt']
   const updates = Object.fromEntries(
     Object.entries(body).filter(([k]) => allowed.includes(k))
   )
