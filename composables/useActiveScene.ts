@@ -79,7 +79,6 @@ export function useActiveScene(sessionId: number) {
   async function activateScene(
     sceneSlug: string,
     sceneName: string,
-    addTimelineEvent: (input: { eventType: string; content: string }) => void,
   ) {
     const result = await api.post<{ activeSceneSlug: string; timelineEvent: unknown }>(
       `/api/sessions/${sessionId}/activate-scene`,
@@ -92,9 +91,8 @@ export function useActiveScene(sessionId: number) {
   async function deactivateScene(
     outcome: string,
     sceneName: string,
-    addTimelineEvent: (input: { eventType: string; content: string }) => void,
   ) {
-    const result = await api.post<{ activeSceneSlug: null; timelineEvent: unknown }>(
+    await api.post<{ activeSceneSlug: null; timelineEvent: unknown }>(
       `/api/sessions/${sessionId}/deactivate-scene`,
       { outcome, sceneName }
     )
