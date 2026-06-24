@@ -1,6 +1,10 @@
 import type { Database } from '~/server/utils/db'
 import type { VaultService } from '~/server/utils/vault'
 
+function slugify(s: string): string {
+  return s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
+}
+
 export default defineEventHandler(async (event) => {
   const db = event.context.db as Database
   const vault = event.context.vault as VaultService
@@ -32,13 +36,23 @@ export default defineEventHandler(async (event) => {
     ...timelineLines,
   ]
 
-  const frontmatter = {
+  const newSlug = (session.title && session.sessionNumber)
+    ? `session-${session.sessionNumber}-${slugify(session.title)}`
+    : session.vaultSessionSlug
+
+  const frontmatter: Record<string, unknown> = {
     session: id,
     date: new Date().toISOString().split('T')[0],
     status: 'finished',
   }
+  if (session.title) frontmatter.title = session.title
 
-  await vault.writeSessionFile(session.vaultSessionSlug, frontmatter, sections.join('\n'))
+  await vault.writeSessionFile(newSlug, frontmatter, sections.join('\n'))
+
+  if (newSlug !== session.vaultSessionSlug) {
+    db.updateVaultSlug(id, newSlug)
+  }
+
   db.finishSession(id)
 
   return { ok: true }
