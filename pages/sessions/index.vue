@@ -274,7 +274,6 @@ function formatDate(iso: string | null): string {
 <style scoped>
 .sessions-page {
   padding: 28px 32px;
-  max-width: 700px;
 }
 
 .topbar-h1 {
