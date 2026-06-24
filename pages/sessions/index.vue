@@ -236,7 +236,6 @@ function formatDate(iso: string | null): string {
   margin-top: 18px;
   margin-bottom: 4px;
 }
-.section-head:first-of-type { margin-top: 0; }
 
 .section-label {
   font-size: 9px;
