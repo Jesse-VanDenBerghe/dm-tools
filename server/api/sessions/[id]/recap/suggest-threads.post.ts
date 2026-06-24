@@ -1,25 +1,13 @@
 import type { Database } from '~/server/utils/db'
 import { runOneShot, extractJson } from '~/server/utils/aiGenerate'
+import { formatTimelineForAi } from '~/server/utils/recapUtils'
 
 export default defineEventHandler(async (event) => {
   const db = event.context.db as Database
   const sessionId = Number(getRouterParam(event, 'id'))
 
   const allEvents = db.getTimelineEvents(sessionId)
-  const active = allEvents.filter(e => !e.deleted)
-  const timelineLines: string[] = []
-  for (const e of active) {
-    const time = new Date(e.createdAt + 'Z').toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-    const text = e.editedContent ?? e.content
-    if (e.eventType === 'scene_activated') {
-      timelineLines.push(`\n[${time}] === Scene Start: ${text} ===`)
-    } else if (e.eventType === 'scene_closed') {
-      timelineLines.push(`[${time}] === Scene End: ${text} ===`)
-    } else {
-      timelineLines.push(`[${time}] ${text}`)
-    }
-  }
-  const timelineText = timelineLines.join('\n') || '(no events recorded)'
+  const timelineText = formatTimelineForAi(allEvents)
 
   // Get existing threads to avoid duplicating them
   const existingThreads = db.listThreads()

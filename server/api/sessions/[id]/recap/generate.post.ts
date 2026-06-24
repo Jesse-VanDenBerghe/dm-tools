@@ -1,30 +1,6 @@
-import type { Database, TimelineEvent } from '~/server/utils/db'
+import type { Database } from '~/server/utils/db'
 import { runOneShot, extractJson } from '~/server/utils/aiGenerate'
-
-function formatTimelineForAi(events: TimelineEvent[]): string {
-  const active = events.filter(e => !e.deleted)
-  if (active.length === 0) return '(no events recorded)'
-
-  let currentScene: string | null = null
-  const lines: string[] = []
-
-  for (const e of active) {
-    const time = new Date(e.createdAt + 'Z').toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-    const text = e.editedContent ?? e.content
-
-    if (e.eventType === 'scene_activated') {
-      currentScene = text
-      lines.push(`\n[${time}] === Scene Start: ${text} ===`)
-    } else if (e.eventType === 'scene_closed') {
-      lines.push(`[${time}] === Scene End: ${text} ===`)
-      currentScene = null
-    } else {
-      lines.push(`[${time}] ${text}`)
-    }
-  }
-
-  return lines.join('\n')
-}
+import { formatTimelineForAi, extractSceneSlugs } from '~/server/utils/recapUtils'
 
 export default defineEventHandler(async (event) => {
   const db = event.context.db as Database
@@ -33,11 +9,7 @@ export default defineEventHandler(async (event) => {
   const timelineEvents = db.getTimelineEvents(id)
   const formattedTimeline = formatTimelineForAi(timelineEvents)
 
-  const sceneSlugs = [...new Set(
-    timelineEvents
-      .filter(e => e.eventType === 'scene_activated' && e.entityRef)
-      .map(e => e.entityRef!)
-  )]
+  const sceneSlugs = extractSceneSlugs(timelineEvents)
 
   const sceneBlock = sceneSlugs.length > 0
     ? `\n\nThe following scenes were played this session. Before writing, use the read_entity tool to fetch the full content of each scene (entityType: "scene") so you can weave their narrative details into the recap:\n${sceneSlugs.map(s => `- slug: "${s}"`).join('\n')}`
