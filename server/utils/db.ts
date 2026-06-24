@@ -216,6 +216,17 @@ export interface Database {
   finishSession(sessionId: number): void
 }
 
+function buildUpdateClause(updates: Record<string, unknown>): { sets: string[]; values: unknown[] } {
+  const sets: string[] = []
+  const values: unknown[] = []
+  for (const [key, val] of Object.entries(updates)) {
+    const col = key.replace(/([A-Z])/g, '_$1').toLowerCase()
+    sets.push(`${col} = ?`)
+    values.push(val)
+  }
+  return { sets, values }
+}
+
 export function createDatabase(dbPath: string): Database {
   const sqlite = new BetterSqlite3(dbPath)
   sqlite.pragma('journal_mode = WAL')
@@ -719,13 +730,7 @@ export function createDatabase(dbPath: string): Database {
     },
 
     updateThread(id, updates) {
-      const sets: string[] = []
-      const values: unknown[] = []
-      for (const [key, val] of Object.entries(updates)) {
-        const col = key.replace(/([A-Z])/g, '_$1').toLowerCase()
-        sets.push(`${col} = ?`)
-        values.push(val)
-      }
+      const { sets, values } = buildUpdateClause(updates)
       if (sets.length === 0) return
       values.push(id)
       sqlite.prepare(`UPDATE threads SET ${sets.join(', ')} WHERE id = ?`).run(...values)
@@ -779,13 +784,7 @@ export function createDatabase(dbPath: string): Database {
     },
 
     updateSessionScene(sessionId, sceneSlug, updates) {
-      const sets: string[] = []
-      const values: unknown[] = []
-      for (const [key, val] of Object.entries(updates)) {
-        const col = key.replace(/([A-Z])/g, '_$1').toLowerCase()
-        sets.push(`${col} = ?`)
-        values.push(val)
-      }
+      const { sets, values } = buildUpdateClause(updates)
       if (sets.length === 0) return
       values.push(sessionId, sceneSlug)
       sqlite.prepare(`UPDATE session_scenes SET ${sets.join(', ')} WHERE session_id = ? AND scene_slug = ?`).run(...values)
@@ -837,13 +836,7 @@ export function createDatabase(dbPath: string): Database {
     },
 
     updateSceneBeat(id, updates) {
-      const sets: string[] = []
-      const values: unknown[] = []
-      for (const [key, val] of Object.entries(updates)) {
-        const col = key.replace(/([A-Z])/g, '_$1').toLowerCase()
-        sets.push(`${col} = ?`)
-        values.push(val)
-      }
+      const { sets, values } = buildUpdateClause(updates)
       if (sets.length === 0) return
       values.push(id)
       sqlite.prepare(`UPDATE scene_beats SET ${sets.join(', ')} WHERE id = ?`).run(...values)
@@ -865,13 +858,7 @@ export function createDatabase(dbPath: string): Database {
     },
 
     updateBeatOutcome(id, updates) {
-      const sets: string[] = []
-      const values: unknown[] = []
-      for (const [key, val] of Object.entries(updates)) {
-        const col = key.replace(/([A-Z])/g, '_$1').toLowerCase()
-        sets.push(`${col} = ?`)
-        values.push(val)
-      }
+      const { sets, values } = buildUpdateClause(updates)
       if (sets.length === 0) return
       values.push(id)
       sqlite.prepare(`UPDATE scene_beat_outcomes SET ${sets.join(', ')} WHERE id = ?`).run(...values)
@@ -893,13 +880,7 @@ export function createDatabase(dbPath: string): Database {
     },
 
     updateSceneOutcome(id, updates) {
-      const sets: string[] = []
-      const values: unknown[] = []
-      for (const [key, val] of Object.entries(updates)) {
-        const col = key.replace(/([A-Z])/g, '_$1').toLowerCase()
-        sets.push(`${col} = ?`)
-        values.push(val)
-      }
+      const { sets, values } = buildUpdateClause(updates)
       if (sets.length === 0) return
       values.push(id)
       sqlite.prepare(`UPDATE scene_outcomes SET ${sets.join(', ')} WHERE id = ?`).run(...values)
@@ -936,13 +917,7 @@ export function createDatabase(dbPath: string): Database {
     },
 
     updateFlowBlock(id, updates) {
-      const sets: string[] = []
-      const values: unknown[] = []
-      for (const [key, val] of Object.entries(updates)) {
-        const col = key.replace(/([A-Z])/g, '_$1').toLowerCase()
-        sets.push(`${col} = ?`)
-        values.push(val)
-      }
+      const { sets, values } = buildUpdateClause(updates)
       if (sets.length === 0) return
       values.push(id)
       sqlite.prepare(`UPDATE session_flow_blocks SET ${sets.join(', ')} WHERE id = ?`).run(...values)
