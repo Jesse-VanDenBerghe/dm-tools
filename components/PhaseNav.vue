@@ -9,14 +9,26 @@ const props = defineProps<{
 const api = useApi()
 const router = useRouter()
 
-const allPhases = ['prep', 'run', 'recap', 'finished'] as const
+const allPhases = ['prep', 'ready', 'run', 'recap', 'finished'] as const
 const phases = computed(() =>
-  props.currentPhase === 'finished' ? allPhases : allPhases.slice(0, 3)
+  props.currentPhase === 'finished' ? allPhases : allPhases.slice(0, 4)
 )
+
+const startError = ref('')
 
 async function goToPhase(phase: string) {
   if (phase === props.currentPhase) return
-  await api.put(`/api/sessions/${props.sessionId}`, { phase })
+  startError.value = ''
+  if (phase === 'run') {
+    try {
+      await api.post(`/api/sessions/${props.sessionId}/start`, {})
+    } catch (e: unknown) {
+      startError.value = (e as { statusMessage?: string }).statusMessage ?? 'Could not start session'
+      return
+    }
+  } else {
+    await api.put(`/api/sessions/${props.sessionId}`, { phase })
+  }
   router.push(`/sessions/${props.sessionId}/${phase}`)
 }
 </script>
@@ -34,6 +46,7 @@ async function goToPhase(phase: string) {
       </button>
     </template>
   </div>
+  <span v-if="startError" class="start-error">{{ startError }}</span>
 </template>
 
 <style scoped>
@@ -51,4 +64,5 @@ async function goToPhase(phase: string) {
   cursor: default;
 }
 .phase-sep { color: var(--text-muted); flex-shrink: 0; }
+.start-error { font-size: 11px; color: var(--red); margin-left: 8px; }
 </style>
