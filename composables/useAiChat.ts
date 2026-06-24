@@ -32,34 +32,23 @@ function getAttachmentType(mimeType: string): Attachment['type'] {
   return 'text'
 }
 
+const ATTACHMENT_PATTERNS: Array<{ pattern: RegExp; type: Attachment['type'] }> = [
+  { pattern: /\n\n\[Attached image: "([^"]+)" at [^\]]*\(upload ID: ([^)]+)\)\.[^\]]*\]$/, type: 'image' },
+  { pattern: /\n\n\[Attached PDF: "([^"]+)" at [^\]]*\(upload ID: ([^)]+)\)\.[^\]]*\]$/, type: 'pdf' },
+  { pattern: /\n\n\[Attached file: "([^"]+)" at [^\]]*\(upload ID: ([^)]+)\)\.[^\]]*\]$/, type: 'text' },
+]
+
 function parseAttachmentFromHistory(content: string): { cleanContent: string; attachment?: Attachment } {
-  const imageMatch = content.match(/\n\n\[Attached image: "([^"]+)" at [^\]]*\(upload ID: ([^)]+)\)\.[^\]]*\]$/)
-  if (imageMatch) {
-    const [, filename, uploadId] = imageMatch
-    return {
-      cleanContent: content.slice(0, imageMatch.index),
-      attachment: { id: uploadId, filename, url: `/api/ai/upload/${uploadId}`, type: 'image' },
+  for (const { pattern, type } of ATTACHMENT_PATTERNS) {
+    const match = content.match(pattern)
+    if (match) {
+      const [, filename, uploadId] = match
+      return {
+        cleanContent: content.slice(0, match.index),
+        attachment: { id: uploadId, filename, url: `/api/ai/upload/${uploadId}`, type },
+      }
     }
   }
-
-  const pdfMatch = content.match(/\n\n\[Attached PDF: "([^"]+)" at [^\]]*\(upload ID: ([^)]+)\)\.[^\]]*\]$/)
-  if (pdfMatch) {
-    const [, filename, uploadId] = pdfMatch
-    return {
-      cleanContent: content.slice(0, pdfMatch.index),
-      attachment: { id: uploadId, filename, url: `/api/ai/upload/${uploadId}`, type: 'pdf' },
-    }
-  }
-
-  const fileMatch = content.match(/\n\n\[Attached file: "([^"]+)" at [^\]]*\(upload ID: ([^)]+)\)\.[^\]]*\]$/)
-  if (fileMatch) {
-    const [, filename, uploadId] = fileMatch
-    return {
-      cleanContent: content.slice(0, fileMatch.index),
-      attachment: { id: uploadId, filename, url: `/api/ai/upload/${uploadId}`, type: 'text' },
-    }
-  }
-
   return { cleanContent: content }
 }
 
