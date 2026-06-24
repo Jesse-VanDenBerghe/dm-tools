@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Clapperboard, Swords, Clock } from '@lucide/vue'
+import { Clapperboard, Swords, Clock, ChevronDown, ChevronUp } from '@lucide/vue'
 
 const route = useRoute()
 const api = useApi()
@@ -20,6 +20,9 @@ const beatsSlug = computed(() => activeSceneSlug.value ?? '')
 const { beats, beatOutcomes, sceneOutcomes, beatUsage, markUsed, unmarkUsed, refresh: refreshBeats } = useBeats(beatsSlug, sessionId)
 
 const { blocks: flowBlocks, refresh: refreshFlow } = useSessionFlow(sessionId)
+
+const { pcs: partyPcs, refresh: refreshParty } = usePartyRoster()
+const partyCollapsed = ref(false)
 
 import type { VaultScene } from '~/types/entities'
 
@@ -55,6 +58,7 @@ onMounted(async () => {
     refreshCombat(),
     refreshScene(),
     refreshFlow(),
+    refreshParty(),
   ])
   if (activeSceneSlug.value) {
     await refreshBeats()
@@ -167,6 +171,26 @@ async function handleDeleteEvent(eventId: number) {
         <h1 class="topbar-h1">{{ session?.vaultSessionSlug ?? 'Untitled' }}</h1>
       </div>
     </Teleport>
+
+    <div v-if="partyPcs.length" class="party-strip">
+      <button class="party-strip-toggle" @click="partyCollapsed = !partyCollapsed">
+        <span class="party-strip-label">Party</span>
+        <component :is="partyCollapsed ? ChevronDown : ChevronUp" :size="12" />
+      </button>
+      <div v-if="!partyCollapsed" class="party-chips">
+        <button
+          v-for="pc in partyPcs"
+          :key="pc.slug"
+          class="party-chip"
+          @click="slideOver.open('pc', pc.slug)"
+        >
+          <span class="party-chip-name">{{ pc.data.name ?? pc.slug }}</span>
+          <span class="party-chip-meta">
+            {{ pc.data.class }}<template v-if="pc.data.max_hp"> &middot; {{ pc.data.max_hp }} HP</template>
+          </span>
+        </button>
+      </div>
+    </div>
 
     <div class="run-layout">
       <!-- Left column: Scene / Combat -->
@@ -320,4 +344,57 @@ async function handleDeleteEvent(eventId: number) {
   display: flex;
   flex-direction: column;
 }
+
+.party-strip {
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+  padding: 8px 20px;
+  border-bottom: 1px solid var(--border);
+  flex-shrink: 0;
+}
+
+.party-strip-toggle {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  background: none;
+  border: none;
+  color: var(--accent);
+  font-size: 9px;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  font-weight: 600;
+  cursor: pointer;
+  padding: 4px 0;
+  flex-shrink: 0;
+  font-family: inherit;
+}
+
+.party-strip-label { line-height: 1; }
+
+.party-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  flex: 1;
+}
+
+.party-chip {
+  display: flex;
+  flex-direction: column;
+  background: none;
+  border: none;
+  border-bottom: 1px solid rgba(107, 143, 168, 0.3);
+  color: var(--text-primary);
+  cursor: pointer;
+  padding: 2px 6px;
+  text-align: left;
+  transition: border-bottom-color var(--transition-fast);
+  font-family: inherit;
+}
+
+.party-chip:hover { border-bottom-color: var(--entity-pc); }
+.party-chip-name { font-size: 12px; font-weight: 500; }
+.party-chip-meta { font-size: 10px; color: var(--text-muted); }
 </style>
