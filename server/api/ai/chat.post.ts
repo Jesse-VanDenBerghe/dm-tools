@@ -1,11 +1,13 @@
 import type { Database } from '~/server/utils/db'
 import type { Campaign } from '~/server/utils/appDb'
-import { startSession, getActiveSession, buildPrompt, sendSessionMessage, getFileCategory } from '~/server/utils/aiSessionManager'
+import type { VaultService } from '~/server/utils/vault'
+import { startSession, getActiveSession, buildPrompt, sendSessionMessage, getFileCategory, type PartyMember } from '~/server/utils/aiSessionManager'
 import { uploadManager } from '~/server/api/ai/upload.post'
 
 export default defineEventHandler(async (event) => {
   const db = event.context.db as Database
   const campaign = event.context.campaign as Campaign
+  const vault = event.context.vault as VaultService
   const body = await readBody(event)
   const { conversationId, message, templateId, fileId, imageId } = body
 
@@ -44,10 +46,26 @@ export default defineEventHandler(async (event) => {
     }
   }
 
+  let partyRoster: PartyMember[] = []
+  try {
+    const pcs = await vault.listEntities('pc')
+    partyRoster = pcs.map(pc => ({
+      name: String(pc.data.name ?? pc.slug),
+      player: pc.data.player ? String(pc.data.player) : undefined,
+      class: pc.data.class ? String(pc.data.class) : undefined,
+      level: pc.data.level != null ? Number(pc.data.level) : undefined,
+      max_hp: pc.data.max_hp != null ? Number(pc.data.max_hp) : undefined,
+      notes: pc.data.notes ? String(pc.data.notes) : undefined,
+    }))
+  } catch {
+    // no pc entities yet
+  }
+
   const prompt = buildPrompt({
     templateId,
     userInput: message,
     campaignName: campaign.name,
+    partyRoster,
     fileContext,
   })
 

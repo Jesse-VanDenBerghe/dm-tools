@@ -3,6 +3,30 @@ import { loadTemplate, populateTemplate } from './promptTemplates'
 import { join } from 'path'
 import type { ChildProcess } from 'child_process'
 
+export interface PartyMember {
+  name: string
+  player?: string
+  class?: string
+  level?: number
+  max_hp?: number
+  notes?: string
+}
+
+export function formatPartyRoster(party: PartyMember[]): string {
+  if (!party.length) return ''
+  const lines = party.map(pc => {
+    const parts: string[] = [pc.name]
+    if (pc.class) parts.push(pc.class)
+    if (pc.level) parts.push(`Level ${pc.level}`)
+    if (pc.max_hp) parts.push(`${pc.max_hp} HP`)
+    let line = `- ${parts.join(', ')}`
+    if (pc.player) line += ` [Player: ${pc.player}]`
+    if (pc.notes) line += ` -- ${pc.notes}`
+    return line
+  })
+  return `## Party\n${lines.join('\n')}`
+}
+
 interface ActiveSession {
   activeProcess: ChildProcess | null
   conversationId: number
@@ -93,6 +117,7 @@ export function buildPrompt(opts: {
   templateId?: string
   userInput: string
   campaignName: string
+  partyRoster?: PartyMember[]
   fileContext?: { id: string; filename: string; path: string; type: FileCategory }
 }): string {
   const tplId = opts.templateId || 'freeform'
@@ -101,6 +126,10 @@ export function buildPrompt(opts: {
     campaign_name: opts.campaignName,
     user_input: opts.userInput,
   })
+  if (opts.partyRoster?.length) {
+    const rosterBlock = formatPartyRoster(opts.partyRoster)
+    prompt = `${rosterBlock}\n\n${prompt}`
+  }
   prompt += `\n\nIMPORTANT: When writing wikilinks in entity bodies or frontmatter, always use the entity's display name, NOT the slug. For example, write [[Mother Tusk]] not [[mother-tusk]], and [[Icewind Dale]] not [[icewind-dale]]. The slug field is only used for API routing -- wikilinks must use the human-readable name to match the filename in the vault.`
   if (opts.fileContext) {
     const { id, filename, path, type } = opts.fileContext
