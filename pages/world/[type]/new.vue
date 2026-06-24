@@ -14,12 +14,13 @@ const typeLabels: Record<string, string> = {
   item: 'Item',
   lore: 'Lore',
   scene: 'Scene',
+  pc: 'PC',
 }
 
 interface FieldDef {
   key: string
   label: string
-  type: 'text' | 'select' | 'tags'
+  type: 'text' | 'select' | 'tags' | 'number'
   options?: string[]
   placeholder?: string
 }
@@ -48,6 +49,13 @@ const typeFields: Record<string, FieldDef[]> = {
   ],
   scene: [
     { key: 'sceneType', label: 'Scene Type', type: 'select', options: ['combat', 'social', 'exploration', 'puzzle', 'roleplay', 'travel'] },
+  ],
+  pc: [
+    { key: 'player', label: 'Player', type: 'text', placeholder: 'Real player name' },
+    { key: 'class', label: 'Class', type: 'text', placeholder: 'e.g. Fighter, Rogue' },
+    { key: 'level', label: 'Level', type: 'number', placeholder: '1' },
+    { key: 'max_hp', label: 'Max HP', type: 'number', placeholder: '10' },
+    { key: 'notes', label: 'Notes', type: 'text', placeholder: 'Key facts, hooks...' },
   ],
 }
 
@@ -91,7 +99,9 @@ async function create() {
 
   for (const field of fields) {
     const val = fieldValues.value[field.key]?.trim()
-    if (val) data[field.key] = val
+    if (val) {
+      data[field.key] = field.type === 'number' ? Number(val) : val
+    }
   }
 
   if (tags.value.length) data.tags = tags.value
@@ -141,6 +151,14 @@ async function create() {
           <option value="">-- Select --</option>
           <option v-for="opt in field.options" :key="opt" :value="opt">{{ opt }}</option>
         </select>
+        <input
+          v-else-if="field.type === 'number'"
+          :id="field.key"
+          v-model="fieldValues[field.key]"
+          type="number"
+          min="0"
+          :placeholder="field.placeholder"
+        />
         <input
           v-else
           :id="field.key"

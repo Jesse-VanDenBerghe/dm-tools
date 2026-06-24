@@ -21,6 +21,7 @@ const typeLabels: Record<string, string> = {
   item: 'Item',
   lore: 'Lore',
   scene: 'Scene',
+  pc: 'PC',
 }
 
 const subtitleFields: Record<string, string[]> = {
@@ -30,6 +31,7 @@ const subtitleFields: Record<string, string[]> = {
   item: ['type', 'rarity'],
   lore: ['category'],
   scene: ['sceneType'],
+  pc: ['player', 'class'],
 }
 
 const hiddenFields = new Set(['name', 'slug', 'status', 'tags', ...Object.values(subtitleFields).flat()])
