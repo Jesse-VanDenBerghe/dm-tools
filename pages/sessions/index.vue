@@ -85,6 +85,34 @@ function displayName(s: Session): string {
   return s.title ?? ''
 }
 
+// --- Inline rename ---
+const editingId = ref<number | null>(null)
+const editingTitle = ref('')
+
+function startEdit(id: number, currentTitle: string, e: Event) {
+  e.stopPropagation()
+  editingId.value = id
+  editingTitle.value = currentTitle
+}
+
+async function commitEdit(id: number) {
+  if (editingId.value !== id) return
+  editingId.value = null
+  await api.put(`/api/sessions/${id}`, { title: editingTitle.value.trim() || null })
+  refresh()
+}
+
+function cancelEdit() {
+  editingId.value = null
+}
+
+watch(editingId, async (id) => {
+  if (id !== null) {
+    await nextTick()
+    ;(document.getElementById(`title-input-${id}`) as HTMLInputElement)?.focus()
+  }
+})
+
 function formatDate(iso: string | null): string {
   if (!iso) return ''
   const d = new Date(iso.includes('T') ? iso : iso + 'Z')
@@ -108,9 +136,25 @@ function formatDate(iso: string | null): string {
         <span class="section-label">Running</span>
         <div class="section-line" />
       </div>
-      <div class="row row--run" @click="navigateTo(running)">
+      <div class="row row--run" @click="editingId !== running.id ? navigateTo(running) : null">
         <span class="row-num run-num">{{ running.sessionNumber }}</span>
-        <span class="row-name">{{ displayName(running) || running.vaultSessionSlug }}</span>
+        <input
+          v-if="editingId === running.id"
+          :id="`title-input-${running.id}`"
+          v-model="editingTitle"
+          class="inline-title-input"
+          placeholder="Session title..."
+          @click.stop
+          @keydown.enter.prevent="commitEdit(running.id)"
+          @keydown.escape="cancelEdit()"
+          @blur="commitEdit(running.id)"
+        />
+        <span
+          v-else
+          class="row-name editable"
+          :class="{ dim: !running.title }"
+          @click.stop="startEdit(running.id, running.title ?? '', $event)"
+        >{{ displayName(running) || running.vaultSessionSlug }}</span>
         <span class="phase-badge badge-run">Running</span>
       </div>
     </template>
@@ -127,16 +171,30 @@ function formatDate(iso: string | null): string {
         class="row row--ready"
         :class="{ 'drag-over': dragOverId === s.id }"
         draggable="true"
-        @click="navigateTo(s)"
         @dragstart="onDragStart(s.id)"
         @dragover="onDragOver(s.id, $event)"
         @dragend="onDragEnd"
         @drop="onDrop(s.id, 'ready')"
+        @click="editingId !== s.id ? navigateTo(s) : null"
       >
         <span class="drag-grip"><span /><span /><span /></span>
-        <span class="row-name" :class="{ dim: !s.title }">
-          {{ displayName(s) || 'Untitled Session' }}
-        </span>
+        <input
+          v-if="editingId === s.id"
+          :id="`title-input-${s.id}`"
+          v-model="editingTitle"
+          class="inline-title-input"
+          placeholder="Session title..."
+          @click.stop
+          @keydown.enter.prevent="commitEdit(s.id)"
+          @keydown.escape="cancelEdit()"
+          @blur="commitEdit(s.id)"
+        />
+        <span
+          v-else
+          class="row-name editable"
+          :class="{ dim: !s.title }"
+          @click.stop="startEdit(s.id, s.title ?? '', $event)"
+        >{{ displayName(s) || 'Untitled Session' }}</span>
         <span class="phase-badge badge-ready">Ready</span>
         <button class="row-action" @click="markPrep(s, $event)">Back to prep</button>
       </div>
@@ -154,14 +212,30 @@ function formatDate(iso: string | null): string {
         class="row"
         :class="{ 'drag-over': dragOverId === s.id }"
         draggable="true"
-        @click="navigateTo(s)"
         @dragstart="onDragStart(s.id)"
         @dragover="onDragOver(s.id, $event)"
         @dragend="onDragEnd"
         @drop="onDrop(s.id, 'prep')"
+        @click="editingId !== s.id ? navigateTo(s) : null"
       >
         <span class="drag-grip"><span /><span /><span /></span>
-        <span class="row-name dim">{{ displayName(s) || 'Untitled Session' }}</span>
+        <input
+          v-if="editingId === s.id"
+          :id="`title-input-${s.id}`"
+          v-model="editingTitle"
+          class="inline-title-input"
+          placeholder="Session title..."
+          @click.stop
+          @keydown.enter.prevent="commitEdit(s.id)"
+          @keydown.escape="cancelEdit()"
+          @blur="commitEdit(s.id)"
+        />
+        <span
+          v-else
+          class="row-name editable"
+          :class="{ dim: !s.title }"
+          @click.stop="startEdit(s.id, s.title ?? '', $event)"
+        >{{ displayName(s) || 'Untitled Session' }}</span>
         <span class="phase-badge badge-prep">Prep</span>
         <button class="row-action" @click="markReady(s, $event)">Mark ready</button>
       </div>
@@ -369,6 +443,22 @@ function formatDate(iso: string | null): string {
 .badge-run      { color: var(--green);       background: var(--green-bg); }
 .badge-recap    { color: var(--orange);      background: var(--orange-bg); }
 .badge-finished { color: var(--text-muted);  background: transparent; }
+
+.row-name.editable { cursor: text; }
+
+.inline-title-input {
+  flex: 1;
+  background: transparent;
+  border: none;
+  border-bottom: 1px solid var(--accent-border);
+  color: var(--text-primary);
+  font-size: 13px;
+  font-family: var(--font-display);
+  padding: 0 2px 1px;
+  outline: none;
+  min-width: 0;
+}
+.inline-title-input::placeholder { color: var(--text-muted); font-style: italic; }
 
 .empty-state {
   padding: 16px 4px;
