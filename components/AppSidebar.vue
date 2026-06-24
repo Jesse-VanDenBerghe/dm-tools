@@ -2,12 +2,13 @@
 import {
   LayoutDashboard, BookOpen, Users, MapPin, Shield, Sword, ScrollText,
   Settings, ChevronLeft, ChevronRight, ChevronUp, ChevronDown, Plus,
-  Clapperboard,
+  Clapperboard, Globe, UserRound,
 } from '@lucide/vue'
 import type { FunctionalComponent } from 'vue'
 
 const api = useApi()
 const collapsed = useState('sidebarCollapsed', () => false)
+const worldOpen = useState('sidebarWorldOpen', () => true)
 
 const { data: campaigns } = await useAsyncData('sidebar-campaigns', () =>
   api.get<Array<{ id: number; name: string; slug: string }>>('/api/campaigns'),
@@ -34,16 +35,27 @@ async function switchCampaign(id: number) {
   reloadNuxtApp()
 }
 
-const navItems: Array<{ label: string; to: string; icon: FunctionalComponent }> = [
+const topNavItems: Array<{ label: string; to: string; icon: FunctionalComponent }> = [
   { label: 'Dashboard', to: '/', icon: LayoutDashboard },
   { label: 'Sessions', to: '/sessions', icon: BookOpen },
   { label: 'Scenes', to: '/world/scene', icon: Clapperboard },
+]
+
+const worldNavItems: Array<{ label: string; to: string; icon: FunctionalComponent }> = [
   { label: 'NPCs', to: '/world/npc', icon: Users },
   { label: 'Locations', to: '/world/location', icon: MapPin },
   { label: 'Factions', to: '/world/faction', icon: Shield },
   { label: 'Items', to: '/world/item', icon: Sword },
   { label: 'Lore', to: '/world/lore', icon: ScrollText },
 ]
+
+const { data: partyPcs } = await useAsyncData('sidebar-party', () =>
+  api.get<Array<{ data: Record<string, unknown>; slug: string }>>('/api/vault/entities?type=pc'),
+  { default: () => [] }
+)
+
+const route = useRoute()
+const worldActive = computed(() => worldNavItems.some(i => route.path.startsWith(i.to)))
 </script>
 
 <template>
@@ -78,7 +90,7 @@ const navItems: Array<{ label: string; to: string; icon: FunctionalComponent }> 
 
     <div class="sidebar-nav">
       <NuxtLink
-        v-for="item in navItems"
+        v-for="item in topNavItems"
         :key="item.to"
         :to="item.to"
         class="sidebar-item"
@@ -86,6 +98,57 @@ const navItems: Array<{ label: string; to: string; icon: FunctionalComponent }> 
         <component :is="item.icon" :size="16" class="sidebar-icon" />
         <span v-if="!collapsed" class="sidebar-label">{{ item.label }}</span>
       </NuxtLink>
+
+      <!-- Party section -->
+      <template v-if="!collapsed && partyPcs?.length">
+        <div class="sidebar-section-label">Party</div>
+        <NuxtLink
+          v-for="pc in partyPcs"
+          :key="pc.slug"
+          :to="`/world/pc/${pc.slug}`"
+          class="sidebar-item sidebar-item--nested"
+        >
+          <UserRound :size="16" class="sidebar-icon" :style="{ color: 'var(--entity-pc)' }" />
+          <span class="sidebar-label">
+            {{ pc.data.name ?? pc.slug }}
+            <span v-if="pc.data.class" class="pc-class">{{ pc.data.class }}</span>
+          </span>
+        </NuxtLink>
+      </template>
+
+      <template v-if="!collapsed">
+        <button
+          class="sidebar-group-header"
+          :class="{ active: worldActive }"
+          @click="worldOpen = !worldOpen"
+        >
+          <Globe :size="16" class="sidebar-icon" />
+          <span class="sidebar-label">World</span>
+          <component :is="worldOpen ? ChevronDown : ChevronRight" :size="12" class="group-caret" />
+        </button>
+        <div v-if="worldOpen" class="sidebar-group-items">
+          <NuxtLink
+            v-for="item in worldNavItems"
+            :key="item.to"
+            :to="item.to"
+            class="sidebar-item sidebar-item--nested"
+          >
+            <component :is="item.icon" :size="16" class="sidebar-icon" />
+            <span class="sidebar-label">{{ item.label }}</span>
+          </NuxtLink>
+        </div>
+      </template>
+
+      <template v-else>
+        <NuxtLink
+          v-for="item in worldNavItems"
+          :key="item.to"
+          :to="item.to"
+          class="sidebar-item"
+        >
+          <component :is="item.icon" :size="16" class="sidebar-icon" />
+        </NuxtLink>
+      </template>
     </div>
 
     <div class="sidebar-footer">
@@ -215,4 +278,40 @@ const navItems: Array<{ label: string; to: string; icon: FunctionalComponent }> 
 }
 .sidebar-icon { width: 20px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; }
 .sidebar-item.router-link-active .sidebar-icon { opacity: 1; }
+.sidebar-group-header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  padding-right: 10px;
+  color: var(--text-secondary);
+  font-size: 13px;
+  background: none;
+  border: none;
+  width: 100%;
+  cursor: pointer;
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+  margin-right: 8px;
+  transition: background var(--transition-fast), color var(--transition-fast);
+  text-align: left;
+}
+.sidebar-group-header:hover { background: var(--bg-tertiary); color: var(--text-primary); }
+.sidebar-group-header.active { color: var(--accent); }
+.group-caret { margin-left: auto; color: var(--text-muted); flex-shrink: 0; }
+.sidebar-group-header:hover .group-caret { color: var(--text-secondary); }
+.sidebar-group-items { display: flex; flex-direction: column; gap: 2px; }
+.sidebar-item--nested { padding-left: 28px; }
+.sidebar-section-label {
+  font-size: 9px;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  color: var(--accent);
+  padding: 10px 14px 2px;
+  font-weight: 600;
+}
+.pc-class {
+  color: var(--text-muted);
+  font-size: 11px;
+  margin-left: 4px;
+}
 </style>
