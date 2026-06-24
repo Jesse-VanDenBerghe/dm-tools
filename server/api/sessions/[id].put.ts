@@ -9,7 +9,7 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 404, statusMessage: `Session not found: ${id}` })
   }
 
-  const body = await readBody(event)
+  const body = (await readBody(event)) ?? {}
   const { phase, title } = body
 
   if (phase) db.updateSessionPhase(id, phase)
