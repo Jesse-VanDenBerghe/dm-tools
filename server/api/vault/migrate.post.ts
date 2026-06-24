@@ -3,16 +3,7 @@ import { existsSync } from 'fs'
 import { join } from 'path'
 import type { VaultService } from '~/server/utils/vault'
 import { parseFrontmatter, serializeFrontmatter } from '~/server/utils/frontmatter'
-
-const TYPE_DIRS: Record<string, string> = {
-  npc: 'world/npcs',
-  location: 'world/locations',
-  faction: 'world/factions',
-  item: 'world/items',
-  lore: 'world/lore',
-  scene: 'world/scenes',
-  session: 'sessions',
-}
+import { DEFAULT_ENTITY_PATHS } from '~/server/utils/entityTypes'
 
 function slugify(text: string): string {
   return text.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
@@ -24,7 +15,7 @@ export default defineEventHandler(async (event) => {
   const migrated: string[] = []
   const skipped: string[] = []
 
-  for (const [, dir] of Object.entries(TYPE_DIRS)) {
+  for (const [, dir] of Object.entries(DEFAULT_ENTITY_PATHS)) {
     const fullDir = join(vaultPath, dir)
     if (!existsSync(fullDir)) continue
 
