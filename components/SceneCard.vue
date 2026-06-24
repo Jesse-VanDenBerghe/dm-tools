@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { MoreHorizontal, Check, Users, MapPin, Shield, Sword, ScrollText, Clapperboard } from '@lucide/vue'
 import type { FunctionalComponent } from 'vue'
+import { SCENE_TYPE_COLORS } from '~/types/entities'
 
 const ENTITY_TYPE_ICONS: Record<string, FunctionalComponent> = {
   npc: Users,
@@ -97,15 +98,6 @@ function handleRemove() {
   closeMenu()
 }
 
-// Scene type -> color
-const SCENE_TYPE_COLORS: Record<string, string> = {
-  roleplay: '#508a70',
-  social: '#508a70',
-  combat: '#c85060',
-  exploration: '#c89064',
-  puzzle: '#9080b8',
-  travel: '#5a9aaa',
-}
 
 const sceneName = computed(() => String(props.scene.data.name ?? props.scene.slug))
 const sceneType = computed(() => String(props.scene.data.sceneType ?? ''))

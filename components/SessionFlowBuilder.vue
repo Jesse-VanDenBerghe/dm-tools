@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { Plus, GripVertical, Trash2, FileText, Clapperboard, ArrowRightCircle } from '@lucide/vue'
 import type { SessionFlowBlock } from '~/server/utils/db'
+import type { VaultScene } from '~/types/entities'
+import { SCENE_TYPE_COLORS } from '~/types/entities'
 
 const props = defineProps<{
   sessionId: number
@@ -17,11 +19,6 @@ const browserVisible = ref(false)
 const addingBlockType = ref<'scene' | 'backup'>('scene')
 const addingAtIndex = ref(0)
 
-interface VaultScene {
-  data: Record<string, unknown>
-  body: string
-  slug: string
-}
 const sceneDataMap = ref<Record<string, VaultScene>>({})
 
 async function loadSceneData() {
@@ -114,15 +111,6 @@ async function saveNote(id: number) {
 
 async function removeBlock(id: number) {
   await deleteBlock(id)
-}
-
-const SCENE_TYPE_COLORS: Record<string, string> = {
-  roleplay: '#508a70',
-  social: '#508a70',
-  combat: '#c85060',
-  exploration: '#c89064',
-  puzzle: '#9080b8',
-  travel: '#5a9aaa',
 }
 
 function sceneType(slug: string): string {

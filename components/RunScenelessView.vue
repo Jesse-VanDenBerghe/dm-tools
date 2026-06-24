@@ -2,11 +2,8 @@
 import { Play, Search, Check } from '@lucide/vue'
 import type { SessionFlowBlock } from '~/server/utils/db'
 
-interface VaultScene {
-  data: Record<string, unknown>
-  body: string
-  slug: string
-}
+import type { VaultScene } from '~/types/entities'
+import { SCENE_TYPE_COLORS } from '~/types/entities'
 
 interface RecentEntity {
   slug: string
@@ -35,15 +32,6 @@ function sceneName(slug: string): string {
 
 function sceneType(slug: string): string {
   return String(props.sceneDataMap[slug]?.data?.sceneType ?? '')
-}
-
-const SCENE_TYPE_COLORS: Record<string, string> = {
-  roleplay: '#508a70',
-  social: '#508a70',
-  combat: '#c85060',
-  exploration: '#c89064',
-  puzzle: '#9080b8',
-  travel: '#5a9aaa',
 }
 
 function typeColor(slug: string): string {

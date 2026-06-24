@@ -2,17 +2,8 @@
 import { Search, XCircle, X } from '@lucide/vue'
 import type { SceneBeat, SceneBeatOutcome, SceneOutcome, SessionBeatUsage } from '~/server/utils/db'
 
-interface VaultScene {
-  data: Record<string, unknown>
-  body: string
-  slug: string
-}
-
-interface ResolvedEntity {
-  data: Record<string, unknown>
-  slug: string
-  type: string
-}
+import type { VaultScene, ResolvedEntity } from '~/types/entities'
+import { SCENE_TYPE_COLORS } from '~/types/entities'
 
 const props = defineProps<{
   sceneData: VaultScene
@@ -33,15 +24,6 @@ const emit = defineEmits<{
 }>()
 
 const showDeactivateDialog = ref(false)
-
-const SCENE_TYPE_COLORS: Record<string, string> = {
-  roleplay: '#508a70',
-  social: '#508a70',
-  combat: '#c85060',
-  exploration: '#c89064',
-  puzzle: '#9080b8',
-  travel: '#5a9aaa',
-}
 
 const sceneName = computed(() => String(props.sceneData.data.name ?? props.sceneData.slug))
 const sceneType = computed(() => String(props.sceneData.data.sceneType ?? ''))

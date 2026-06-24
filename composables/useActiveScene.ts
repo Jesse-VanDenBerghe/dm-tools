@@ -1,14 +1,4 @@
-interface VaultScene {
-  data: Record<string, unknown>
-  body: string
-  slug: string
-}
-
-interface ResolvedEntity {
-  data: Record<string, unknown>
-  slug: string
-  type: string
-}
+import type { VaultScene, ResolvedEntity } from '~/types/entities'
 
 export function useActiveScene(sessionId: number) {
   const api = useApi()

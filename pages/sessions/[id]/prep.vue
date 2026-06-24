@@ -1,16 +1,7 @@
 <script setup lang="ts">
-import { Users, MapPin, Shield, Sword, ScrollText, Clapperboard } from '@lucide/vue'
 import type { Session, SessionRecap } from '~/server/utils/db'
-import type { FunctionalComponent } from 'vue'
-
-const ENTITY_TYPE_ICONS: Record<string, FunctionalComponent> = {
-  npc: Users,
-  location: MapPin,
-  faction: Shield,
-  item: Sword,
-  lore: ScrollText,
-  scene: Clapperboard,
-}
+import type { VaultScene, ResolvedEntity } from '~/types/entities'
+import { ENTITY_TYPE_ICONS } from '~/types/entities'
 
 const route = useRoute()
 const api = useApi()
@@ -19,12 +10,6 @@ const { onDataChanged } = useAiChat()
 const sessionId = Number(route.params.id)
 
 // ---- Types ----
-interface VaultScene {
-  data: Record<string, unknown>
-  body: string
-  slug: string
-}
-
 interface Thread {
   id: number
   title: string
@@ -35,12 +20,6 @@ interface Thread {
 interface SuggestionsData {
   fromThreads: Array<{ thread: { id: number; title: string }; scenes: string[] }>
   fromPrevious: string[]
-}
-
-interface ResolvedEntity {
-  data: Record<string, unknown>
-  slug: string
-  type: string
 }
 
 // ---- Initial data (SSR-compatible) ----

@@ -1,27 +1,18 @@
 <script setup lang="ts">
-import { ArrowLeft, ExternalLink, Trash2, Users, MapPin, Shield, Sword, ScrollText, Clapperboard, Plus, GripVertical, Edit2 } from '@lucide/vue'
-import type { FunctionalComponent } from 'vue'
+import { ArrowLeft, ExternalLink, Trash2, Plus, GripVertical, Edit2 } from '@lucide/vue'
 import type { SceneBeat } from '~/server/utils/db'
-
-const ENTITY_TYPE_ICONS: Record<string, FunctionalComponent> = {
-  npc: Users,
-  location: MapPin,
-  faction: Shield,
-  item: Sword,
-  lore: ScrollText,
-  scene: Clapperboard,
-}
 
 const route = useRoute()
 const router = useRouter()
 const api = useApi()
-const slideOver = useSlideOver()
 const slug = route.params.slug as string
 const entityColor = useEntityColor('scene')
 
 const { data: entity } = await useAsyncData(`scene-${slug}`, () =>
   api.get<{ data: Record<string, unknown>; body: string; slug: string; obsidianUri?: string }>(`/api/vault/scene/${slug}`)
 )
+
+const { groupedEntities, entityLinkColor, openEntity } = useWikilinks(entity)
 
 const {
   beats, beatOutcomes, sceneOutcomes,
@@ -163,56 +154,6 @@ async function removeSceneOutcome(id: number) {
   await deleteSceneOutcome(id)
 }
 
-const resolvedEntities = ref<Record<string, { entityType: string; slug: string }>>({})
-
-function extractWikilinks(): string[] {
-  if (!entity.value) return []
-  const names = new Set<string>()
-  const sources = [entity.value.body ?? '', ...Object.values(entity.value.data).map(v => String(v ?? ''))]
-  for (const str of sources) {
-    for (const m of str.matchAll(/\[\[([^\]|]+?)(?:\|[^\]]+)?\]\]/g)) {
-      names.add(m[1])
-    }
-  }
-  return [...names]
-}
-
-watch(entity, () => {
-  for (const name of extractWikilinks()) {
-    if (resolvedEntities.value[name]) continue
-    api.get<{ entityType: string; slug: string }>(`/api/vault/resolve/${encodeURIComponent(name)}`)
-      .then(r => { resolvedEntities.value[name] = r })
-      .catch(() => {})
-  }
-}, { immediate: true })
-
-function entityLinkColor(name: string): string {
-  const type = resolvedEntities.value[name]?.entityType
-  if (!type) return 'var(--text-secondary)'
-  return useEntityColor(type).value.color
-}
-
-function openEntity(name: string) {
-  const resolved = resolvedEntities.value[name]
-  if (resolved?.entityType) {
-    slideOver.open(resolved.entityType, resolved.slug)
-  }
-}
-
-const groupedEntities = computed(() => {
-  const wikilinks = extractWikilinks()
-  if (!wikilinks.length) return []
-  const groups: Record<string, string[]> = {}
-  for (const name of wikilinks) {
-    const type = resolvedEntities.value[name]?.entityType ?? 'unknown'
-    if (!groups[type]) groups[type] = []
-    groups[type].push(name)
-  }
-  const order = ['npc', 'location', 'faction', 'item', 'lore', 'scene']
-  return order
-    .filter(t => groups[t])
-    .map(t => ({ type: t, icon: ENTITY_TYPE_ICONS[t], entities: groups[t] }))
-})
 
 function capitalize(s: string): string {
   return s.charAt(0).toUpperCase() + s.slice(1)

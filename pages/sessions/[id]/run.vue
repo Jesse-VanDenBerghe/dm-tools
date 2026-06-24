@@ -21,11 +21,7 @@ const { beats, beatOutcomes, sceneOutcomes, beatUsage, markUsed, unmarkUsed, ref
 
 const { blocks: flowBlocks, refresh: refreshFlow } = useSessionFlow(sessionId)
 
-interface VaultScene {
-  data: Record<string, unknown>
-  body: string
-  slug: string
-}
+import type { VaultScene } from '~/types/entities'
 
 interface RecentEntity {
   slug: string

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { X, Search } from '@lucide/vue'
+import { SCENE_TYPE_COLORS } from '~/types/entities'
 
 interface SceneItem {
   data: Record<string, unknown>
@@ -88,15 +89,6 @@ const suggestedCarryover = computed(() => {
       return { slug, scene }
     })
 })
-
-const SCENE_TYPE_COLORS: Record<string, string> = {
-  roleplay: '#508a70',
-  social: '#508a70',
-  combat: '#c85060',
-  exploration: '#c89064',
-  puzzle: '#9080b8',
-  travel: '#5a9aaa',
-}
 
 function typeColor(sceneType: string) {
   return SCENE_TYPE_COLORS[sceneType] ?? 'var(--text-muted)'
