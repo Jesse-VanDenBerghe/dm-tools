@@ -5,6 +5,7 @@ const ENTITY_COLORS: Record<string, { color: string; bg: string }> = {
   item: { color: 'var(--entity-item)', bg: 'var(--entity-item-bg)' },
   lore: { color: 'var(--entity-lore)', bg: 'var(--entity-lore-bg)' },
   scene: { color: 'var(--entity-scene)', bg: 'var(--entity-scene-bg)' },
+  pc: { color: 'var(--entity-pc)', bg: 'var(--entity-pc-bg)' },
 }
 
 const DEFAULT_COLOR = { color: 'var(--text-muted)', bg: 'var(--bg-tertiary)' }

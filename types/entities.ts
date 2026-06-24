@@ -1,5 +1,5 @@
 import type { FunctionalComponent } from 'vue'
-import { Users, MapPin, Shield, Sword, ScrollText, Clapperboard } from '@lucide/vue'
+import { Users, MapPin, Shield, Sword, ScrollText, Clapperboard, UserRound } from '@lucide/vue'
 
 export interface VaultScene {
   data: Record<string, unknown>
@@ -20,6 +20,7 @@ export const ENTITY_TYPE_ICONS: Record<string, FunctionalComponent> = {
   item: Sword,
   lore: ScrollText,
   scene: Clapperboard,
+  pc: UserRound,
 }
 
 export const SCENE_TYPE_COLORS: Record<string, string> = {

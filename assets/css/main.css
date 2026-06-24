@@ -48,6 +48,8 @@
   --entity-lore-bg: #508a7015;
   --entity-scene: #d0985c;
   --entity-scene-bg: #d0985c15;
+  --entity-pc: #6b8fa8;
+  --entity-pc-bg: #6b8fa815;
 
   --font-display: 'Palatino Linotype', Palatino, 'Book Antiqua', Georgia, serif;
   --font-body: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
