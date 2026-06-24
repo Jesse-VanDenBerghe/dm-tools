@@ -12,7 +12,16 @@ export default defineEventHandler(async (event) => {
   const body = (await readBody(event)) ?? {}
   const { phase, title } = body
 
-  if (phase) db.updateSessionPhase(id, phase)
+  if (phase) {
+    const allowedPhases = ['prep', 'ready', 'recap']
+    if (!allowedPhases.includes(phase)) {
+      throw createError({
+        statusCode: 400,
+        statusMessage: `Phase '${phase}' cannot be set via PUT. Use /start to begin a session or /finish to end one.`,
+      })
+    }
+    db.updateSessionPhase(id, phase)
+  }
   if (title !== undefined) db.updateSessionTitle(id, title)
 
   return db.getSession(id)

@@ -8,6 +8,7 @@ const { data: sessions } = await useAsyncData('sessions', () =>
 
 const phaseColors: Record<string, string> = {
   prep: 'var(--accent)',
+  ready: 'var(--accent)',
   run: 'var(--red)',
   recap: 'var(--purple)',
 }
@@ -28,7 +29,7 @@ const phaseColors: Record<string, string> = {
           <NuxtLink
             v-for="s in sessions"
             :key="s.id"
-            :to="`/sessions/${s.id}/${s.phase}`"
+            :to="`/sessions/${s.id}/${s.phase === 'ready' ? 'prep' : s.phase}`"
             class="session-link"
           >
             <span class="session-name">{{ s.vaultSessionSlug }}</span>

@@ -50,6 +50,7 @@ export default defineEventHandler(async (event) => {
   await vault.writeSessionFile(newSlug, frontmatter, sections.join('\n'))
 
   if (newSlug !== session.vaultSessionSlug) {
+    await vault.deleteSessionFile(session.vaultSessionSlug)
     db.updateVaultSlug(id, newSlug)
   }
 

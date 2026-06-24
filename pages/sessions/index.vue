@@ -74,7 +74,10 @@ async function onDrop(targetId: number, zone: 'ready' | 'prep') {
   reordered.splice(toIndex, 0, moved)
   draggedId.value = null
   dragOverId.value = null
-  await api.patch('/api/sessions/reorder', { orderedIds: reordered.map(s => s.id) })
+  const combined = zone === 'ready'
+    ? [...reordered, ...prep.value]
+    : [...ready.value, ...reordered]
+  await api.patch('/api/sessions/reorder', { orderedIds: combined.map(s => s.id) })
   refresh()
 }
 

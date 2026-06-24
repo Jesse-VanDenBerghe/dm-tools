@@ -630,15 +630,17 @@ export function createDatabase(dbPath: string): Database {
     },
 
     startSession(id) {
-      const running = sqlite.prepare("SELECT id FROM sessions WHERE phase = 'run'").get()
-      if (running) throw new Error('A session is already running')
-      const { maxNum } = sqlite.prepare(
-        'SELECT COALESCE(MAX(session_number), 0) as maxNum FROM sessions'
-      ).get() as { maxNum: number }
-      sqlite.prepare(
-        "UPDATE sessions SET phase = 'run', run_started_at = datetime('now'), session_number = ? WHERE id = ?"
-      ).run(maxNum + 1, id)
-      return mapSession(sqlite.prepare('SELECT * FROM sessions WHERE id = ?').get(id) as Record<string, unknown>)
+      return sqlite.transaction(() => {
+        const running = sqlite.prepare("SELECT id FROM sessions WHERE phase = 'run'").get()
+        if (running) throw new Error('A session is already running')
+        const { maxNum } = sqlite.prepare(
+          'SELECT COALESCE(MAX(session_number), 0) as maxNum FROM sessions'
+        ).get() as { maxNum: number }
+        sqlite.prepare(
+          "UPDATE sessions SET phase = 'run', run_started_at = datetime('now'), session_number = ? WHERE id = ?"
+        ).run(maxNum + 1, id)
+        return mapSession(sqlite.prepare('SELECT * FROM sessions WHERE id = ?').get(id) as Record<string, unknown>)
+      })()
     },
 
     reorderSessions(orderedIds) {

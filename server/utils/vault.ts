@@ -164,6 +164,11 @@ export class VaultService {
     await writeFile(join(sessionsDir, `${slug}.md`), content, 'utf-8')
   }
 
+  async deleteSessionFile(slug: string): Promise<void> {
+    const filePath = join(this.vaultPath, 'sessions', `${slug}.md`)
+    await unlink(filePath).catch(() => {})
+  }
+
   async search(query: string): Promise<Array<ParsedEntity & { slug: string; entityType: string }>> {
     const q = query.toLowerCase()
     const results: Array<ParsedEntity & { slug: string; entityType: string }> = []
