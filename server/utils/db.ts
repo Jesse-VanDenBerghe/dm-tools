@@ -605,14 +605,19 @@ export function createDatabase(dbPath: string): Database {
       const { m } = sqlite.prepare(
         "SELECT COALESCE(MAX(sort_order), -1) as m FROM sessions WHERE phase IN ('prep', 'ready')"
       ).get() as { m: number }
-      const result = sqlite.prepare(
-        'INSERT INTO sessions (vault_session_slug, phase, sort_order) VALUES (?, ?, ?)'
-      ).run(vaultSessionSlug ?? '_tmp', phase, m + 1)
-      const id = result.lastInsertRowid as number
-      if (!vaultSessionSlug) {
-        sqlite.prepare('UPDATE sessions SET vault_session_slug = ? WHERE id = ?').run(`session-${id}`, id)
-      }
-      return mapSession(sqlite.prepare('SELECT * FROM sessions WHERE id = ?').get(id) as Record<string, unknown>)
+
+      let id: number
+      sqlite.transaction(() => {
+        const result = sqlite.prepare(
+          'INSERT INTO sessions (vault_session_slug, phase, sort_order) VALUES (?, ?, ?)'
+        ).run(vaultSessionSlug ?? '_tmp', phase, m + 1)
+        id = result.lastInsertRowid as number
+        if (!vaultSessionSlug) {
+          sqlite.prepare('UPDATE sessions SET vault_session_slug = ? WHERE id = ?').run(`session-${id}`, id)
+        }
+      })()
+
+      return mapSession(sqlite.prepare('SELECT * FROM sessions WHERE id = ?').get(id!) as Record<string, unknown>)
     },
 
     getSession(id) {
