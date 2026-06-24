@@ -3,7 +3,11 @@ import { Sparkles, ChevronDown, ChevronRight, WandSparkles, Loader2 } from '@luc
 
 const props = defineProps<{ sessionId: number }>()
 
-const { playerRecap, stateSnapshot, isGenerating, load, save, generateAll, refineSection } = useRecapSummary(props.sessionId)
+const {
+  playerRecap, stateSnapshot, title,
+  isGenerating, isSuggestingTitle,
+  load, save, saveTitle, suggestTitle, generateAll, refineSection,
+} = useRecapSummary(props.sessionId)
 
 const { events, refresh: refreshTimeline } = useRecapTimeline(props.sessionId)
 
@@ -11,7 +15,6 @@ onMounted(async () => {
   await Promise.all([load(), refreshTimeline()])
 })
 
-// Collapsible timeline reference
 const timelineExpanded = ref(false)
 const activeEvents = computed(() => events.value.filter(e => !e.deleted))
 
@@ -20,7 +23,6 @@ function formatTime(dateStr: string): string {
   return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
 }
 
-// Per-section refine state
 const refineOpen = ref<'playerRecap' | 'stateSnapshot' | null>(null)
 const refineInstruction = ref('')
 
@@ -69,6 +71,30 @@ function onRefineKeydown(e: KeyboardEvent, section: 'playerRecap' | 'stateSnapsh
           <span class="tl-content">{{ ev.editedContent ?? ev.content }}</span>
         </div>
       </div>
+    </div>
+
+    <!-- Session title -->
+    <div class="title-section">
+      <div class="section-header">
+        <span class="section-title">Session Title</span>
+        <span class="section-badge title-badge">names the vault file on finish</span>
+        <button
+          class="refine-trigger"
+          :disabled="isGenerating || isSuggestingTitle"
+          @click="suggestTitle()"
+        >
+          <Loader2 v-if="isSuggestingTitle" :size="12" class="spin" />
+          <Sparkles v-else :size="12" />
+          {{ isSuggestingTitle ? 'Suggesting...' : 'Suggest' }}
+        </button>
+      </div>
+      <input
+        v-model="title"
+        class="title-input"
+        placeholder="e.g. The Siege of Emberfall (optional)"
+        :disabled="isGenerating || isSuggestingTitle"
+        @blur="saveTitle()"
+      />
     </div>
 
     <!-- Generate all button -->
@@ -471,6 +497,33 @@ function onRefineKeydown(e: KeyboardEvent, section: 'playerRecap' | 'stateSnapsh
   opacity: 0.5;
   cursor: not-allowed;
 }
+
+.title-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.title-badge {
+  background: rgba(208, 152, 92, 0.1);
+  color: var(--accent);
+}
+
+.title-input {
+  width: 100%;
+  background: var(--bg-secondary);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  color: var(--text-primary);
+  font-size: 13px;
+  font-family: var(--font-display);
+  padding: 8px 12px;
+  outline: none;
+  transition: border-color var(--transition-fast);
+}
+.title-input:focus { border-color: var(--accent); }
+.title-input:disabled { opacity: 0.6; cursor: not-allowed; }
+.title-input::placeholder { color: var(--text-muted); font-style: italic; }
 
 /* Spinner */
 .spin {

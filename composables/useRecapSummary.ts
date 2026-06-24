@@ -1,15 +1,21 @@
-import type { SessionRecap } from '~/server/utils/db'
+import type { SessionRecap, Session } from '~/server/utils/db'
 
 export function useRecapSummary(sessionId: number) {
   const api = useApi()
   const playerRecap = ref('')
   const stateSnapshot = ref('')
+  const title = ref('')
   const isGenerating = ref(false)
+  const isSuggestingTitle = ref(false)
 
   async function load() {
-    const recap = await api.get<SessionRecap>(`/api/sessions/${sessionId}/recap`)
+    const [recap, session] = await Promise.all([
+      api.get<SessionRecap>(`/api/sessions/${sessionId}/recap`),
+      api.get<Session>(`/api/sessions/${sessionId}`),
+    ])
     playerRecap.value = recap.playerRecap ?? ''
     stateSnapshot.value = recap.stateSnapshot ?? ''
+    title.value = session.title ?? ''
   }
 
   async function save() {
@@ -17,6 +23,24 @@ export function useRecapSummary(sessionId: number) {
       playerRecap: playerRecap.value,
       stateSnapshot: stateSnapshot.value,
     })
+  }
+
+  async function saveTitle() {
+    await api.put(`/api/sessions/${sessionId}`, { title: title.value || null })
+  }
+
+  async function suggestTitle() {
+    isSuggestingTitle.value = true
+    try {
+      const result = await api.post<{ title: string }>(
+        `/api/sessions/${sessionId}/recap/suggest-title`,
+        {}
+      )
+      title.value = result.title
+      await saveTitle()
+    } finally {
+      isSuggestingTitle.value = false
+    }
   }
 
   async function generateAll() {
@@ -50,5 +74,9 @@ export function useRecapSummary(sessionId: number) {
     }
   }
 
-  return { playerRecap, stateSnapshot, isGenerating, load, save, generateAll, refineSection }
+  return {
+    playerRecap, stateSnapshot, title,
+    isGenerating, isSuggestingTitle,
+    load, save, saveTitle, suggestTitle, generateAll, refineSection,
+  }
 }
