@@ -82,7 +82,7 @@ async function onDrop(targetId: number, zone: 'ready' | 'prep') {
 }
 
 function displayName(s: Session): string {
-  return s.title ?? ''
+  return s.title || s.vaultSessionSlug
 }
 
 // --- Inline rename ---
@@ -194,7 +194,7 @@ function formatDate(iso: string | null): string {
           class="row-name editable"
           :class="{ dim: !s.title }"
           @click.stop="startEdit(s.id, s.title ?? '', $event)"
-        >{{ displayName(s) || 'Untitled Session' }}</span>
+        >{{ displayName(s) }}</span>
         <span v-show="editingId !== s.id" class="phase-badge badge-ready">Ready</span>
         <button v-show="editingId !== s.id" class="row-action" @click="markPrep(s, $event)">Back to prep</button>
       </div>
@@ -235,7 +235,7 @@ function formatDate(iso: string | null): string {
           class="row-name editable"
           :class="{ dim: !s.title }"
           @click.stop="startEdit(s.id, s.title ?? '', $event)"
-        >{{ displayName(s) || 'Untitled Session' }}</span>
+        >{{ displayName(s) }}</span>
         <span v-show="editingId !== s.id" class="phase-badge badge-prep">Prep</span>
         <button v-show="editingId !== s.id" class="row-action" @click="markReady(s, $event)">Mark ready</button>
       </div>
