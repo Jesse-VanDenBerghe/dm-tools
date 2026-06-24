@@ -136,7 +136,7 @@ function formatDate(iso: string | null): string {
         <span class="section-label">Running</span>
         <div class="section-line" />
       </div>
-      <div class="row row--run" @click="editingId !== running.id ? navigateTo(running) : null">
+      <div class="row row--run" @click="navigateTo(running)">
         <span class="row-num run-num">{{ running.sessionNumber }}</span>
         <input
           v-if="editingId === running.id"
@@ -149,13 +149,9 @@ function formatDate(iso: string | null): string {
           @keydown.escape="cancelEdit()"
           @blur="commitEdit(running.id)"
         />
-        <span
-          v-else
-          class="row-name editable"
-          :class="{ dim: !running.title }"
-          @click.stop="startEdit(running.id, running.title ?? '', $event)"
-        >{{ displayName(running) || running.vaultSessionSlug }}</span>
+        <span v-else class="row-name" :class="{ dim: !running.title }">{{ displayName(running) }}</span>
         <span v-show="editingId !== running.id" class="phase-badge badge-run">Running</span>
+        <button v-show="editingId !== running.id" class="row-action" @click.stop="startEdit(running.id, running.title ?? '', $event)">Rename</button>
       </div>
     </template>
 
@@ -175,7 +171,7 @@ function formatDate(iso: string | null): string {
         @dragover="onDragOver(s.id, $event)"
         @dragend="onDragEnd"
         @drop="onDrop(s.id, 'ready')"
-        @click="editingId !== s.id ? navigateTo(s) : null"
+        @click="navigateTo(s)"
       >
         <span class="drag-grip"><span /><span /><span /></span>
         <input
@@ -189,13 +185,9 @@ function formatDate(iso: string | null): string {
           @keydown.escape="cancelEdit()"
           @blur="commitEdit(s.id)"
         />
-        <span
-          v-else
-          class="row-name editable"
-          :class="{ dim: !s.title }"
-          @click.stop="startEdit(s.id, s.title ?? '', $event)"
-        >{{ displayName(s) }}</span>
+        <span v-else class="row-name" :class="{ dim: !s.title }">{{ displayName(s) }}</span>
         <span v-show="editingId !== s.id" class="phase-badge badge-ready">Ready</span>
+        <button v-show="editingId !== s.id" class="row-action" @click.stop="startEdit(s.id, s.title ?? '', $event)">Rename</button>
         <button v-show="editingId !== s.id" class="row-action" @click="markPrep(s, $event)">Back to prep</button>
       </div>
     </template>
@@ -216,7 +208,7 @@ function formatDate(iso: string | null): string {
         @dragover="onDragOver(s.id, $event)"
         @dragend="onDragEnd"
         @drop="onDrop(s.id, 'prep')"
-        @click="editingId !== s.id ? navigateTo(s) : null"
+        @click="navigateTo(s)"
       >
         <span class="drag-grip"><span /><span /><span /></span>
         <input
@@ -230,13 +222,9 @@ function formatDate(iso: string | null): string {
           @keydown.escape="cancelEdit()"
           @blur="commitEdit(s.id)"
         />
-        <span
-          v-else
-          class="row-name editable"
-          :class="{ dim: !s.title }"
-          @click.stop="startEdit(s.id, s.title ?? '', $event)"
-        >{{ displayName(s) }}</span>
+        <span v-else class="row-name" :class="{ dim: !s.title }">{{ displayName(s) }}</span>
         <span v-show="editingId !== s.id" class="phase-badge badge-prep">Prep</span>
+        <button v-show="editingId !== s.id" class="row-action" @click.stop="startEdit(s.id, s.title ?? '', $event)">Rename</button>
         <button v-show="editingId !== s.id" class="row-action" @click="markReady(s, $event)">Mark ready</button>
       </div>
     </template>
@@ -442,8 +430,6 @@ function formatDate(iso: string | null): string {
 .badge-run      { color: var(--green);       background: var(--green-bg); }
 .badge-recap    { color: var(--orange);      background: var(--orange-bg); }
 .badge-finished { color: var(--text-muted);  background: transparent; }
-
-.row-name.editable { cursor: text; }
 
 .inline-title-input {
   flex: 1;
