@@ -4,8 +4,12 @@ import { createAiTables, type AiDatabase } from './aiDb'
 export interface Session {
   id: number
   vaultSessionSlug: string
-  phase: 'prep' | 'run' | 'recap' | 'finished'
+  phase: 'prep' | 'ready' | 'run' | 'recap' | 'finished'
   activeSceneSlug: string | null
+  sortOrder: number
+  sessionNumber: number | null
+  runStartedAt: string | null
+  title: string | null
   createdAt: string
 }
 
@@ -136,9 +140,13 @@ export interface Database {
   close(): void
   ai: AiDatabase
 
-  createSession(input: { vaultSessionSlug: string; phase: string }): Session
+  createSession(input?: { vaultSessionSlug?: string; phase?: string }): Session
   getSession(id: number): Session | undefined
   updateSessionPhase(id: number, phase: string): void
+  startSession(id: number): Session
+  reorderSessions(orderedIds: number[]): void
+  updateSessionTitle(id: number, title: string | null): void
+  updateVaultSlug(id: number, slug: string): void
   listSessions(): Session[]
 
   addCombatant(sessionId: number, input: { name: string; initiative: number; maxHp: number; currentHp: number; isPlayer: boolean }): Combatant
@@ -408,6 +416,18 @@ export function createDatabase(dbPath: string): Database {
   if (!sessionCols.some(c => c.name === 'active_scene_slug')) {
     sqlite.exec('ALTER TABLE sessions ADD COLUMN active_scene_slug TEXT')
   }
+  if (!sessionCols.some(c => c.name === 'sort_order')) {
+    sqlite.exec('ALTER TABLE sessions ADD COLUMN sort_order INTEGER NOT NULL DEFAULT 0')
+  }
+  if (!sessionCols.some(c => c.name === 'session_number')) {
+    sqlite.exec('ALTER TABLE sessions ADD COLUMN session_number INTEGER')
+  }
+  if (!sessionCols.some(c => c.name === 'run_started_at')) {
+    sqlite.exec('ALTER TABLE sessions ADD COLUMN run_started_at TEXT')
+  }
+  if (!sessionCols.some(c => c.name === 'title')) {
+    sqlite.exec('ALTER TABLE sessions ADD COLUMN title TEXT')
+  }
 
   const timelineCols = sqlite.prepare('PRAGMA table_info(timeline_events)').all() as Array<{ name: string }>
   if (!timelineCols.some(c => c.name === 'beat_id')) {
@@ -428,6 +448,10 @@ export function createDatabase(dbPath: string): Database {
       vaultSessionSlug: row.vault_session_slug as string,
       phase: row.phase as Session['phase'],
       activeSceneSlug: (row.active_scene_slug as string) ?? null,
+      sortOrder: (row.sort_order as number) ?? 0,
+      sessionNumber: (row.session_number as number) ?? null,
+      runStartedAt: (row.run_started_at as string) ?? null,
+      title: (row.title as string) ?? null,
       createdAt: row.created_at as string,
     }
   }
@@ -576,10 +600,19 @@ export function createDatabase(dbPath: string): Database {
 
     ai,
 
-    createSession({ vaultSessionSlug, phase }) {
-      const stmt = sqlite.prepare('INSERT INTO sessions (vault_session_slug, phase) VALUES (?, ?)')
-      const result = stmt.run(vaultSessionSlug, phase)
-      return mapSession(sqlite.prepare('SELECT * FROM sessions WHERE id = ?').get(result.lastInsertRowid) as Record<string, unknown>)
+    createSession(input = {}) {
+      const { vaultSessionSlug, phase = 'prep' } = input
+      const { m } = sqlite.prepare(
+        "SELECT COALESCE(MAX(sort_order), -1) as m FROM sessions WHERE phase IN ('prep', 'ready')"
+      ).get() as { m: number }
+      const result = sqlite.prepare(
+        'INSERT INTO sessions (vault_session_slug, phase, sort_order) VALUES (?, ?, ?)'
+      ).run(vaultSessionSlug ?? '_tmp', phase, m + 1)
+      const id = result.lastInsertRowid as number
+      if (!vaultSessionSlug) {
+        sqlite.prepare('UPDATE sessions SET vault_session_slug = ? WHERE id = ?').run(`session-${id}`, id)
+      }
+      return mapSession(sqlite.prepare('SELECT * FROM sessions WHERE id = ?').get(id) as Record<string, unknown>)
     },
 
     getSession(id) {
@@ -591,9 +624,41 @@ export function createDatabase(dbPath: string): Database {
       sqlite.prepare('UPDATE sessions SET phase = ? WHERE id = ?').run(phase, id)
     },
 
+    startSession(id) {
+      const running = sqlite.prepare("SELECT id FROM sessions WHERE phase = 'run'").get()
+      if (running) throw new Error('A session is already running')
+      const { maxNum } = sqlite.prepare(
+        'SELECT COALESCE(MAX(session_number), 0) as maxNum FROM sessions'
+      ).get() as { maxNum: number }
+      sqlite.prepare(
+        "UPDATE sessions SET phase = 'run', run_started_at = datetime('now'), session_number = ? WHERE id = ?"
+      ).run(maxNum + 1, id)
+      return mapSession(sqlite.prepare('SELECT * FROM sessions WHERE id = ?').get(id) as Record<string, unknown>)
+    },
+
+    reorderSessions(orderedIds) {
+      const update = sqlite.prepare('UPDATE sessions SET sort_order = ? WHERE id = ?')
+      sqlite.transaction((ids: number[]) => {
+        ids.forEach((sessionId, index) => update.run(index, sessionId))
+      })(orderedIds)
+    },
+
+    updateSessionTitle(id, title) {
+      sqlite.prepare('UPDATE sessions SET title = ? WHERE id = ?').run(title, id)
+    },
+
+    updateVaultSlug(id, slug) {
+      sqlite.prepare('UPDATE sessions SET vault_session_slug = ? WHERE id = ?').run(slug, id)
+    },
+
     listSessions() {
-      const rows = sqlite.prepare('SELECT * FROM sessions ORDER BY created_at DESC').all() as Record<string, unknown>[]
-      return rows.map(mapSession)
+      const prepRows = sqlite.prepare(
+        "SELECT * FROM sessions WHERE phase IN ('prep', 'ready') ORDER BY sort_order ASC, id ASC"
+      ).all() as Record<string, unknown>[]
+      const archiveRows = sqlite.prepare(
+        "SELECT * FROM sessions WHERE phase NOT IN ('prep', 'ready') ORDER BY run_started_at DESC, id DESC"
+      ).all() as Record<string, unknown>[]
+      return [...prepRows, ...archiveRows].map(mapSession)
     },
 
     addCombatant(sessionId, { name, initiative, maxHp, currentHp, isPlayer }) {

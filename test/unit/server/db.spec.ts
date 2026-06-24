@@ -32,6 +32,77 @@ describe('Database', () => {
       const sessions = db.listSessions()
       expect(sessions).toHaveLength(2)
     })
+
+    it('auto-generates vault slug as session-{id} when none provided', () => {
+      const session = db.createSession()
+      expect(session.vaultSessionSlug).toBe(`session-${session.id}`)
+      expect(session.phase).toBe('prep')
+      expect(typeof session.sortOrder).toBe('number')
+    })
+
+    it('assigns incrementing sort_order to new sessions', () => {
+      const a = db.createSession()
+      const b = db.createSession()
+      expect(b.sortOrder).toBeGreaterThan(a.sortOrder)
+    })
+
+    it('starts a session: assigns session_number 1 and stamps run_started_at', () => {
+      const s = db.createSession()
+      const started = db.startSession(s.id)
+      expect(started.phase).toBe('run')
+      expect(started.sessionNumber).toBe(1)
+      expect(started.runStartedAt).toBeTruthy()
+    })
+
+    it('startSession increments session_number for each subsequent run', () => {
+      const a = db.createSession()
+      db.startSession(a.id)
+      db.updateSessionPhase(a.id, 'finished')
+      const b = db.createSession()
+      const started = db.startSession(b.id)
+      expect(started.sessionNumber).toBe(2)
+    })
+
+    it('startSession throws if another session is already running', () => {
+      const a = db.createSession()
+      db.startSession(a.id)
+      const b = db.createSession()
+      expect(() => db.startSession(b.id)).toThrow('A session is already running')
+    })
+
+    it('reorderSessions sets sort_order by position in array', () => {
+      const a = db.createSession()
+      const b = db.createSession()
+      const c = db.createSession()
+      db.reorderSessions([c.id, a.id, b.id])
+      const list = db.listSessions()
+      const prepIds = list.filter(s => s.phase === 'prep').map(s => s.id)
+      expect(prepIds).toEqual([c.id, a.id, b.id])
+    })
+
+    it('updateSessionTitle sets and clears title', () => {
+      const s = db.createSession()
+      db.updateSessionTitle(s.id, 'The Siege of Emberfall')
+      expect(db.getSession(s.id)!.title).toBe('The Siege of Emberfall')
+      db.updateSessionTitle(s.id, null)
+      expect(db.getSession(s.id)!.title).toBeNull()
+    })
+
+    it('updateVaultSlug changes vault_session_slug', () => {
+      const s = db.createSession()
+      db.updateVaultSlug(s.id, 'session-3-the-siege-of-emberfall')
+      expect(db.getSession(s.id)!.vaultSessionSlug).toBe('session-3-the-siege-of-emberfall')
+    })
+
+    it('listSessions returns prep before archive, prep sorted by sort_order', () => {
+      const a = db.createSession()
+      const b = db.createSession()
+      db.startSession(a.id) // a is now 'run'
+      const list = db.listSessions()
+      // b (prep) comes before a (run)
+      expect(list[0].id).toBe(b.id)
+      expect(list[1].id).toBe(a.id)
+    })
   })
 
   describe('combatants table', () => {
