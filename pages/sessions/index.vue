@@ -150,8 +150,8 @@ function formatDate(iso: string | null): string {
           @blur="commitEdit(running.id)"
         />
         <span v-else class="row-name" :class="{ dim: !running.title }">{{ displayName(running) }}</span>
-        <span v-show="editingId !== running.id" class="phase-badge badge-run">Running</span>
         <button v-show="editingId !== running.id" class="row-action" @click.stop="startEdit(running.id, running.title ?? '', $event)">Rename</button>
+        <span v-show="editingId !== running.id" class="phase-badge badge-run">Running</span>
       </div>
     </template>
 
@@ -186,9 +186,9 @@ function formatDate(iso: string | null): string {
           @blur="commitEdit(s.id)"
         />
         <span v-else class="row-name" :class="{ dim: !s.title }">{{ displayName(s) }}</span>
-        <span v-show="editingId !== s.id" class="phase-badge badge-ready">Ready</span>
         <button v-show="editingId !== s.id" class="row-action" @click.stop="startEdit(s.id, s.title ?? '', $event)">Rename</button>
         <button v-show="editingId !== s.id" class="row-action" @click="markPrep(s, $event)">Back to prep</button>
+        <span v-show="editingId !== s.id" class="phase-badge badge-ready">Ready</span>
       </div>
     </template>
 
@@ -223,9 +223,9 @@ function formatDate(iso: string | null): string {
           @blur="commitEdit(s.id)"
         />
         <span v-else class="row-name" :class="{ dim: !s.title }">{{ displayName(s) }}</span>
-        <span v-show="editingId !== s.id" class="phase-badge badge-prep">Prep</span>
         <button v-show="editingId !== s.id" class="row-action" @click.stop="startEdit(s.id, s.title ?? '', $event)">Rename</button>
         <button v-show="editingId !== s.id" class="row-action" @click="markReady(s, $event)">Mark ready</button>
+        <span v-show="editingId !== s.id" class="phase-badge badge-prep">Prep</span>
       </div>
     </template>
     <div v-else class="empty-state">
