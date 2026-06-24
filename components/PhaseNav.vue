@@ -9,10 +9,7 @@ const props = defineProps<{
 const api = useApi()
 const router = useRouter()
 
-const allPhases = ['prep', 'ready', 'run', 'recap', 'finished'] as const
-const phases = computed(() =>
-  props.currentPhase === 'finished' ? allPhases : allPhases.slice(0, 4)
-)
+const phases = ['prep', 'run', 'recap', 'finished'] as const
 
 const startError = ref('')
 
@@ -39,7 +36,7 @@ async function goToPhase(phase: string) {
       <ChevronRight v-if="i > 0" :size="12" class="phase-sep" />
       <button
         class="phase-tab"
-        :class="{ active: phase === currentPhase }"
+        :class="{ active: phase === currentPhase || (phase === 'prep' && currentPhase === 'ready') }"
         @click="goToPhase(phase)"
       >
         {{ phase.charAt(0).toUpperCase() + phase.slice(1) }}
