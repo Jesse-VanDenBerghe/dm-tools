@@ -100,8 +100,11 @@ const worldActive = computed(() => worldNavItems.some(i => route.path.startsWith
       </NuxtLink>
 
       <!-- Party section -->
-      <template v-if="!collapsed && partyPcs?.length">
-        <div class="sidebar-section-label">Party</div>
+      <template v-if="!collapsed">
+        <div class="sidebar-section-label">
+          Party
+          <NuxtLink to="/world/pc/new" class="section-new-btn">+</NuxtLink>
+        </div>
         <NuxtLink
           v-for="pc in partyPcs"
           :key="pc.slug"
@@ -308,7 +311,19 @@ const worldActive = computed(() => worldNavItems.some(i => route.path.startsWith
   color: var(--accent);
   padding: 10px 14px 2px;
   font-weight: 600;
+  display: flex;
+  align-items: center;
 }
+.section-new-btn {
+  color: var(--text-muted);
+  font-size: 13px;
+  text-decoration: none;
+  margin-left: auto;
+  padding: 0 4px;
+  line-height: 1;
+  transition: color var(--transition-fast);
+}
+.section-new-btn:hover { color: var(--accent); text-decoration: none; }
 .pc-class {
   color: var(--text-muted);
   font-size: 11px;

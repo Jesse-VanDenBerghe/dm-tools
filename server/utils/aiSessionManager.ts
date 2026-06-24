@@ -17,8 +17,8 @@ export function formatPartyRoster(party: PartyMember[]): string {
   const lines = party.map(pc => {
     const parts: string[] = [pc.name]
     if (pc.class) parts.push(pc.class)
-    if (pc.level) parts.push(`Level ${pc.level}`)
-    if (pc.max_hp) parts.push(`${pc.max_hp} HP`)
+    if (pc.level != null) parts.push(`Level ${pc.level}`)
+    if (pc.max_hp != null) parts.push(`${pc.max_hp} HP`)
     let line = `- ${parts.join(', ')}`
     if (pc.player) line += ` [Player: ${pc.player}]`
     if (pc.notes) line += ` -- ${pc.notes}`
@@ -127,8 +127,7 @@ export function buildPrompt(opts: {
     user_input: opts.userInput,
   })
   if (opts.partyRoster?.length) {
-    const rosterBlock = formatPartyRoster(opts.partyRoster)
-    prompt = `${rosterBlock}\n\n${prompt}`
+    prompt += `\n\n${formatPartyRoster(opts.partyRoster)}`
   }
   prompt += `\n\nIMPORTANT: When writing wikilinks in entity bodies or frontmatter, always use the entity's display name, NOT the slug. For example, write [[Mother Tusk]] not [[mother-tusk]], and [[Icewind Dale]] not [[icewind-dale]]. The slug field is only used for API routing -- wikilinks must use the human-readable name to match the filename in the vault.`
   if (opts.fileContext) {

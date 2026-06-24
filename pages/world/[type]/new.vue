@@ -99,8 +99,13 @@ async function create() {
 
   for (const field of fields) {
     const val = fieldValues.value[field.key]?.trim()
-    if (val) {
-      data[field.key] = field.type === 'number' ? Number(val) : val
+    if (val !== undefined && val !== '') {
+      if (field.type === 'number') {
+        const n = Number(val)
+        if (!isNaN(n)) data[field.key] = n
+      } else {
+        data[field.key] = val
+      }
     }
   }
 
