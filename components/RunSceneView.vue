@@ -24,7 +24,7 @@ const props = defineProps<{
 }>()
 
 const emit = defineEmits<{
-  'entity-action': [payload: { eventType: string; content: string; entityRef: string }]
+  'entity-action': [payload: { eventType: string; content: string; entityRef: string; entityType: string }]
   'beat-used': [beatId: number, outcomeId?: number, customOutcome?: string]
   'beat-unused': [beatId: number]
   deactivate: [outcome: string]

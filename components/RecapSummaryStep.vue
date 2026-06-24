@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { Sparkles, ChevronDown, ChevronRight, WandSparkles, Loader2 } from '@lucide/vue'
-import type { TimelineEvent } from '~/server/utils/db'
 
 const props = defineProps<{ sessionId: number }>()
 
@@ -38,7 +37,7 @@ function closeRefine() {
 async function submitRefine(section: 'playerRecap' | 'stateSnapshot') {
   const instruction = refineInstruction.value.trim()
   if (!instruction) return
-  await refineSection(section, instruction, events.value)
+  await refineSection(section, instruction)
   closeRefine()
 }
 
@@ -77,7 +76,7 @@ function onRefineKeydown(e: KeyboardEvent, section: 'playerRecap' | 'stateSnapsh
       <button
         class="generate-btn"
         :disabled="isGenerating"
-        @click="generateAll(events)"
+        @click="generateAll()"
       >
         <Loader2 v-if="isGenerating" :size="14" class="spin" />
         <Sparkles v-else :size="14" />

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Play, Square, Swords, CheckCircle, MessageSquare, Zap, Pencil, Trash2, Undo2, Link } from '@lucide/vue'
+import { Play, Square, Swords, CheckCircle, MessageSquare, Zap, Pencil, Trash2, Undo2, Link, X } from '@lucide/vue'
 import type { TimelineEventEntity } from '~/server/utils/db'
 
 const props = defineProps<{ sessionId: number }>()
@@ -138,8 +138,12 @@ async function removeEntity(eventId: number, entity: TimelineEventEntity) {
                 :key="`${ent.entityType}-${ent.entitySlug}`"
                 class="entity-tag"
                 :class="ent.entityType"
-                @click="removeEntity(event.id, ent)"
-              >{{ ent.entitySlug }}</span>
+              >
+                {{ ent.entitySlug }}
+                <button class="entity-remove" @click="removeEntity(event.id, ent)">
+                  <X :size="10" />
+                </button>
+              </span>
             </div>
           </template>
         </div>
@@ -291,17 +295,36 @@ async function removeEntity(eventId: number, entity: TimelineEventEntity) {
 }
 
 .entity-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
   font-size: 10px;
   padding: 1px 6px;
   border-radius: 10px;
-  cursor: pointer;
   border: 1px solid transparent;
   transition: opacity var(--transition-fast), border-color var(--transition-fast);
   opacity: 0.85;
 }
 .entity-tag:hover {
   opacity: 1;
-  border-color: currentColor;
+}
+.entity-remove {
+  display: none;
+  background: none;
+  border: none;
+  padding: 0;
+  margin: 0 -2px 0 0;
+  cursor: pointer;
+  color: currentColor;
+  opacity: 0.6;
+  line-height: 1;
+  transition: opacity var(--transition-fast);
+}
+.entity-remove:hover {
+  opacity: 1;
+}
+.entity-tag:hover .entity-remove {
+  display: inline-flex;
 }
 
 .entity-tag.npc { color: var(--entity-npc); background: color-mix(in srgb, var(--entity-npc) 12%, transparent); }

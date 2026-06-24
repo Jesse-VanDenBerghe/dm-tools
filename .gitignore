@@ -25,3 +25,8 @@ data/
 # OS
 .DS_Store
 Thumbs.db
+
+# Tool config
+.superpowers/
+.playwright-mcp/
+docs/superpowers/

@@ -1,4 +1,4 @@
-import type { SessionRecap, TimelineEvent } from '~/server/utils/db'
+import type { SessionRecap } from '~/server/utils/db'
 
 export function useRecapSummary(sessionId: number) {
   const api = useApi()
@@ -19,14 +19,12 @@ export function useRecapSummary(sessionId: number) {
     })
   }
 
-  async function generateAll(events: TimelineEvent[]) {
+  async function generateAll() {
     isGenerating.value = true
     try {
-      const activeEvents = events.filter(e => !e.deleted)
-      const timelineText = activeEvents.map(e => `- ${e.editedContent ?? e.content}`).join('\n')
       const result = await api.post<{ playerRecap: string; stateSnapshot: string }>(
         `/api/sessions/${sessionId}/recap/generate`,
-        { timeline: timelineText }
+        {}
       )
       playerRecap.value = result.playerRecap
       stateSnapshot.value = result.stateSnapshot
@@ -36,15 +34,13 @@ export function useRecapSummary(sessionId: number) {
     }
   }
 
-  async function refineSection(section: 'playerRecap' | 'stateSnapshot', instruction: string, events: TimelineEvent[]) {
+  async function refineSection(section: 'playerRecap' | 'stateSnapshot', instruction: string) {
     isGenerating.value = true
     try {
-      const activeEvents = events.filter(e => !e.deleted)
-      const timelineText = activeEvents.map(e => `- ${e.editedContent ?? e.content}`).join('\n')
       const currentText = section === 'playerRecap' ? playerRecap.value : stateSnapshot.value
       const result = await api.post<{ text: string }>(
         `/api/sessions/${sessionId}/recap/refine`,
-        { section, currentText, instruction, timeline: timelineText }
+        { section, currentText, instruction }
       )
       if (section === 'playerRecap') playerRecap.value = result.text
       else stateSnapshot.value = result.text

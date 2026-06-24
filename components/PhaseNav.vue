@@ -9,7 +9,10 @@ const props = defineProps<{
 const api = useApi()
 const router = useRouter()
 
-const phases = ['prep', 'run', 'recap'] as const
+const allPhases = ['prep', 'run', 'recap', 'finished'] as const
+const phases = computed(() =>
+  props.currentPhase === 'finished' ? allPhases : allPhases.slice(0, 3)
+)
 
 async function goToPhase(phase: string) {
   if (phase === props.currentPhase) return

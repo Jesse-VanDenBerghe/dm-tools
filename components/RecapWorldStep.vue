@@ -47,10 +47,10 @@ const entityRefs = computed<EntityRef[]>(() => {
 
 const entityGroups = computed<EntityGroup[]>(() => {
   const groups = new Map<string, EntityRef[]>()
-  for (const ref of entityRefs.value) {
-    const list = groups.get(ref.entityType) ?? []
-    list.push(ref)
-    groups.set(ref.entityType, list)
+  for (const ent of entityRefs.value) {
+    const list = groups.get(ent.entityType) ?? []
+    list.push(ent)
+    groups.set(ent.entityType, list)
   }
   return Array.from(groups.entries()).map(([type, entities]) => ({ type, entities }))
 })
@@ -93,12 +93,24 @@ async function launchQuill() {
     await createConversation(label)
 
     const activeEvents = events.value.filter(e => !e.deleted)
-    const timelineText = activeEvents.map(e => `- ${e.editedContent ?? e.content}`).join('\n')
+    const timelineLines: string[] = []
+    for (const e of activeEvents) {
+      const time = new Date(e.createdAt + 'Z').toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+      const text = e.editedContent ?? e.content
+      if (e.eventType === 'scene_activated') {
+        timelineLines.push(`\n[${time}] === Scene Start: ${text} ===`)
+      } else if (e.eventType === 'scene_closed') {
+        timelineLines.push(`[${time}] === Scene End: ${text} ===`)
+      } else {
+        timelineLines.push(`[${time}] ${text}`)
+      }
+    }
+    const timelineText = timelineLines.join('\n')
 
     const contextMessage = [
       `Context for Session ${props.sessionId} world update review:`,
       '',
-      '## Cleaned Timeline',
+      '## Session Timeline',
       timelineText || '(no timeline events)',
       '',
       '## Player Recap',
@@ -155,7 +167,7 @@ async function handleFinish() {
   isFinishing.value = true
   try {
     await api.post(`/api/sessions/${props.sessionId}/finish`, {})
-    router.push('/sessions')
+    router.push(`/sessions/${props.sessionId}/finished`)
   } finally {
     isFinishing.value = false
     showFinishDialog.value = false
@@ -177,13 +189,13 @@ async function handleFinish() {
             {{ group.type }}
           </div>
           <div class="entity-list">
-            <div v-for="ref in group.entities" :key="ref.entitySlug" class="entity-row">
+            <div v-for="ent in group.entities" :key="ent.entitySlug" class="entity-row">
               <span
                 class="entity-dot"
-                :style="{ background: getEntityColor(ref.entityType).color }"
+                :style="{ background: getEntityColor(ent.entityType).color }"
               />
-              <span class="entity-name">{{ ref.entitySlug.replace(/-/g, ' ') }}</span>
-              <span class="entity-count">x{{ ref.count }}</span>
+              <span class="entity-name">{{ ent.entitySlug.replace(/-/g, ' ') }}</span>
+              <span class="entity-count">x{{ ent.count }}</span>
             </div>
           </div>
         </div>

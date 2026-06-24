@@ -126,14 +126,13 @@ async function handleBeatUnused(beatId: number) {
   await refreshTimeline()
 }
 
-async function handleEntityAction(payload: { eventType: string; content: string; entityRef: string }) {
+async function handleEntityAction(payload: { eventType: string; content: string; entityRef: string; entityType: string }) {
   await addEvent(payload)
   // Track recently used entities (keep last 6, deduplicated by entityRef)
   const existing = recentEntities.value.find(e => e.slug === payload.entityRef)
   if (!existing) {
-    // entityRef is the slug; derive name from content heuristically
     const name = payload.entityRef
-    recentEntities.value = [{ slug: payload.entityRef, type: 'npc', name }, ...recentEntities.value].slice(0, 6)
+    recentEntities.value = [{ slug: payload.entityRef, type: payload.entityType, name }, ...recentEntities.value].slice(0, 6)
   }
 }
 

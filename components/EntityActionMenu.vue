@@ -23,7 +23,7 @@ const props = defineProps<{
 }>()
 
 const emit = defineEmits<{
-  action: [payload: { eventType: string; content: string; entityRef: string }]
+  action: [payload: { eventType: string; content: string; entityRef: string; entityType: string }]
 }>()
 
 const open = ref(false)
@@ -61,6 +61,7 @@ function confirmAction() {
     eventType: 'entity_action',
     content,
     entityRef: props.entity.slug,
+    entityType: props.entity.type,
   })
   open.value = false
   selectedAction.value = null
@@ -74,6 +75,7 @@ function confirmOther() {
     eventType: 'entity_action',
     content: `${props.entity.name}: ${text}`,
     entityRef: props.entity.slug,
+    entityType: props.entity.type,
   })
   open.value = false
   showOther.value = false
