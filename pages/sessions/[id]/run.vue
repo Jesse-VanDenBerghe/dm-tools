@@ -86,7 +86,7 @@ async function loadFlowSceneData() {
 }
 
 async function handleActivateScene(sceneSlug: string, sceneName: string) {
-  await activateScene(sceneSlug, sceneName, addEvent)
+  await activateScene(sceneSlug, sceneName)
   await refreshTimeline()
   await refreshBeats()
 }
@@ -96,7 +96,7 @@ async function handleDeactivateScene(outcome: string) {
   const name = sceneData.value ? String(sceneData.value.data.name ?? sceneData.value.slug) : ''
   completedScenes.value.add(slug)
   if (outcome) sceneOutcomesMap.value[slug] = outcome
-  await deactivateScene(outcome, name, addEvent)
+  await deactivateScene(outcome, name)
   await refreshTimeline()
 }
 
