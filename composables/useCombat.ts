@@ -57,5 +57,11 @@ export function useCombat(sessionId: number) {
     combatants.value = combatants.value.filter(c => c.id !== id)
   }
 
-  return { state, combatants, startCombat, endCombat, advanceTurn, addCombatant, updateCombatant, removeCombatant, refresh }
+  async function ensureState(sid: number) {
+    const data = await api.post<{ state: CombatState; combatants: Combatant[] }>('/api/combat/ensure', { sessionId: sid })
+    state.value = data.state
+    combatants.value = data.combatants
+  }
+
+  return { state, combatants, startCombat, endCombat, advanceTurn, addCombatant, updateCombatant, removeCombatant, refresh, ensureState }
 }
