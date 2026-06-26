@@ -36,6 +36,8 @@ export interface CombatState {
   round: number
   turnIndex: number
   active: boolean
+  fear: number
+  hope: number
 }
 
 export interface TimelineEvent {
@@ -154,6 +156,7 @@ export interface Database {
   updateCombatant(id: number, updates: Partial<Pick<Combatant, 'currentHp' | 'conditions' | 'initiative'>>): void
   removeCombatant(id: number): void
 
+  ensureCombatState(sessionId: number): void
   startCombat(sessionId: number): void
   getCombatState(sessionId: number): CombatState | undefined
   advanceTurn(sessionId: number): void
@@ -411,6 +414,14 @@ export function createDatabase(dbPath: string): Database {
       current_step TEXT NOT NULL DEFAULT 'timeline'
     );
   `)
+
+  const combatStateCols = sqlite.prepare('PRAGMA table_info(combat_state)').all() as Array<{ name: string }>
+  if (!combatStateCols.some(c => c.name === 'fear')) {
+    sqlite.exec('ALTER TABLE combat_state ADD COLUMN fear INTEGER NOT NULL DEFAULT 0')
+  }
+  if (!combatStateCols.some(c => c.name === 'hope')) {
+    sqlite.exec('ALTER TABLE combat_state ADD COLUMN hope INTEGER NOT NULL DEFAULT 0')
+  }
 
   const sessionCols = sqlite.prepare('PRAGMA table_info(sessions)').all() as Array<{ name: string }>
   if (!sessionCols.some(c => c.name === 'active_scene_slug')) {
@@ -694,8 +705,13 @@ export function createDatabase(dbPath: string): Database {
       sqlite.prepare('DELETE FROM combatants WHERE id = ?').run(id)
     },
 
+    ensureCombatState(sessionId) {
+      sqlite.prepare('INSERT OR IGNORE INTO combat_state (session_id, round, turn_index, active, fear, hope) VALUES (?, 1, 0, 0, 0, 0)').run(sessionId)
+    },
+
     startCombat(sessionId) {
-      sqlite.prepare('INSERT OR REPLACE INTO combat_state (session_id, round, turn_index, active) VALUES (?, 1, 0, 1)').run(sessionId)
+      db.ensureCombatState(sessionId)
+      sqlite.prepare('UPDATE combat_state SET active = 1, round = 1, turn_index = 0 WHERE session_id = ?').run(sessionId)
     },
 
     getCombatState(sessionId) {
@@ -706,6 +722,8 @@ export function createDatabase(dbPath: string): Database {
         round: row.round as number,
         turnIndex: row.turn_index as number,
         active: Boolean(row.active),
+        fear: (row.fear as number) ?? 0,
+        hope: (row.hope as number) ?? 0,
       }
     },
 
