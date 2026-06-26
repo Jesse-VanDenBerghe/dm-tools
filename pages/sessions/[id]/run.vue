@@ -13,7 +13,7 @@ const slideOver = useSlideOver()
 const activeTab = ref<'scene' | 'combat'>('scene')
 
 const { events, addEvent, addFreeNote, refresh: refreshTimeline } = useTimeline(sessionId)
-const { state: combatState, combatants, startCombat, endCombat, advanceTurn, addCombatant, updateCombatant, removeCombatant, refresh: refreshCombat } = useCombat(sessionId)
+const { state: combatState, combatants, startCombat, endCombat, advanceTurn, addCombatant, updateCombatant, removeCombatant, refresh: refreshCombat, ensureState, updateTokens } = useCombat(sessionId)
 const { activeSceneSlug, sceneData, linkedEntities, activateScene, deactivateScene, refresh: refreshScene } = useActiveScene(sessionId)
 
 const beatsSlug = computed(() => activeSceneSlug.value ?? '')
@@ -59,6 +59,7 @@ onMounted(async () => {
     refreshScene(),
     refreshFlow(),
     refreshParty(),
+    ensureState(sessionId),
   ])
   if (activeSceneSlug.value) {
     await refreshBeats()
@@ -192,6 +193,13 @@ async function handleDeleteEvent(eventId: number) {
       </div>
     </div>
 
+    <div class="fear-bar">
+      <FearTracker
+        :fear="combatState?.fear ?? 0"
+        @update-fear="async (val) => { await updateTokens({ fear: val }); await refreshCombat() }"
+      />
+    </div>
+
     <div class="run-layout">
       <!-- Left column: Scene / Combat -->
       <div class="run-main">
@@ -278,6 +286,12 @@ async function handleDeleteEvent(eventId: number) {
   font-size: 11px;
   font-variant-numeric: tabular-nums;
   margin-left: auto;
+}
+
+.fear-bar {
+  padding: 4px 20px;
+  border-bottom: 1px solid var(--border);
+  flex-shrink: 0;
 }
 
 .run-layout { display: flex; gap: 0; flex: 1; min-height: 0; }

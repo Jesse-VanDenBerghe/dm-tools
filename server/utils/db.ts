@@ -159,6 +159,7 @@ export interface Database {
   ensureCombatState(sessionId: number): void
   startCombat(sessionId: number): void
   getCombatState(sessionId: number): CombatState | undefined
+  updateFearHope(sessionId: number, updates: { fear?: number; hope?: number; round?: number }): void
   advanceTurn(sessionId: number): void
   endCombat(sessionId: number): void
 
@@ -725,6 +726,17 @@ export function createDatabase(dbPath: string): Database {
         fear: (row.fear as number) ?? 0,
         hope: (row.hope as number) ?? 0,
       }
+    },
+
+    updateFearHope(sessionId, updates) {
+      const sets: string[] = []
+      const values: unknown[] = []
+      if (updates.fear !== undefined) { sets.push('fear = ?'); values.push(updates.fear) }
+      if (updates.hope !== undefined) { sets.push('hope = ?'); values.push(updates.hope) }
+      if (updates.round !== undefined) { sets.push('round = ?'); values.push(updates.round) }
+      if (sets.length === 0) return
+      values.push(sessionId)
+      sqlite.prepare(`UPDATE combat_state SET ${sets.join(', ')} WHERE session_id = ?`).run(...values)
     },
 
     advanceTurn(sessionId) {

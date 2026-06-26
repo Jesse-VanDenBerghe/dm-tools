@@ -61,5 +61,10 @@ export function useCombat(sessionId: number) {
     state.value = await api.post<CombatState>('/api/combat/ensure', { sessionId: sid })
   }
 
-  return { state, combatants, startCombat, endCombat, advanceTurn, addCombatant, updateCombatant, removeCombatant, refresh, ensureState }
+  async function updateTokens(updates: { fear?: number; hope?: number; round?: number }) {
+    const updated = await api.post<CombatState>('/api/combat/tokens', { sessionId, ...updates })
+    state.value = updated
+  }
+
+  return { state, combatants, startCombat, endCombat, advanceTurn, addCombatant, updateCombatant, removeCombatant, refresh, ensureState, updateTokens }
 }
