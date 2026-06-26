@@ -45,7 +45,7 @@ server.tool(
   'read_entity',
   'Read a single entity from the vault (frontmatter + body)',
   {
-    entityType: z.enum(['npc', 'location', 'faction', 'item', 'lore', 'scene']),
+    entityType: z.enum(['npc', 'location', 'faction', 'item', 'lore', 'scene', 'pc']),
     slug: z.string().describe('The entity slug (URL-safe identifier from frontmatter, not the filename)'),
   },
   async ({ entityType, slug }) => {
@@ -70,7 +70,7 @@ server.tool(
   'list_entities',
   'List all entities, optionally filtered by type',
   {
-    entityType: z.enum(['npc', 'location', 'faction', 'item', 'lore', 'scene']).optional()
+    entityType: z.enum(['npc', 'location', 'faction', 'item', 'lore', 'scene', 'pc']).optional()
       .describe('Filter by entity type. Omit to list all types.'),
   },
   async ({ entityType }) => {
@@ -84,7 +84,7 @@ server.tool(
   'propose_entity_update',
   'Propose changes to an entity for the DM to review. For new entities, set all old values to null. Use attachImage to associate an uploaded image with the entity.',
   {
-    entityType: z.enum(['npc', 'location', 'faction', 'item', 'lore', 'scene']),
+    entityType: z.enum(['npc', 'location', 'faction', 'item', 'lore', 'scene', 'pc']),
     slug: z.string().describe('Entity slug (URL-safe identifier, e.g. "goblin-king" for an entity named "Goblin King")'),
     changes: z.array(z.object({
       field: z.string().describe('Frontmatter field name, or "body" for the markdown body'),

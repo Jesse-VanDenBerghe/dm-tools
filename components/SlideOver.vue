@@ -8,6 +8,7 @@ const TYPE_LABELS: Record<string, string> = {
   item: 'Item',
   lore: 'Lore',
   scene: 'Scene',
+  pc: 'PC',
 }
 
 const SUBTITLE_FIELDS: Record<string, string[]> = {
@@ -17,6 +18,7 @@ const SUBTITLE_FIELDS: Record<string, string[]> = {
   item: ['type', 'rarity'],
   lore: ['category'],
   scene: ['sceneType'],
+  pc: ['player', 'class'],
 }
 
 const { state, close } = useSlideOver()

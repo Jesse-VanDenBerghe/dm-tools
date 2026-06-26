@@ -333,6 +333,7 @@ async function removeEntity(eventId: number, entity: TimelineEventEntity) {
 .entity-tag.item { color: var(--entity-item); background: color-mix(in srgb, var(--entity-item) 12%, transparent); }
 .entity-tag.lore { color: var(--entity-lore); background: color-mix(in srgb, var(--entity-lore) 12%, transparent); }
 .entity-tag.scene { color: var(--entity-scene, var(--accent)); background: color-mix(in srgb, var(--entity-scene, var(--accent)) 12%, transparent); }
+.entity-tag.pc { color: var(--entity-pc); background: color-mix(in srgb, var(--entity-pc) 12%, transparent); }
 
 /* inline edit */
 .edit-input {

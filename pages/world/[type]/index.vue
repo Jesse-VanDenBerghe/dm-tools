@@ -17,6 +17,7 @@ const typeLabels: Record<string, string> = {
   item: 'Items',
   lore: 'Lore',
   scene: 'Scenes',
+  pc: 'PCs',
 }
 
 const singularLabels: Record<string, string> = {
@@ -26,6 +27,7 @@ const singularLabels: Record<string, string> = {
   item: 'Item',
   lore: 'Lore',
   scene: 'Scene',
+  pc: 'PC',
 }
 
 const subtitleFields: Record<string, string[]> = {
@@ -35,6 +37,7 @@ const subtitleFields: Record<string, string[]> = {
   item: ['type', 'rarity'],
   lore: ['category'],
   scene: ['sceneType'],
+  pc: ['player', 'class'],
 }
 
 function capitalize(s: string): string {

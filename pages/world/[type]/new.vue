@@ -95,23 +95,24 @@ async function create() {
   saving.value = true
   error.value = ''
 
-  const data: Record<string, unknown> = { name: trimmedName, slug }
+  try {
+    const data: Record<string, unknown> = { name: trimmedName, slug }
 
-  for (const field of fields) {
-    const val = fieldValues.value[field.key]?.trim()
-    if (val !== undefined && val !== '') {
-      if (field.type === 'number') {
-        const n = Number(val)
-        if (!isNaN(n)) data[field.key] = n
-      } else {
-        data[field.key] = val
+    for (const field of fields) {
+      const raw = fieldValues.value[field.key]
+      const val = raw != null && raw !== '' ? String(raw).trim() : undefined
+      if (val !== undefined && val !== '') {
+        if (field.type === 'number') {
+          const n = Number(val)
+          if (!isNaN(n)) data[field.key] = n
+        } else {
+          data[field.key] = val
+        }
       }
     }
-  }
 
-  if (tags.value.length) data.tags = tags.value
+    if (tags.value.length) data.tags = tags.value
 
-  try {
     await api.post('/api/vault/entities', {
       type: entityType,
       slug,

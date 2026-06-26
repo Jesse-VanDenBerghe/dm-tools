@@ -187,6 +187,7 @@ function handleSelect(r: { type: string; slug: string; name: string }) {
 .picker-type-dot.item { background: var(--entity-item); }
 .picker-type-dot.lore { background: var(--entity-lore); }
 .picker-type-dot.scene { background: var(--entity-scene); }
+.picker-type-dot.pc { background: var(--entity-pc); }
 
 .picker-name {
   flex: 1;

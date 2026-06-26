@@ -1,3 +1,7 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
 # DM Tools
 
 A DM toolbox for running tabletop RPG campaigns (D&D, Daggerheart, system-agnostic). Single-user, in-person group. The DM is the only user.
@@ -49,3 +53,48 @@ Each campaign maps to a sub-folder in the vault and gets its own SQLite database
 - Entity CRUD is vault-only (no database tables for world entities)
 - Session/combat state is database-only (ephemeral, per-campaign)
 - DB paths are configurable via `APP_DB_PATH` and `DATA_DIR` env vars for test isolation
+
+## Commands
+
+```bash
+npm run dev          # dev server on :3000
+npm run build        # production build
+npm run test         # vitest watch
+npm run test:run     # vitest single run
+```
+
+Run a single test file:
+```bash
+npx vitest run test/unit/server/vault.spec.ts
+```
+
+## Coding Patterns
+
+### Server routes
+
+Every route receives `event.context.db` (campaign DB), `event.context.vault` (VaultService), and `event.context.campaign`. Exempt routes (settings, campaigns list) must be listed in the middleware.
+
+```ts
+export default defineEventHandler(async (event) => {
+  const { db, vault, campaign } = event.context
+  // vault.readEntity('npc', slug), vault.listEntities('location'), etc.
+})
+```
+
+### Vault entities
+
+Entity files live at `{vaultSubPath}/world/{type_dir}/{name}.md` with YAML frontmatter. The `slug` frontmatter field (not the filename) is the lookup key. VaultService handles file rename when `name` changes. Entity types: `npc`, `location`, `faction`, `item`, `lore`, `scene`; sessions live in `sessions/`.
+
+Wikilinks (`[[slug]]` or `[[slug|label]]`) in markdown body are parsed by the `useWikilinks` composable and resolved via `GET /api/vault/resolve/[slug]`.
+
+### Database
+
+Per-campaign DB (`data/{slug}.db`) holds all session-phase state. Global `app.db` holds campaigns registry and AI conversations/proposals. Schema is defined and migrated in `server/utils/db.ts` and `server/utils/appDb.ts`. Use `better-sqlite3` synchronous API throughout -- no async DB calls.
+
+### Shared types
+
+World entity interfaces and constants live in `types/entities.ts`. Import from there rather than redefining locally. `SCENE_TYPE_COLORS` and `ENTITY_TYPE_ICONS` are defined there.
+
+### Composables
+
+Composables in `composables/` are auto-imported. They own reactive state and call `useApi` (thin `$fetch` wrapper) for server communication. Keep server state out of composables -- they should only mirror what the server returns.

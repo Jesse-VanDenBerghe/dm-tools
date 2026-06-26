@@ -54,7 +54,7 @@ Markdown body is free-form. No system-specific fields (AC, Evasion, passive Perc
 
 ### CRUD
 
-The generic `/world/[type]/` pages (index, new, `[slug]`) handle `pc` for free. The entity form renders known frontmatter fields as typed inputs (number inputs for `max_hp` and `level`).
+The generic `/world/[type]/` pages (index, new, `[slug]`) handle `pc` for free. The `typeFields` record in `pages/world/[type]/new.vue` and `pages/world/[type]/[slug].vue` needs a `pc` entry defining its fields. The `FieldDef` interface currently supports `text | select | tags` -- a `number` input type must be added to support `max_hp` and `level`.
 
 ### Entity picker + timeline tagging
 

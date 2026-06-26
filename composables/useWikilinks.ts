@@ -76,7 +76,7 @@ export function useWikilinks(
       if (!groups[type]) groups[type] = []
       groups[type].push(name)
     }
-    const order = ['npc', 'location', 'faction', 'item', 'lore', 'scene']
+    const order = ['pc', 'npc', 'location', 'faction', 'item', 'lore', 'scene']
     return order
       .filter(t => groups[t])
       .map(t => ({ type: t, icon: ENTITY_TYPE_ICONS[t], entities: groups[t] }))
