@@ -53,13 +53,13 @@ function startClock() {
 }
 
 onMounted(async () => {
+  await ensureState(sessionId)
   await Promise.all([
     refreshTimeline(),
     refreshCombat(),
     refreshScene(),
     refreshFlow(),
     refreshParty(),
-    ensureState(sessionId),
   ])
   if (activeSceneSlug.value) {
     await refreshBeats()
@@ -148,6 +148,7 @@ async function handleStartCombat() {
 
 async function handleEndCombat() {
   await endCombat(addEvent)
+  await refreshCombat()
   activeTab.value = 'scene'
 }
 
