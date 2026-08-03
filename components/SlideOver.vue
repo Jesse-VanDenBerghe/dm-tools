@@ -54,9 +54,16 @@ const subtitle = computed(() => {
   return parts.join(' · ')
 })
 
+const pcStatFields = new Set([
+  'level', 'evasion', 'armor_score', 'armor_slots',
+  'max_hp', 'max_stress', 'threshold_major', 'threshold_severe',
+  'max_hope', 'proficiency',
+  'agility', 'strength', 'finesse', 'instinct', 'presence', 'knowledge',
+])
 const hiddenFieldSet = computed(() => {
   const subs = SUBTITLE_FIELDS[state.value.entityType ?? ''] ?? []
-  return new Set(['name', 'slug', 'status', 'tags', ...subs])
+  const extra = state.value.entityType === 'pc' ? pcStatFields : new Set<string>()
+  return new Set(['name', 'slug', 'status', 'tags', 'image', ...subs, ...extra])
 })
 
 function hasWikilink(value: unknown): boolean {
@@ -100,6 +107,17 @@ const metadataFields = computed(() => {
             <div v-if="entity.data.tags && (entity.data.tags as string[]).length" class="hero-tags">{{ (entity.data.tags as string[]).join(' · ') }}</div>
             <div class="hero-divider" />
           </div>
+
+          <!-- PC stat block -->
+          <PcStatBlock
+            v-if="state.entityType === 'pc'"
+            :entity-type="state.entityType"
+            :slug="state.entitySlug!"
+            :data="entity.data"
+            :body="entity.body"
+            compact
+            @updated="d => { if (entity) entity.data = d }"
+          />
 
           <!-- Linked entities -->
           <div v-if="groupedEntities.length" class="linked-entities">

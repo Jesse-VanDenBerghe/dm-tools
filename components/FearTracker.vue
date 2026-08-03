@@ -11,10 +11,8 @@ const MAX_FEAR = 12
 
 function handlePipClick(index: number) {
   if (index < props.fear) {
-    // Active pip clicked: spend fear from right (decrement)
-    emit('update-fear', props.fear - 1)
+    emit('update-fear', index + 1)
   } else {
-    // Empty slot clicked: fill up to this slot
     emit('update-fear', index + 1)
   }
 }

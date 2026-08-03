@@ -23,6 +23,7 @@ interface FieldDef {
   type: 'text' | 'select' | 'tags' | 'number'
   options?: string[]
   placeholder?: string
+  group?: string
 }
 
 const typeFields: Record<string, FieldDef[]> = {
@@ -52,14 +53,45 @@ const typeFields: Record<string, FieldDef[]> = {
   ],
   pc: [
     { key: 'player', label: 'Player', type: 'text', placeholder: 'Real player name' },
-    { key: 'class', label: 'Class', type: 'text', placeholder: 'e.g. Fighter, Rogue' },
+    { key: 'heritage', label: 'Heritage', type: 'text', placeholder: 'e.g. Galapa, Firbolg' },
+    { key: 'community', label: 'Community', type: 'text', placeholder: 'e.g. Orderborne, Wanderborne' },
+    { key: 'class', label: 'Class', type: 'text', placeholder: 'e.g. Guardian, Seraph' },
+    { key: 'subclass', label: 'Subclass', type: 'text', placeholder: 'e.g. Stalwart, Vengeance' },
     { key: 'level', label: 'Level', type: 'number', placeholder: '1' },
-    { key: 'max_hp', label: 'Max HP', type: 'number', placeholder: '10' },
+    { key: 'evasion', label: 'Evasion', type: 'number', placeholder: '10', group: 'Defense' },
+    { key: 'armor_score', label: 'Armor', type: 'number', placeholder: '0', group: 'Defense' },
+    { key: 'armor_slots', label: 'Armor Slots', type: 'number', placeholder: '0', group: 'Defense' },
+    { key: 'max_hp', label: 'Max HP', type: 'number', placeholder: '6', group: 'Hit Points & Stress' },
+    { key: 'max_stress', label: 'Max Stress', type: 'number', placeholder: '6', group: 'Hit Points & Stress' },
+    { key: 'threshold_major', label: 'Major', type: 'number', placeholder: '2', group: 'Damage Thresholds' },
+    { key: 'threshold_severe', label: 'Severe', type: 'number', placeholder: '4', group: 'Damage Thresholds' },
+    { key: 'max_hope', label: 'Max Hope', type: 'number', placeholder: '6', group: 'Resources' },
+    { key: 'proficiency', label: 'Proficiency', type: 'number', placeholder: '2', group: 'Resources' },
+    { key: 'agility', label: 'Agility', type: 'number', placeholder: '0', group: 'Traits' },
+    { key: 'strength', label: 'Strength', type: 'number', placeholder: '0', group: 'Traits' },
+    { key: 'finesse', label: 'Finesse', type: 'number', placeholder: '0', group: 'Traits' },
+    { key: 'instinct', label: 'Instinct', type: 'number', placeholder: '0', group: 'Traits' },
+    { key: 'presence', label: 'Presence', type: 'number', placeholder: '0', group: 'Traits' },
+    { key: 'knowledge', label: 'Knowledge', type: 'number', placeholder: '0', group: 'Traits' },
     { key: 'notes', label: 'Notes', type: 'text', placeholder: 'Key facts, hooks...' },
   ],
 }
 
 const fields = typeFields[entityType] ?? []
+const ungroupedFields = computed(() => fields.filter(f => !f.group))
+const fieldGroups = computed(() => {
+  const groups: Array<{ name: string; fields: FieldDef[] }> = []
+  for (const field of fields) {
+    if (!field.group) continue
+    let group = groups.find(g => g.name === field.group)
+    if (!group) {
+      group = { name: field.group, fields: [] }
+      groups.push(group)
+    }
+    group.fields.push(field)
+  }
+  return groups
+})
 
 const name = ref('')
 const tagInput = ref('')
@@ -147,7 +179,7 @@ async function create() {
         />
       </div>
 
-      <div v-for="field in fields" :key="field.key" class="form-group">
+      <div v-for="field in ungroupedFields" :key="field.key" class="form-group">
         <label :for="field.key">{{ field.label }}</label>
         <select
           v-if="field.type === 'select'"
@@ -162,7 +194,6 @@ async function create() {
           :id="field.key"
           v-model="fieldValues[field.key]"
           type="number"
-          min="0"
           :placeholder="field.placeholder"
         />
         <input
@@ -171,6 +202,21 @@ async function create() {
           v-model="fieldValues[field.key]"
           :placeholder="field.placeholder"
         />
+      </div>
+
+      <div v-for="group in fieldGroups" :key="group.name" class="field-group">
+        <div class="field-group-label">{{ group.name }}</div>
+        <div class="field-group-row">
+          <div v-for="field in group.fields" :key="field.key" class="field-group-item">
+            <label :for="field.key">{{ field.label }}</label>
+            <input
+              :id="field.key"
+              v-model="fieldValues[field.key]"
+              type="number"
+              :placeholder="field.placeholder"
+            />
+          </div>
+        </div>
       </div>
 
       <div class="form-group">
@@ -286,6 +332,36 @@ async function create() {
   -webkit-box-shadow: 0 0 0 1000px var(--bg-primary) inset;
   transition: background-color 5000s ease-in-out 0s;
 }
+
+.field-group { display: flex; flex-direction: column; gap: 10px; }
+.field-group-label {
+  font-family: var(--font-display);
+  font-size: 10px; font-weight: 400; color: var(--accent);
+  text-transform: uppercase; letter-spacing: 1.5px;
+}
+.field-group-row {
+  display: flex; gap: 16px; flex-wrap: wrap;
+}
+.field-group-item {
+  display: flex; flex-direction: column; gap: 4px; flex: 1; min-width: 70px;
+}
+.field-group-item label {
+  font-family: var(--font-display);
+  font-size: 9px; font-weight: 400; color: var(--text-muted);
+  text-transform: uppercase; letter-spacing: 0.5px;
+}
+.field-group-item input {
+  background: none; border: none;
+  border-bottom: 1px solid rgba(208, 152, 92, 0.3);
+  border-radius: 0; color: var(--text-primary);
+  padding: 6px 0; font-size: 15px; font-family: var(--font-display);
+  text-align: center;
+  transition: border-color var(--transition-fast);
+}
+.field-group-item input:focus {
+  outline: none; border-bottom-color: var(--accent); box-shadow: none;
+}
+.field-group-item input::placeholder { color: var(--text-muted); opacity: 0.3; }
 
 .tags-input { display: flex; flex-direction: column; gap: 6px; }
 .tag-list { display: flex; gap: 5px; flex-wrap: wrap; }

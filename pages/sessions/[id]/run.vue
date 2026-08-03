@@ -24,6 +24,9 @@ const { blocks: flowBlocks, refresh: refreshFlow } = useSessionFlow(sessionId)
 const { pcs: partyPcs, refresh: refreshParty } = usePartyRoster()
 const partyCollapsed = ref(false)
 
+const combatSyncTrigger = useState('combatSyncTrigger', () => 0)
+watch(combatSyncTrigger, () => refreshCombat())
+
 import type { VaultScene } from '~/types/entities'
 
 interface RecentEntity {
@@ -152,7 +155,7 @@ async function handleEndCombat() {
   activeTab.value = 'scene'
 }
 
-async function handleUpdateCombatant(id: number, updates: Partial<{ currentHp: number; conditions: string; initiative: number }>) {
+async function handleUpdateCombatant(id: number, updates: Partial<{ currentHp: number; currentStress: number; armorSlotsUsed: number; conditions: string }>) {
   await updateCombatant(id, updates, addEvent)
 }
 
@@ -188,7 +191,7 @@ async function handleDeleteEvent(eventId: number) {
         >
           <span class="party-chip-name">{{ pc.data.name ?? pc.slug }}</span>
           <span class="party-chip-meta">
-            {{ pc.data.class }}<template v-if="pc.data.max_hp"> &middot; {{ pc.data.max_hp }} HP</template>
+            {{ pc.data.class }}<template v-if="pc.data.subclass"> ({{ pc.data.subclass }})</template><template v-if="pc.data.max_hp"> &middot; {{ pc.data.max_hp }} HP / {{ pc.data.max_stress ?? '?' }} Stress</template>
           </span>
         </button>
       </div>
@@ -252,7 +255,7 @@ async function handleDeleteEvent(eventId: number) {
             :combatants="combatants"
             @start-combat="handleStartCombat"
             @end-combat="handleEndCombat"
-            @advance-turn="advanceTurn"
+            @update-tokens="updateTokens"
             @add-combatant="addCombatant"
             @update-combatant="handleUpdateCombatant"
             @remove-combatant="removeCombatant"

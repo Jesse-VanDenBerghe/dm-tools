@@ -31,10 +31,16 @@ const subtitleFields: Record<string, string[]> = {
   item: ['type', 'rarity'],
   lore: ['category'],
   scene: ['sceneType'],
-  pc: ['player', 'class'],
+  pc: ['player', 'class', 'subclass'],
 }
 
-const hiddenFields = new Set(['name', 'slug', 'status', 'tags', ...Object.values(subtitleFields).flat()])
+const pcStatFields = new Set([
+  'level', 'evasion', 'armor_score', 'armor_slots',
+  'max_hp', 'max_stress', 'threshold_major', 'threshold_severe',
+  'max_hope', 'proficiency',
+  'agility', 'strength', 'finesse', 'instinct', 'presence', 'knowledge',
+])
+const hiddenFields = new Set(['name', 'slug', 'status', 'tags', 'image', ...Object.values(subtitleFields).flat(), ...(entityType === 'pc' ? pcStatFields : [])])
 
 function capitalize(s: string): string {
   return s.charAt(0).toUpperCase() + s.slice(1)
@@ -62,6 +68,10 @@ function getMetadataFields(): Array<{ key: string; value: string }> {
       key,
       value: String(Array.isArray(value) ? value.join(', ') : value),
     }))
+}
+
+function onPcUpdated(updated: Record<string, unknown>) {
+  if (entity.value) entity.value.data = updated
 }
 
 async function confirmDelete() {
@@ -92,6 +102,16 @@ async function confirmDelete() {
         <div v-if="entity.data.tags && (entity.data.tags as string[]).length" class="hero-tags">{{ (entity.data.tags as string[]).join(' · ') }}</div>
         <div class="hero-divider" />
       </div>
+
+      <!-- PC stat block -->
+      <PcStatBlock
+        v-if="entityType === 'pc'"
+        :entity-type="entityType"
+        :slug="slug"
+        :data="entity.data"
+        :body="entity.body"
+        @updated="onPcUpdated"
+      />
 
       <!-- Linked entities -->
       <div v-if="groupedEntities.length" class="linked-entities">
