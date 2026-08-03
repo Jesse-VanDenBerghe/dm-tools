@@ -52,9 +52,14 @@ export default defineEventHandler(async (event) => {
     partyRoster = pcs.map(pc => ({
       name: String(pc.data.name ?? pc.slug),
       player: pc.data.player ? String(pc.data.player) : undefined,
+      heritage: pc.data.heritage ? String(pc.data.heritage) : undefined,
+      community: pc.data.community ? String(pc.data.community) : undefined,
       class: pc.data.class ? String(pc.data.class) : undefined,
+      subclass: pc.data.subclass ? String(pc.data.subclass) : undefined,
       level: pc.data.level != null ? Number(pc.data.level) : undefined,
       max_hp: pc.data.max_hp != null ? Number(pc.data.max_hp) : undefined,
+      max_stress: pc.data.max_stress != null ? Number(pc.data.max_stress) : undefined,
+      armor_slots: pc.data.armor_slots != null ? Number(pc.data.armor_slots) : undefined,
       notes: pc.data.notes ? String(pc.data.notes) : undefined,
     }))
   } catch {

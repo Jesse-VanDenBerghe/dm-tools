@@ -114,6 +114,61 @@ server.tool(
   },
 )
 
+server.tool(
+  'propose_pc',
+  'Propose a new player character with all Daggerheart stats for DM review. All stat fields are required.',
+  {
+    name: z.string().describe('Character name'),
+    slug: z.string().describe('URL-safe identifier (e.g. "khari-nix")'),
+    player: z.string().describe('Real player name'),
+    heritage: z.string().describe('Heritage (e.g. Goblin, Giant, Firbolg)'),
+    community: z.string().describe('Community (e.g. Orderborne, Wanderborne, Ridgeborne)'),
+    class: z.string().describe('Class (e.g. Guardian, Brawler, Seraph, Sorcerer)'),
+    subclass: z.string().describe('Subclass (e.g. Stalwart, Martial Artist, Vengeance)'),
+    level: z.number().describe('Character level'),
+    evasion: z.number().describe('Evasion score (difficulty to hit)'),
+    armor_score: z.number().describe('Armor score (damage reduction)'),
+    armor_slots: z.number().describe('Number of armor slots'),
+    max_hp: z.number().describe('Maximum hit points'),
+    max_stress: z.number().describe('Maximum stress'),
+    threshold_major: z.number().describe('Major damage threshold'),
+    threshold_severe: z.number().describe('Severe damage threshold'),
+    max_hope: z.number().describe('Maximum hope'),
+    proficiency: z.number().describe('Proficiency bonus'),
+    agility: z.number().describe('Agility modifier'),
+    strength: z.number().describe('Strength modifier'),
+    finesse: z.number().describe('Finesse modifier'),
+    instinct: z.number().describe('Instinct modifier'),
+    presence: z.number().describe('Presence modifier'),
+    knowledge: z.number().describe('Knowledge modifier'),
+    body: z.string().optional().describe('Markdown body (background, notes, etc.)'),
+    reasoning: z.string().describe('Brief explanation of why these values were chosen'),
+  },
+  async ({ slug, body, reasoning, ...data }) => {
+    const fields = { ...data, slug }
+    const changes = Object.entries(fields).map(([field, value]) => ({
+      field,
+      old: null,
+      new: value,
+    }))
+    if (body) {
+      changes.push({ field: 'body', old: null, new: body })
+    }
+    const proposal = await apiPost('/api/ai/proposals', {
+      entityType: 'pc',
+      slug,
+      changes: JSON.stringify(changes),
+      reasoning,
+    })
+    return {
+      content: [{
+        type: 'text' as const,
+        text: `Proposal #${(proposal as { id: number }).id} created for PC "${data.name}". The DM will review in the UI.`,
+      }],
+    }
+  },
+)
+
 // ---- Session tools ----
 
 server.tool(

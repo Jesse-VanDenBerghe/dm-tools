@@ -6,9 +6,14 @@ import type { ChildProcess } from 'child_process'
 export interface PartyMember {
   name: string
   player?: string
+  heritage?: string
+  community?: string
   class?: string
+  subclass?: string
   level?: number
   max_hp?: number
+  max_stress?: number
+  armor_slots?: number
   notes?: string
 }
 
@@ -16,9 +21,13 @@ export function formatPartyRoster(party: PartyMember[]): string {
   if (!party.length) return ''
   const lines = party.map(pc => {
     const parts: string[] = [pc.name]
+    if (pc.heritage) parts.push(pc.heritage)
     if (pc.class) parts.push(pc.class)
+    if (pc.subclass) parts.push(`(${pc.subclass})`)
     if (pc.level != null) parts.push(`Level ${pc.level}`)
     if (pc.max_hp != null) parts.push(`${pc.max_hp} HP`)
+    if (pc.max_stress != null) parts.push(`${pc.max_stress} Stress`)
+    if (pc.armor_slots != null) parts.push(`${pc.armor_slots} Armor`)
     let line = `- ${parts.join(', ')}`
     if (pc.player) line += ` [Player: ${pc.player}]`
     if (pc.notes) line += ` -- ${pc.notes}`
