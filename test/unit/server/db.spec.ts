@@ -108,18 +108,20 @@ describe('Database', () => {
   describe('combatants table', () => {
     it('adds combatants to a session', () => {
       const session = db.createSession({ vaultSessionSlug: 'session-001', phase: 'run' })
-      db.addCombatant(session.id, { name: 'Goblin', initiative: 15, maxHp: 30, currentHp: 30, isPlayer: false })
-      db.addCombatant(session.id, { name: 'Fighter', initiative: 18, maxHp: 52, currentHp: 52, isPlayer: true })
+      db.addCombatant(session.id, { name: 'Goblin', maxHp: 30, currentHp: 30, isPlayer: false })
+      db.addCombatant(session.id, { name: 'Fighter', maxHp: 52, currentHp: 52, maxStress: 6, armorSlots: 3, isPlayer: true })
 
       const combatants = db.getCombatants(session.id)
       expect(combatants).toHaveLength(2)
       expect(combatants[0].name).toBe('Fighter')
       expect(combatants[1].name).toBe('Goblin')
+      expect(combatants[0].maxStress).toBe(6)
+      expect(combatants[0].armorSlots).toBe(3)
     })
 
     it('updates combatant HP', () => {
       const session = db.createSession({ vaultSessionSlug: 'session-001', phase: 'run' })
-      const combatant = db.addCombatant(session.id, { name: 'Goblin', initiative: 15, maxHp: 30, currentHp: 30, isPlayer: false })
+      const combatant = db.addCombatant(session.id, { name: 'Goblin', maxHp: 30, currentHp: 30, isPlayer: false })
       db.updateCombatant(combatant.id, { currentHp: 12 })
 
       const updated = db.getCombatants(session.id)
@@ -128,7 +130,7 @@ describe('Database', () => {
 
     it('updates combatant conditions', () => {
       const session = db.createSession({ vaultSessionSlug: 'session-001', phase: 'run' })
-      const combatant = db.addCombatant(session.id, { name: 'Goblin', initiative: 15, maxHp: 30, currentHp: 30, isPlayer: false })
+      const combatant = db.addCombatant(session.id, { name: 'Goblin', maxHp: 30, currentHp: 30, isPlayer: false })
       db.updateCombatant(combatant.id, { conditions: 'prone,poisoned' })
 
       const updated = db.getCombatants(session.id)
@@ -137,7 +139,7 @@ describe('Database', () => {
 
     it('removes a combatant', () => {
       const session = db.createSession({ vaultSessionSlug: 'session-001', phase: 'run' })
-      const combatant = db.addCombatant(session.id, { name: 'Goblin', initiative: 15, maxHp: 30, currentHp: 30, isPlayer: false })
+      const combatant = db.addCombatant(session.id, { name: 'Goblin', maxHp: 30, currentHp: 30, isPlayer: false })
       db.removeCombatant(combatant.id)
 
       const combatants = db.getCombatants(session.id)
@@ -146,13 +148,14 @@ describe('Database', () => {
   })
 
   describe('combat state', () => {
-    it('tracks current round and turn', () => {
+    it('tracks round and tokens', () => {
       const session = db.createSession({ vaultSessionSlug: 'session-001', phase: 'run' })
       db.startCombat(session.id)
 
       const state = db.getCombatState(session.id)
       expect(state!.round).toBe(1)
-      expect(state!.turnIndex).toBe(0)
+      expect(state!.fear).toBe(0)
+      expect(state!.hope).toBe(0)
       expect(state!.active).toBe(true)
     })
 
@@ -221,20 +224,31 @@ describe('Database', () => {
       })
     })
 
-    it('advances turn', () => {
+    it('updates fear and hope tokens', () => {
       const session = db.createSession({ vaultSessionSlug: 'session-001', phase: 'run' })
-      db.addCombatant(session.id, { name: 'A', initiative: 20, maxHp: 10, currentHp: 10, isPlayer: true })
-      db.addCombatant(session.id, { name: 'B', initiative: 10, maxHp: 10, currentHp: 10, isPlayer: false })
       db.startCombat(session.id)
 
-      db.advanceTurn(session.id)
+      db.updateFearHope(session.id, { fear: 3, hope: 2 })
       const state = db.getCombatState(session.id)
-      expect(state!.turnIndex).toBe(1)
+      expect(state!.fear).toBe(3)
+      expect(state!.hope).toBe(2)
 
-      db.advanceTurn(session.id)
+      db.updateFearHope(session.id, { round: 2 })
       const state2 = db.getCombatState(session.id)
       expect(state2!.round).toBe(2)
-      expect(state2!.turnIndex).toBe(0)
+      expect(state2!.fear).toBe(3)
+    })
+
+    it('tracks stress and armor on combatants', () => {
+      const session = db.createSession({ vaultSessionSlug: 'session-001', phase: 'run' })
+      const c = db.addCombatant(session.id, { name: 'Guardian', maxHp: 18, currentHp: 18, maxStress: 6, currentStress: 0, armorSlots: 4, armorSlotsUsed: 0, isPlayer: true })
+      expect(c.maxStress).toBe(6)
+      expect(c.armorSlots).toBe(4)
+
+      db.updateCombatant(c.id, { currentStress: 3, armorSlotsUsed: 2 })
+      const updated = db.getCombatants(session.id)
+      expect(updated[0].currentStress).toBe(3)
+      expect(updated[0].armorSlotsUsed).toBe(2)
     })
 
     it('ends combat', () => {

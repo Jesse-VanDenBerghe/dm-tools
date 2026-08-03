@@ -24,20 +24,27 @@ export interface Combatant {
   id: number
   sessionId: number
   name: string
-  initiative: number
   maxHp: number
   currentHp: number
+  maxStress: number
+  currentStress: number
+  armorSlots: number
+  armorSlotsUsed: number
   conditions: string
   isPlayer: boolean
+  evasion: number
+  thresholdMajor: number
+  thresholdSevere: number
+  pcSlug: string | null
 }
 
 export interface CombatState {
   sessionId: number
   round: number
   turnIndex: number
-  active: boolean
   fear: number
   hope: number
+  active: boolean
 }
 
 export interface TimelineEvent {
@@ -151,10 +158,11 @@ export interface Database {
   updateVaultSlug(id: number, slug: string): void
   listSessions(): Session[]
 
-  addCombatant(sessionId: number, input: { name: string; initiative: number; maxHp: number; currentHp: number; isPlayer: boolean }): Combatant
+  addCombatant(sessionId: number, input: { name: string; maxHp: number; currentHp: number; maxStress?: number; currentStress?: number; armorSlots?: number; armorSlotsUsed?: number; isPlayer: boolean; evasion?: number; thresholdMajor?: number; thresholdSevere?: number; pcSlug?: string }): Combatant
   getCombatants(sessionId: number): Combatant[]
-  updateCombatant(id: number, updates: Partial<Pick<Combatant, 'currentHp' | 'conditions' | 'initiative'>>): void
+  updateCombatant(id: number, updates: Partial<Pick<Combatant, 'currentHp' | 'currentStress' | 'armorSlotsUsed' | 'conditions'>>): void
   removeCombatant(id: number): void
+  syncPcCombatant(pcSlug: string, data: { maxHp?: number; maxStress?: number; armorSlots?: number; evasion?: number; thresholdMajor?: number; thresholdSevere?: number }): Combatant | null
 
   ensureCombatState(sessionId: number): void
   startCombat(sessionId: number): void
@@ -289,6 +297,19 @@ export function createDatabase(dbPath: string): Database {
     DROP TABLE IF EXISTS situations;
     DROP TABLE IF EXISTS scene_meta;
   `)
+
+  // Daggerheart combat columns
+  try { sqlite.exec('ALTER TABLE combatants ADD COLUMN max_stress INTEGER NOT NULL DEFAULT 0') } catch {}
+  try { sqlite.exec('ALTER TABLE combatants ADD COLUMN current_stress INTEGER NOT NULL DEFAULT 0') } catch {}
+  try { sqlite.exec('ALTER TABLE combatants ADD COLUMN armor_slots INTEGER NOT NULL DEFAULT 0') } catch {}
+  try { sqlite.exec('ALTER TABLE combatants ADD COLUMN armor_slots_used INTEGER NOT NULL DEFAULT 0') } catch {}
+  try { sqlite.exec('ALTER TABLE combatants ADD COLUMN evasion INTEGER NOT NULL DEFAULT 0') } catch {}
+  try { sqlite.exec('ALTER TABLE combatants ADD COLUMN threshold_major INTEGER NOT NULL DEFAULT 0') } catch {}
+  try { sqlite.exec('ALTER TABLE combatants ADD COLUMN threshold_severe INTEGER NOT NULL DEFAULT 0') } catch {}
+  try { sqlite.exec('ALTER TABLE combatants ADD COLUMN pc_slug TEXT') } catch {}
+
+  try { sqlite.exec('ALTER TABLE combat_state ADD COLUMN fear INTEGER NOT NULL DEFAULT 0') } catch {}
+  try { sqlite.exec('ALTER TABLE combat_state ADD COLUMN hope INTEGER NOT NULL DEFAULT 0') } catch {}
 
   // Migrate old session-scoped threads table to campaign-scoped
   const threadCols = sqlite.prepare(`PRAGMA table_info(threads)`).all() as Array<{ name: string }>
@@ -473,11 +494,18 @@ export function createDatabase(dbPath: string): Database {
       id: row.id as number,
       sessionId: row.session_id as number,
       name: row.name as string,
-      initiative: row.initiative as number,
       maxHp: row.max_hp as number,
       currentHp: row.current_hp as number,
+      maxStress: row.max_stress as number,
+      currentStress: row.current_stress as number,
+      armorSlots: row.armor_slots as number,
+      armorSlotsUsed: row.armor_slots_used as number,
       conditions: row.conditions as string,
       isPlayer: Boolean(row.is_player),
+      evasion: (row.evasion as number) ?? 0,
+      thresholdMajor: (row.threshold_major as number) ?? 0,
+      thresholdSevere: (row.threshold_severe as number) ?? 0,
+      pcSlug: (row.pc_slug as string) ?? null,
     }
   }
 
@@ -680,14 +708,14 @@ export function createDatabase(dbPath: string): Database {
       return [...prepRows, ...archiveRows].map(mapSession)
     },
 
-    addCombatant(sessionId, { name, initiative, maxHp, currentHp, isPlayer }) {
-      const stmt = sqlite.prepare('INSERT INTO combatants (session_id, name, initiative, max_hp, current_hp, is_player) VALUES (?, ?, ?, ?, ?, ?)')
-      const result = stmt.run(sessionId, name, initiative, maxHp, currentHp, isPlayer ? 1 : 0)
+    addCombatant(sessionId, { name, maxHp, currentHp, maxStress, currentStress, armorSlots, armorSlotsUsed, isPlayer, evasion, thresholdMajor, thresholdSevere, pcSlug }) {
+      const stmt = sqlite.prepare('INSERT INTO combatants (session_id, name, initiative, max_hp, current_hp, max_stress, current_stress, armor_slots, armor_slots_used, is_player, evasion, threshold_major, threshold_severe, pc_slug) VALUES (?, ?, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+      const result = stmt.run(sessionId, name, maxHp, currentHp, maxStress ?? 0, currentStress ?? 0, armorSlots ?? 0, armorSlotsUsed ?? 0, isPlayer ? 1 : 0, evasion ?? 0, thresholdMajor ?? 0, thresholdSevere ?? 0, pcSlug ?? null)
       return mapCombatant(sqlite.prepare('SELECT * FROM combatants WHERE id = ?').get(result.lastInsertRowid) as Record<string, unknown>)
     },
 
     getCombatants(sessionId) {
-      const rows = sqlite.prepare('SELECT * FROM combatants WHERE session_id = ? ORDER BY initiative DESC').all(sessionId) as Record<string, unknown>[]
+      const rows = sqlite.prepare('SELECT * FROM combatants WHERE session_id = ? ORDER BY is_player DESC, name ASC').all(sessionId) as Record<string, unknown>[]
       return rows.map(mapCombatant)
     },
 
@@ -695,8 +723,9 @@ export function createDatabase(dbPath: string): Database {
       const sets: string[] = []
       const values: unknown[] = []
       if (updates.currentHp !== undefined) { sets.push('current_hp = ?'); values.push(updates.currentHp) }
+      if (updates.currentStress !== undefined) { sets.push('current_stress = ?'); values.push(updates.currentStress) }
+      if (updates.armorSlotsUsed !== undefined) { sets.push('armor_slots_used = ?'); values.push(updates.armorSlotsUsed) }
       if (updates.conditions !== undefined) { sets.push('conditions = ?'); values.push(updates.conditions) }
-      if (updates.initiative !== undefined) { sets.push('initiative = ?'); values.push(updates.initiative) }
       if (sets.length === 0) return
       values.push(id)
       sqlite.prepare(`UPDATE combatants SET ${sets.join(', ')} WHERE id = ?`).run(...values)
@@ -704,6 +733,25 @@ export function createDatabase(dbPath: string): Database {
 
     removeCombatant(id) {
       sqlite.prepare('DELETE FROM combatants WHERE id = ?').run(id)
+    },
+
+    syncPcCombatant(pcSlug, data) {
+      const row = sqlite.prepare(
+        'SELECT c.* FROM combatants c JOIN combat_state cs ON c.session_id = cs.session_id WHERE cs.active = 1 AND c.pc_slug = ?'
+      ).get(pcSlug) as Record<string, unknown> | undefined
+      if (!row) return null
+      const sets: string[] = []
+      const values: unknown[] = []
+      if (data.maxHp !== undefined) { sets.push('max_hp = ?'); values.push(data.maxHp) }
+      if (data.maxStress !== undefined) { sets.push('max_stress = ?'); values.push(data.maxStress) }
+      if (data.armorSlots !== undefined) { sets.push('armor_slots = ?'); values.push(data.armorSlots) }
+      if (data.evasion !== undefined) { sets.push('evasion = ?'); values.push(data.evasion) }
+      if (data.thresholdMajor !== undefined) { sets.push('threshold_major = ?'); values.push(data.thresholdMajor) }
+      if (data.thresholdSevere !== undefined) { sets.push('threshold_severe = ?'); values.push(data.thresholdSevere) }
+      if (sets.length === 0) return mapCombatant(row)
+      values.push(row.id)
+      sqlite.prepare(`UPDATE combatants SET ${sets.join(', ')} WHERE id = ?`).run(...values)
+      return mapCombatant(sqlite.prepare('SELECT * FROM combatants WHERE id = ?').get(row.id) as Record<string, unknown>)
     },
 
     ensureCombatState(sessionId) {
@@ -721,10 +769,10 @@ export function createDatabase(dbPath: string): Database {
       return {
         sessionId: row.session_id as number,
         round: row.round as number,
-        turnIndex: row.turn_index as number,
-        active: Boolean(row.active),
+        turnIndex: (row.turn_index as number) ?? 0,
         fear: (row.fear as number) ?? 0,
         hope: (row.hope as number) ?? 0,
+        active: Boolean(row.active),
       }
     },
 
