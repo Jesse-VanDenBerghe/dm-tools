@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ArrowLeft, ExternalLink, Trash2 } from '@lucide/vue'
+import { ArrowLeft, ExternalLink, Trash2, ImagePlus, Loader2 } from '@lucide/vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -74,6 +74,44 @@ function onPcUpdated(updated: Record<string, unknown>) {
   if (entity.value) entity.value.data = updated
 }
 
+const imageInputRef = ref<HTMLInputElement | null>(null)
+const uploading = ref(false)
+
+function triggerImageUpload() {
+  imageInputRef.value?.click()
+}
+
+async function onImageSelected(event: Event) {
+  const input = event.target as HTMLInputElement
+  const file = input.files?.[0]
+  if (!file) return
+
+  uploading.value = true
+  try {
+    const formData = new FormData()
+    formData.append('file', file)
+
+    const uploadResult = await $fetch<{ id: string; filename: string }>('/api/ai/upload', {
+      method: 'POST',
+      body: formData,
+    })
+
+    await api.post(`/api/vault/entities/${entityType}/${slug}/attach-image`, {
+      uploadId: uploadResult.id,
+      filename: uploadResult.filename,
+    })
+
+    await refreshNuxtData(`entity-${entityType}-${slug}`)
+  }
+  catch (err) {
+    console.error('Image upload failed:', err)
+  }
+  finally {
+    uploading.value = false
+    input.value = ''
+  }
+}
+
 async function confirmDelete() {
   const name = String(entity.value?.data?.name ?? slug)
   if (!confirm(`Delete "${name}"? This will remove the file from your vault.`)) return
@@ -90,9 +128,23 @@ async function confirmDelete() {
 
     <div v-if="entity" class="entity-content">
       <div class="page-actions">
+        <button v-if="!entity.data.image" class="btn-action" @click="triggerImageUpload" :disabled="uploading">
+          <Loader2 v-if="uploading" :size="13" class="action-spinner" />
+          <ImagePlus v-else :size="13" />
+          {{ uploading ? 'Uploading...' : 'Add image' }}
+        </button>
         <a v-if="entity.obsidianUri" :href="entity.obsidianUri" class="btn-action"><ExternalLink :size="13" /> Obsidian</a>
         <button class="btn-action btn-delete" @click="confirmDelete"><Trash2 :size="13" /> Delete</button>
       </div>
+      <!-- Hidden file input for image upload -->
+      <input
+        ref="imageInputRef"
+        type="file"
+        accept="image/*"
+        class="sr-only"
+        @change="onImageSelected"
+      />
+
       <!-- Hero header - centered, dramatic -->
       <div class="hero">
         <div class="hero-type" :style="{ color: entityColor.color }">{{ typeLabels[entityType] ?? entityType }}</div>
@@ -177,6 +229,20 @@ async function confirmDelete() {
 }
 .btn-action:hover { color: var(--accent); text-decoration: none; }
 .btn-delete:hover { color: var(--red); }
+
+/* Screen-reader only (hidden file input) */
+.sr-only {
+  position: absolute; width: 1px; height: 1px;
+  padding: 0; margin: -1px; overflow: hidden;
+  clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
+}
+
+.action-spinner { animation: spin 1s linear infinite; }
+
+@keyframes spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
 
 /* Hero header */
 .hero {

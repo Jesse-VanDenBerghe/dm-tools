@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Clapperboard, Swords, Clock, ChevronDown, ChevronUp } from '@lucide/vue'
+import { Clapperboard, Swords, Clock } from '@lucide/vue'
 
 const route = useRoute()
 const api = useApi()
@@ -22,7 +22,24 @@ const { beats, beatOutcomes, sceneOutcomes, beatUsage, markUsed, unmarkUsed, ref
 const { blocks: flowBlocks, refresh: refreshFlow } = useSessionFlow(sessionId)
 
 const { pcs: partyPcs, refresh: refreshParty } = usePartyRoster()
-const partyCollapsed = ref(false)
+
+const INITIALS_COLORS = ['#5a9aaa', '#d0985c', '#9080b8', '#508a70', '#b86050']
+
+function pcInitials(pc: { data: Record<string, unknown>; slug: string }): string {
+  const name = String(pc.data.name ?? pc.slug)
+  const parts = name.split(/\s+/)
+  if (parts.length >= 2) return (parts[0][0] + parts[1][0]).toUpperCase()
+  return name.slice(0, 2).toUpperCase()
+}
+
+function pcInitialsColor(index: number): string {
+  return INITIALS_COLORS[index % INITIALS_COLORS.length]
+}
+
+function pcImageUrl(pc: { data: Record<string, unknown>; slug: string }): string | null {
+  if (!pc.data.image) return null
+  return `/api/vault/pc/${pc.slug}/image/${pc.data.image}`
+}
 
 const combatSyncTrigger = useState('combatSyncTrigger', () => 0)
 watch(combatSyncTrigger, () => refreshCombat())
@@ -178,23 +195,34 @@ async function handleDeleteEvent(eventId: number) {
     </Teleport>
 
     <div v-if="partyPcs.length" class="party-strip">
-      <button class="party-strip-toggle" @click="partyCollapsed = !partyCollapsed">
-        <span class="party-strip-label">Party</span>
-        <component :is="partyCollapsed ? ChevronDown : ChevronUp" :size="12" />
-      </button>
-      <div v-if="!partyCollapsed" class="party-chips">
-        <button
-          v-for="pc in partyPcs"
-          :key="pc.slug"
-          class="party-chip"
-          @click="slideOver.open('pc', pc.slug)"
-        >
-          <span class="party-chip-name">{{ pc.data.name ?? pc.slug }}</span>
-          <span class="party-chip-meta">
+      <button
+        v-for="(pc, i) in partyPcs"
+        :key="pc.slug"
+        class="pc-slot"
+        @click="slideOver.open('pc', pc.slug)"
+      >
+        <img
+          v-if="pcImageUrl(pc)"
+          :src="pcImageUrl(pc)!"
+          :alt="String(pc.data.name ?? pc.slug)"
+          class="pc-avatar"
+        />
+        <span
+          v-else
+          class="pc-initials"
+          :style="{
+            color: pcInitialsColor(i),
+            borderColor: pcInitialsColor(i) + '59',
+            background: pcInitialsColor(i) + '1f',
+          }"
+        >{{ pcInitials(pc) }}        </span>
+        <span class="pc-info">
+          <span class="pc-info-name">{{ pc.data.name ?? pc.slug }}</span>
+          <span v-if="pc.data.class" class="pc-info-class">
             {{ pc.data.class }}<template v-if="pc.data.subclass"> ({{ pc.data.subclass }})</template><template v-if="pc.data.max_hp"> &middot; {{ pc.data.max_hp }} HP / {{ pc.data.max_stress ?? '?' }} Stress</template>
           </span>
-        </button>
-      </div>
+        </span>
+      </button>
     </div>
 
     <div class="fear-bar">
@@ -365,54 +393,70 @@ async function handleDeleteEvent(eventId: number) {
 
 .party-strip {
   display: flex;
-  align-items: flex-start;
-  gap: 16px;
+  align-items: center;
+  gap: 4px;
   padding: 8px 20px;
-  border-bottom: 1px solid var(--border);
   flex-shrink: 0;
 }
 
-.party-strip-toggle {
+.pc-slot {
   display: flex;
   align-items: center;
-  gap: 5px;
+  gap: 8px;
+  padding: 5px 10px;
+  border-radius: var(--radius-md);
+  cursor: pointer;
   background: none;
   border: none;
-  color: var(--accent);
-  font-size: 9px;
-  text-transform: uppercase;
-  letter-spacing: 1px;
-  font-weight: 600;
-  cursor: pointer;
-  padding: 4px 0;
-  flex-shrink: 0;
   font-family: inherit;
+  transition: background var(--transition-fast);
 }
+.pc-slot:hover { background: var(--bg-hover); }
 
-.party-strip-label { line-height: 1; }
+.pc-avatar {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  object-fit: cover;
+  border: 1.5px solid rgba(107, 143, 168, 0.3);
+  transition: border-color var(--transition-fast);
+}
+.pc-slot:hover .pc-avatar { border-color: rgba(107, 143, 168, 0.6); }
 
-.party-chips {
+.pc-initials {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  flex-shrink: 0;
   display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  flex: 1;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.5px;
+  border: 1.5px solid;
+  transition: filter var(--transition-fast);
 }
+.pc-slot:hover .pc-initials { filter: brightness(1.2); }
 
-.party-chip {
+.pc-info {
   display: flex;
   flex-direction: column;
-  background: none;
-  border: none;
-  border-bottom: 1px solid rgba(107, 143, 168, 0.3);
-  color: var(--text-primary);
-  cursor: pointer;
-  padding: 2px 6px;
+  gap: 1px;
   text-align: left;
-  transition: border-bottom-color var(--transition-fast);
-  font-family: inherit;
 }
-
-.party-chip:hover { border-bottom-color: var(--entity-pc); }
-.party-chip-name { font-size: 12px; font-weight: 500; }
-.party-chip-meta { font-size: 10px; color: var(--text-muted); }
+.pc-info-name {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-primary);
+  line-height: 1.2;
+}
+.pc-info-class {
+  font-size: 9px;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  line-height: 1.2;
+}
 </style>
