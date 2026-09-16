@@ -10,11 +10,8 @@ const emit = defineEmits<{
 const MAX_FEAR = 12
 
 function handlePipClick(index: number) {
-  if (index < props.fear) {
-    emit('update-fear', index + 1)
-  } else {
-    emit('update-fear', index + 1)
-  }
+  const value = index + 1
+  emit('update-fear', value === props.fear ? index : value)
 }
 
 function ambientOpacity(fear: number): number {

@@ -37,7 +37,7 @@ const subtitleFields: Record<string, string[]> = {
 const pcStatFields = new Set([
   'level', 'evasion', 'armor_score', 'armor_slots',
   'max_hp', 'max_stress', 'threshold_major', 'threshold_severe',
-  'max_hope', 'proficiency',
+  'max_hope', 'current_hope', 'hope', 'proficiency',
   'agility', 'strength', 'finesse', 'instinct', 'presence', 'knowledge',
 ])
 const hiddenFields = new Set(['name', 'slug', 'status', 'tags', 'image', ...Object.values(subtitleFields).flat(), ...(entityType === 'pc' ? pcStatFields : [])])

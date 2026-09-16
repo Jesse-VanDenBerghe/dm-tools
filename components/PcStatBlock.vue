@@ -14,10 +14,18 @@ const emit = defineEmits<{
 }>()
 
 const api = useApi()
-const localData = ref({ ...props.data })
-const combatSyncTrigger = useState('combatSyncTrigger', () => 0)
+function normalizePcData(data: Record<string, unknown>) {
+  if (props.entityType === 'pc' && data.current_hope === undefined && data.hope !== undefined) {
+    return { ...data, current_hope: Math.max(0, Math.min(6, Number(data.hope) || 0)) }
+  }
+  return { ...data }
+}
 
-watch(() => props.data, (d) => { localData.value = { ...d } })
+const localData = ref(normalizePcData(props.data))
+const combatSyncTrigger = useState('combatSyncTrigger', () => 0)
+const saveError = ref('')
+
+watch(() => props.data, (d) => { localData.value = normalizePcData(d) })
 
 function stat(key: string): number {
   return Number(localData.value[key]) || 0
@@ -29,20 +37,31 @@ function formatModifier(val: number): string {
 
 const combatSyncFields = new Set([
   'max_hp', 'max_stress', 'armor_slots', 'evasion', 'threshold_major', 'threshold_severe',
+  'current_hope',
 ])
 
-function adjust(key: string, delta: number) {
-  const updated = { ...localData.value, [key]: stat(key) + delta }
+async function adjust(key: string, delta: number) {
+  const previous = localData.value
+  const raw = stat(key) + delta
+  const value = key === 'current_hope' ? Math.max(0, Math.min(6, raw)) : raw
+  const updated = { ...localData.value, [key]: value }
   localData.value = updated
   emit('updated', updated)
-  api.put(`/api/vault/${props.entityType}/${props.slug}`, {
-    data: updated,
-    content: props.body,
-  })
-  if (props.entityType === 'pc' && combatSyncFields.has(key)) {
-    api.post('/api/combat/sync-pc', { pcSlug: props.slug, data: updated }).then((res: any) => {
-      if (res?.synced) combatSyncTrigger.value++
+  saveError.value = ''
+  try {
+    await api.put(`/api/vault/${props.entityType}/${props.slug}`, {
+      data: updated,
+      content: props.body,
     })
+    if (props.entityType === 'pc' && combatSyncFields.has(key)) {
+      await api.post('/api/combat/sync-pc', { pcSlug: props.slug, data: updated })
+      combatSyncTrigger.value++
+    }
+  }
+  catch (err) {
+    localData.value = previous
+    emit('updated', previous)
+    saveError.value = err instanceof Error ? err.message : 'Could not update character'
   }
 }
 
@@ -65,7 +84,7 @@ const thresholdStats = [
 ] as const
 
 const resourceStats = [
-  { key: 'max_hope', label: 'Hope' },
+  { key: 'current_hope', label: 'Hope' },
   { key: 'proficiency', label: 'Prof.' },
   { key: 'level', label: 'Level' },
 ] as const
@@ -73,6 +92,7 @@ const resourceStats = [
 
 <template>
   <div class="pc-stats" :class="{ compact }">
+    <p v-if="saveError" class="save-error">{{ saveError }}</p>
     <div class="pc-stats-row">
       <div v-for="s in defenseStats" :key="s.key" class="pc-stat-box">
         <button class="adj-btn" @click="adjust(s.key, -1)"><Minus :size="10" /></button>
@@ -145,6 +165,7 @@ const resourceStats = [
   margin-bottom: 28px;
 }
 .pc-stats.compact { gap: 14px; margin-bottom: 18px; }
+.save-error { margin: 0; color: var(--red); font-size: 10px; text-align: center; }
 
 .pc-stats-row {
   display: flex; justify-content: center; gap: 20px; flex-wrap: wrap;

@@ -1,7 +1,7 @@
 export default defineEventHandler(async (event) => {
   const { db } = event.context
   const body = await readBody(event)
-  const { sessionId, name, maxHp, currentHp, maxStress, currentStress, armorSlots, armorSlotsUsed, isPlayer, evasion, thresholdMajor, thresholdSevere } = body
+  const { sessionId, name, maxHp, currentHp, maxStress, currentStress, armorSlots, armorSlotsUsed, isPlayer, evasion, thresholdMajor, thresholdSevere, pcSlug, currentHope } = body
 
   if (!sessionId || !name) {
     throw createError({
@@ -22,5 +22,7 @@ export default defineEventHandler(async (event) => {
     evasion: evasion ?? 0,
     thresholdMajor: thresholdMajor ?? 0,
     thresholdSevere: thresholdSevere ?? 0,
+    pcSlug,
+    currentHope: currentHope ?? 0,
   })
 })

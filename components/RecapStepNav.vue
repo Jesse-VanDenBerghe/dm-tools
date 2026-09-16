@@ -12,6 +12,7 @@ const emit = defineEmits<{
 
 const labels: Record<string, string> = {
   timeline: 'Timeline',
+  followups: 'Follow-ups',
   summary: 'Summary',
   threads: 'Threads',
   world: 'World',

@@ -10,6 +10,23 @@ export default defineEventHandler(async (event) => {
     })
   }
 
+  db.ensureCombatState(sessionId)
+  const before = db.getCombatState(sessionId)!
   db.updateFearHope(sessionId, { fear, hope, round })
-  return db.getCombatState(sessionId)
+  const after = db.getCombatState(sessionId)!
+  if (fear !== undefined && before.fear !== after.fear) {
+    db.addTimelineEvent(sessionId, {
+      eventType: 'fear_changed',
+      content: `Fear ${after.fear > before.fear ? 'gained' : 'spent'}: ${before.fear} → ${after.fear}`,
+      sceneSlug: db.getActiveSceneSlug(sessionId),
+    })
+  }
+  if (round !== undefined && before.round !== after.round) {
+    db.addTimelineEvent(sessionId, {
+      eventType: 'combat_round',
+      content: `Combat round ${before.round} → ${after.round}`,
+      sceneSlug: db.getActiveSceneSlug(sessionId),
+    })
+  }
+  return after
 })

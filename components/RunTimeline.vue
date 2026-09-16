@@ -1,17 +1,24 @@
 <script setup lang="ts">
-import { Play, Square, Swords, CheckCircle, MessageSquare, Zap, Clock, Trash2 } from '@lucide/vue'
+import { Play, Square, Swords, CheckCircle, MessageSquare, Zap, Clock, Trash2, Flag, Link, Check, Gauge, HeartPulse } from '@lucide/vue'
 import type { TimelineEvent } from '~/server/utils/db'
+import { QUICK_NOTE_KINDS, type FollowUp, type QuickNoteKind } from '~/types/daggerheart'
 
 const props = defineProps<{
   events: TimelineEvent[]
+  followUps?: FollowUp[]
 }>()
 
 const emit = defineEmits<{
-  'add-note': [content: string]
+  'add-note': [input: { content: string; noteKind: QuickNoteKind; followUp: boolean; entities: Array<{ entityType: string; entitySlug: string }> }]
   'delete-event': [eventId: number]
+  'resolve-follow-up': [followUpId: number]
 }>()
 
 const noteInput = ref('')
+const noteKind = ref<QuickNoteKind>('note')
+const followUp = ref(false)
+const pickerVisible = ref(false)
+const linkedEntities = ref<Array<{ entityType: string; entitySlug: string; name: string }>>([])
 const timelineEnd = ref<HTMLElement | null>(null)
 const confirmingDelete = ref<number | null>(null)
 
@@ -40,6 +47,14 @@ const EVENT_STYLES: Record<string, { icon: unknown; colorClass: string }> = {
   combat_started: { icon: Swords, colorClass: 'event-combat-start' },
   combat_ended: { icon: CheckCircle, colorClass: 'event-combat-end' },
   combatant_down: { icon: Swords, colorClass: 'event-combat-down' },
+  combatant_changed: { icon: HeartPulse, colorClass: 'event-mechanical' },
+  condition_changed: { icon: HeartPulse, colorClass: 'event-mechanical' },
+  fear_changed: { icon: Gauge, colorClass: 'event-fear' },
+  countdown_tick: { icon: Clock, colorClass: 'event-countdown' },
+  countdown_completed: { icon: CheckCircle, colorClass: 'event-combat-end' },
+  rest: { icon: HeartPulse, colorClass: 'event-mechanical' },
+  gm_move: { icon: Zap, colorClass: 'event-beat' },
+  death_move: { icon: Swords, colorClass: 'event-combat-down' },
 }
 
 function formatTime(dateStr: string): string {
@@ -54,8 +69,37 @@ function getStyle(eventType: string) {
 function submitNote() {
   const content = noteInput.value.trim()
   if (!content) return
-  emit('add-note', content)
+  emit('add-note', {
+    content,
+    noteKind: noteKind.value,
+    followUp: followUp.value,
+    entities: linkedEntities.value.map(({ entityType, entitySlug }) => ({ entityType, entitySlug })),
+  })
   noteInput.value = ''
+  noteKind.value = 'note'
+  followUp.value = false
+  linkedEntities.value = []
+}
+
+function handleKeydown(event: KeyboardEvent) {
+  if (event.key === 'Enter' && !event.shiftKey) {
+    event.preventDefault()
+    submitNote()
+  } else if (event.key === '@') {
+    event.preventDefault()
+    pickerVisible.value = true
+  }
+}
+
+function selectEntity(entity: { entityType: string; entitySlug: string; name: string }) {
+  if (!linkedEntities.value.some(e => e.entityType === entity.entityType && e.entitySlug === entity.entitySlug)) {
+    linkedEntities.value.push(entity)
+  }
+  pickerVisible.value = false
+}
+
+function eventFollowUp(event: TimelineEvent): FollowUp | undefined {
+  return props.followUps?.find(f => f.id === event.followUpId)
 }
 
 watch(() => props.events.length, () => {
@@ -83,11 +127,22 @@ onMounted(() => {
         v-for="event in events"
         :key="event.id"
         class="timeline-event"
-        :class="getStyle(event.eventType).colorClass"
+        :class="[getStyle(event.eventType).colorClass, { 'has-follow-up': event.followUpId }]"
       >
         <span class="event-time">{{ formatTime(event.createdAt) }}</span>
         <component :is="getStyle(event.eventType).icon" :size="13" class="event-icon" />
-        <span class="event-content">{{ event.content }}</span>
+        <span class="event-content">
+          <span v-if="event.noteKind && event.noteKind !== 'note'" class="kind-label">{{ event.noteKind }}</span>
+          {{ event.content }}
+          <span v-if="event.sceneSlug" class="scene-context">{{ event.sceneSlug }}</span>
+        </span>
+        <button
+          v-if="eventFollowUp(event)?.status === 'open' || eventFollowUp(event)?.status === 'deferred'"
+          class="follow-up-resolve"
+          title="Resolve follow-up"
+          @click="emit('resolve-follow-up', event.followUpId!)"
+        ><Check :size="11" /></button>
+        <span v-else-if="event.followUpId" class="follow-up-state">{{ eventFollowUp(event)?.status ?? 'flagged' }}</span>
         <button class="event-delete" @click="requestDelete(event.id)"><Trash2 :size="11" /></button>
       </div>
       <div ref="timelineEnd" />
@@ -108,15 +163,46 @@ onMounted(() => {
       </Transition>
     </Teleport>
 
-    <div class="timeline-input">
-      <input
-        v-model="noteInput"
-        class="note-input"
-        placeholder="Add a free note..."
-        @keydown.enter="submitNote"
-      />
-      <button class="note-submit" :disabled="!noteInput.trim()" @click="submitNote">Add</button>
+    <div class="capture-dock">
+      <div class="kind-presets">
+        <button
+          v-for="kind in QUICK_NOTE_KINDS"
+          :key="kind"
+          class="kind-btn"
+          :class="{ active: noteKind === kind }"
+          @click="noteKind = kind"
+        >{{ kind }}</button>
+      </div>
+      <div v-if="linkedEntities.length" class="capture-entities">
+        <button
+          v-for="entity in linkedEntities"
+          :key="`${entity.entityType}-${entity.entitySlug}`"
+          class="capture-entity"
+          @click="linkedEntities = linkedEntities.filter(e => e !== entity)"
+        >@{{ entity.name }} ×</button>
+      </div>
+      <div class="timeline-input">
+        <button class="capture-toggle" :class="{ active: pickerVisible }" title="Link entity (@)" @click="pickerVisible = true">
+          <Link :size="12" />
+        </button>
+        <input
+          v-model="noteInput"
+          class="note-input"
+          placeholder="Capture what changed…  @ links an entity"
+          @keydown="handleKeydown"
+        />
+        <button class="capture-toggle follow-toggle" :class="{ active: followUp }" title="Needs follow-up" @click="followUp = !followUp">
+          <Flag :size="12" />
+        </button>
+        <button class="note-submit" :disabled="!noteInput.trim()" @click="submitNote">Add</button>
+      </div>
     </div>
+
+    <EntityPickerPopover
+      :visible="pickerVisible"
+      @select="selectEntity"
+      @close="pickerVisible = false"
+    />
   </div>
 </template>
 
@@ -183,6 +269,39 @@ onMounted(() => {
 
 .event-icon { flex-shrink: 0; margin-top: 1px; }
 .event-content { color: var(--text-secondary); flex: 1; }
+.kind-label {
+  color: var(--accent);
+  font-size: 8px;
+  text-transform: uppercase;
+  letter-spacing: 0.7px;
+  margin-right: 5px;
+}
+.scene-context {
+  display: block;
+  color: var(--text-muted);
+  font-size: 9px;
+  font-style: normal;
+}
+.timeline-event.has-follow-up { box-shadow: inset 2px 0 rgba(208, 152, 92, 0.65); }
+.follow-up-flag { color: var(--accent); flex-shrink: 0; margin-top: 2px; }
+.follow-up-state {
+  color: var(--green);
+  font-size: 8px;
+  text-transform: uppercase;
+  letter-spacing: .6px;
+}
+.follow-up-resolve {
+  border: 1px solid rgba(80, 138, 112, 0.35);
+  background: none;
+  color: var(--green);
+  border-radius: 50%;
+  width: 18px;
+  height: 18px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
 
 .event-scene-active .event-icon, .event-scene-active .event-content { color: var(--accent); }
 .event-scene-closed .event-icon { color: var(--text-muted); }
@@ -193,21 +312,57 @@ onMounted(() => {
 .event-combat-start .event-icon, .event-combat-start .event-content { color: var(--red); }
 .event-combat-end .event-icon, .event-combat-end .event-content { color: var(--green); }
 .event-combat-down .event-icon { color: var(--red); }
+.event-mechanical .event-icon { color: var(--blue); }
+.event-fear .event-icon { color: var(--red); }
+.event-countdown .event-icon { color: var(--purple); }
 
-.timeline-input {
-  display: flex;
-  gap: 8px;
-  padding: 10px 16px;
+.capture-dock {
+  padding: 8px 12px 10px;
   position: relative;
 }
-.timeline-input::before {
+.capture-dock::before {
   content: '';
   position: absolute;
   top: 0;
   left: 16px;
   right: 16px;
   height: 1px;
-  background: linear-gradient(90deg, rgba(208, 152, 92, 0.25), transparent 80%);
+  background: linear-gradient(90deg, rgba(208, 152, 92, 0.35), transparent 80%);
+}
+.kind-presets {
+  display: flex;
+  gap: 3px;
+  overflow-x: auto;
+  padding-bottom: 6px;
+}
+.kind-btn {
+  border: 1px solid transparent;
+  background: none;
+  color: var(--text-muted);
+  border-radius: 999px;
+  padding: 2px 6px;
+  font-size: 9px;
+  text-transform: capitalize;
+  cursor: pointer;
+}
+.kind-btn:hover, .kind-btn.active {
+  color: var(--accent);
+  border-color: rgba(208, 152, 92, 0.35);
+  background: rgba(208, 152, 92, 0.07);
+}
+.capture-entities { display: flex; flex-wrap: wrap; gap: 4px; padding-bottom: 5px; }
+.capture-entity {
+  border: none;
+  background: var(--bg-tertiary);
+  color: var(--text-secondary);
+  border-radius: 999px;
+  padding: 2px 6px;
+  font-size: 9px;
+  cursor: pointer;
+}
+.timeline-input {
+  display: flex;
+  gap: 5px;
 }
 
 .note-input {
@@ -222,6 +377,19 @@ onMounted(() => {
   outline: none;
 }
 .note-input:focus { border-color: var(--accent); }
+.capture-toggle {
+  width: 28px;
+  border: 1px solid var(--border);
+  background: var(--bg-tertiary);
+  color: var(--text-muted);
+  border-radius: var(--radius-sm);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+.capture-toggle.active { color: var(--accent); border-color: var(--accent); }
+.follow-toggle.active { color: var(--red); border-color: rgba(200, 80, 96, 0.5); }
 
 .note-submit {
   background: none;

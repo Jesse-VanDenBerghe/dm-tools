@@ -1,4 +1,5 @@
 import type { TimelineEvent } from '~/server/utils/db'
+import type { QuickNoteKind } from '~/types/daggerheart'
 
 export function useTimeline(sessionId: number) {
   const api = useApi()
@@ -8,7 +9,17 @@ export function useTimeline(sessionId: number) {
     events.value = await api.get<TimelineEvent[]>(`/api/sessions/${sessionId}/timeline`)
   }
 
-  async function addEvent(input: { eventType: string; content: string; entityRef?: string; entityType?: string; beatId?: number }) {
+  async function addEvent(input: {
+    eventType: string
+    content: string
+    entityRef?: string
+    entityType?: string
+    beatId?: number
+    noteKind?: QuickNoteKind
+    followUp?: boolean
+    entities?: Array<{ entityType: string; entitySlug: string }>
+    metadata?: Record<string, unknown>
+  }) {
     const event = await api.post<TimelineEvent>(`/api/sessions/${sessionId}/timeline`, input)
     events.value.push(event)
     return event

@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { Plus, MoreHorizontal, Swords, X, ShieldHalf } from '@lucide/vue'
+import { Plus, MoreHorizontal, Swords, X, ShieldHalf, Skull, Heart } from '@lucide/vue'
 import type { Combatant, CombatState } from '~/server/utils/db'
+import type { DeathMoveType } from '~/types/daggerheart'
 
 const props = defineProps<{
   state: CombatState | null
@@ -11,9 +12,11 @@ const emit = defineEmits<{
   'start-combat': []
   'end-combat': []
   'add-combatant': [input: { name: string; maxHp: number; currentHp: number; maxStress: number; currentStress: number; armorSlots: number; armorSlotsUsed: number; isPlayer: boolean; evasion: number; thresholdMajor: number; thresholdSevere: number }]
-  'update-combatant': [id: number, updates: Partial<Pick<Combatant, 'currentHp' | 'currentStress' | 'armorSlotsUsed' | 'conditions'>>]
+  'update-combatant': [id: number, updates: Partial<Pick<Combatant, 'currentHp' | 'currentStress' | 'armorSlotsUsed' | 'conditions' | 'currentHope'>>]
   'remove-combatant': [id: number]
   'update-tokens': [updates: { fear?: number; hope?: number; round?: number }]
+  'apply-damage': [combatantId: number, damage: number, stressDamage: number, useArmor: boolean]
+  'death-move': [combatantId: number, move: DeathMoveType, outcome: string, scar: string, retired: boolean]
 }>()
 
 const showAddForm = ref(false)
@@ -26,6 +29,15 @@ const newThresholdMajor = ref(0)
 const newThresholdSevere = ref(0)
 const newIsPlayer = ref(false)
 const menuOpenId = ref<number | null>(null)
+const damageOpenId = ref<number | null>(null)
+const damageAmount = ref(0)
+const stressDamage = ref(0)
+const damageUseArmor = ref(false)
+const customCondition = ref('')
+const deathMove = ref<DeathMoveType>('avoid_death')
+const deathOutcome = ref('')
+const deathScar = ref('')
+const deathRetired = ref(false)
 
 function hpPercent(current: number, max: number): number {
   if (max <= 0) return 0
@@ -81,9 +93,20 @@ function adjustStress(c: Combatant, delta: number) {
   emit('update-combatant', c.id, { currentStress: Math.max(0, c.currentStress + delta) })
 }
 
-function applyDamage(c: Combatant, tier: 'minor' | 'major' | 'severe') {
-  const cost = tier === 'minor' ? 1 : tier === 'major' ? 2 : 3
-  emit('update-combatant', c.id, { currentHp: Math.max(0, c.currentHp - cost) })
+function openDamage(c: Combatant, tier?: 'minor' | 'major' | 'severe') {
+  damageOpenId.value = c.id
+  damageAmount.value = tier === 'severe'
+    ? Math.max(c.thresholdSevere, 1)
+    : tier === 'major'
+      ? Math.max(c.thresholdMajor, 1)
+      : Math.max(1, c.thresholdMajor ? c.thresholdMajor - 1 : 1)
+  stressDamage.value = 0
+  damageUseArmor.value = false
+}
+
+function resolveDamage(c: Combatant) {
+  emit('apply-damage', c.id, damageAmount.value, stressDamage.value, damageUseArmor.value)
+  damageOpenId.value = null
 }
 
 function toggleMenu(id: number) {
@@ -98,6 +121,24 @@ function toggleCondition(c: Combatant, condition: string) {
   const updated = has ? current.filter(x => x !== condition) : [...current, condition]
   emit('update-combatant', c.id, { conditions: updated.join(',') })
   menuOpenId.value = null
+}
+
+function addCustomCondition(c: Combatant) {
+  const condition = customCondition.value.trim()
+  if (!condition) return
+  const current = parseConditions(c)
+  if (!current.includes(condition)) {
+    emit('update-combatant', c.id, { conditions: [...current, condition].join(',') })
+  }
+  customCondition.value = ''
+  menuOpenId.value = null
+}
+
+function recordDeath(c: Combatant) {
+  emit('death-move', c.id, deathMove.value, deathOutcome.value.trim(), deathScar.value.trim(), deathRetired.value)
+  deathOutcome.value = ''
+  deathScar.value = ''
+  deathRetired.value = false
 }
 
 function parseConditions(c: Combatant): string[] {
@@ -129,13 +170,12 @@ function useArmorSlot(c: Combatant) {
       <div class="combat-header">
         <div class="round-info">
           <Swords :size="14" />
-          <span>Round {{ state.round }}</span>
-          <button class="round-btn" @click="emit('update-tokens', { round: state.round + 1 })">+</button>
+          <span>Combat active · use Spotlight to pass focus</span>
         </div>
         <button class="action-btn end-btn" @click="emit('end-combat')">End Combat</button>
       </div>
 
-      <!-- Fear / Hope tracker -->
+      <!-- Campaign Fear; Hope lives on each PC -->
       <div class="token-tracker">
         <div class="token-group fear-group">
           <span class="token-label">Fear</span>
@@ -145,14 +185,7 @@ function useArmorSlot(c: Combatant) {
             <button class="token-btn" @click="emit('update-tokens', { fear: state.fear + 1 })">+</button>
           </div>
         </div>
-        <div class="token-group hope-group">
-          <span class="token-label">Hope</span>
-          <div class="token-controls">
-            <button class="token-btn" @click="emit('update-tokens', { hope: Math.max(0, state.hope - 1) })">-</button>
-            <span class="token-count hope-count">{{ state.hope }}</span>
-            <button class="token-btn" @click="emit('update-tokens', { hope: state.hope + 1 })">+</button>
-          </div>
-        </div>
+        <span class="hope-note">Hope is tracked per PC (maximum 6).</span>
       </div>
 
       <div class="combatant-list">
@@ -168,9 +201,15 @@ function useArmorSlot(c: Combatant) {
             <div class="combatant-name-row">
               <span class="combatant-name" :class="{ 'name-down': c.currentHp <= 0 }">{{ c.name }}</span>
               <span v-if="c.isPlayer" class="player-badge">Player</span>
+              <span v-if="c.isPlayer" class="hope-inline">
+                <Heart :size="10" />
+                <button @click="emit('update-combatant', c.id, { currentHope: Math.max(0, c.currentHope - 1) })">−</button>
+                {{ c.currentHope }}/6
+                <button @click="emit('update-combatant', c.id, { currentHope: Math.min(6, c.currentHope + 1) })">+</button>
+              </span>
             </div>
             <div v-if="parseConditions(c).length" class="condition-tags">
-              <span v-for="cond in parseConditions(c)" :key="cond" class="condition-tag">{{ cond }}</span>
+              <button v-for="cond in parseConditions(c)" :key="cond" class="condition-tag" title="Remove condition" @click="toggleCondition(c, cond)">{{ cond }}</button>
             </div>
           </div>
 
@@ -186,11 +225,32 @@ function useArmorSlot(c: Combatant) {
             </div>
             <!-- Damage threshold buttons -->
             <div v-if="c.thresholdMajor > 0 || c.thresholdSevere > 0" class="dmg-row">
-              <button class="dmg-btn" @click="applyDamage(c, 'minor')">Minor</button>
+              <button class="dmg-btn" @click="openDamage(c, 'minor')">Minor</button>
               <span class="dmg-thresh major">{{ c.thresholdMajor }}</span>
-              <button class="dmg-btn dmg-major" @click="applyDamage(c, 'major')">Major</button>
+              <button class="dmg-btn dmg-major" @click="openDamage(c, 'major')">Major</button>
               <span class="dmg-thresh severe">{{ c.thresholdSevere }}</span>
-              <button class="dmg-btn dmg-severe" @click="applyDamage(c, 'severe')">Severe</button>
+              <button class="dmg-btn dmg-severe" @click="openDamage(c, 'severe')">Severe</button>
+            </div>
+
+            <div v-if="damageOpenId === c.id" class="damage-resolver">
+              <label>Damage <input v-model.number="damageAmount" type="number" min="0" /></label>
+              <label>Stress <input v-model.number="stressDamage" type="number" min="0" /></label>
+              <label v-if="c.armorSlotsUsed < c.armorSlots"><input v-model="damageUseArmor" type="checkbox" /> use 1 Armor Slot</label>
+              <button @click="resolveDamage(c)">Resolve</button>
+              <button @click="damageOpenId = null">Cancel</button>
+            </div>
+
+            <div v-if="c.currentHp <= 0 && c.isPlayer" class="death-flow">
+              <Skull :size="13" />
+              <select v-model="deathMove">
+                <option value="blaze_of_glory">Blaze of Glory</option>
+                <option value="avoid_death">Avoid Death</option>
+                <option value="risk_it_all">Risk It All</option>
+              </select>
+              <input v-model="deathOutcome" :placeholder="deathMove === 'risk_it_all' ? 'Enter rolled outcome' : 'Outcome note'" />
+              <input v-model="deathScar" placeholder="Scar or consequence" />
+              <label><input v-model="deathRetired" type="checkbox" /> retired</label>
+              <button :disabled="deathMove === 'risk_it_all' && !deathOutcome.trim()" @click="recordDeath(c)">Record</button>
             </div>
             <!-- Stress bar with +/- -->
             <div v-if="c.maxStress > 0" class="bar-row stress-bar">
@@ -229,6 +289,10 @@ function useArmorSlot(c: Combatant) {
               >
                 {{ parseConditions(c).includes(cond) ? '- ' : '+ ' }}{{ cond }}
               </button>
+              <div class="custom-condition">
+                <input v-model="customCondition" placeholder="Other condition" @keydown.enter="addCustomCondition(c)" />
+                <button @click="addCustomCondition(c)">+</button>
+              </div>
               <div class="menu-divider" />
               <button class="menu-item danger" @click="emit('remove-combatant', c.id); menuOpenId = null">Remove</button>
             </div>
@@ -334,9 +398,10 @@ function useArmorSlot(c: Combatant) {
 /* Fear / Hope tracker */
 .token-tracker {
   display: flex;
-  gap: 80px;
+  gap: 18px;
   padding: 12px 0;
   justify-content: center;
+  align-items: center;
 }
 .token-group {
   display: flex;
@@ -378,11 +443,13 @@ function useArmorSlot(c: Combatant) {
 }
 .fear-count { color: var(--red); }
 .hope-count { color: var(--accent); }
+.hope-note { color: var(--text-muted); font-size: 10px; }
 
 .combatant-list { display: flex; flex-direction: column; gap: 2px; }
 
 .combatant-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 10px;
   padding: 8px 10px;
@@ -420,8 +487,20 @@ function useArmorSlot(c: Combatant) {
   letter-spacing: 1px;
   color: var(--accent);
 }
+.hope-inline {
+  display: inline-flex; align-items: center; gap: 3px;
+  color: var(--accent); font-size: 10px;
+}
+.hope-inline button {
+  border: none; background: none; color: var(--text-muted); cursor: pointer; padding: 0 2px;
+}
 .condition-tags { display: flex; flex-wrap: wrap; gap: 3px; margin-top: 3px; }
 .condition-tag {
+  border: none;
+  background: none;
+  padding: 0;
+  cursor: pointer;
+  font-family: inherit;
   font-size: 10px;
   color: var(--text-muted);
 }
@@ -498,6 +577,42 @@ function useArmorSlot(c: Combatant) {
 .dmg-btn.dmg-major:hover { border-color: var(--purple); }
 .dmg-btn.dmg-severe { color: var(--red); border-color: rgba(200, 80, 96, 0.35); }
 .dmg-btn.dmg-severe:hover { border-color: var(--red); }
+.damage-resolver, .death-flow {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 10px;
+  margin: 2px 0 4px 34px;
+  border-left: 2px solid rgba(200, 80, 96, .35);
+  background: rgba(200, 80, 96, .035);
+  font-size: 10px;
+  color: var(--text-muted);
+}
+.damage-resolver input[type='number'] { width: 48px; }
+.damage-resolver input, .death-flow input, .death-flow select, .custom-condition input {
+  background: var(--bg-tertiary);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 10px;
+  padding: 3px 5px;
+}
+.damage-resolver button, .death-flow button, .custom-condition button {
+  background: none;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 10px;
+  padding: 3px 7px;
+  cursor: pointer;
+}
+.death-flow { border-left-color: var(--red); }
+.death-flow input { min-width: 100px; flex: 1; }
+.custom-condition { display: flex; gap: 4px; padding: 4px 8px; }
+.custom-condition input { min-width: 0; width: 120px; }
 .dmg-thresh {
   font-family: var(--font-display);
   font-size: 11px;

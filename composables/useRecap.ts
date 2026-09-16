@@ -1,6 +1,6 @@
 import type { SessionRecap } from '~/server/utils/db'
 
-const STEPS = ['timeline', 'summary', 'threads', 'world'] as const
+const STEPS = ['timeline', 'followups', 'summary', 'threads', 'world'] as const
 type RecapStep = (typeof STEPS)[number]
 
 export function useRecap(sessionId: number) {

@@ -14,13 +14,15 @@ export default defineEventHandler(async (event) => {
     })
   }
 
+  const pcs = await vault.listEntities('pc')
+  db.ensureCombatState(sessionId, pcs.length)
+
   for (const c of db.getCombatants(sessionId)) {
     db.removeCombatant(c.id)
   }
 
   db.startCombat(sessionId)
 
-  const pcs = await vault.listEntities('pc')
   for (const pc of pcs) {
     const maxHp = Number(pc.data.max_hp) || 0
     const maxStress = Number(pc.data.max_stress) || 0
@@ -38,8 +40,15 @@ export default defineEventHandler(async (event) => {
       thresholdMajor: Number(pc.data.threshold_major) || 0,
       thresholdSevere: Number(pc.data.threshold_severe) || 0,
       pcSlug: pc.slug,
+      currentHope: Number(pc.data.current_hope ?? pc.data.hope) || 0,
     })
   }
+
+  db.addTimelineEvent(sessionId, {
+    eventType: 'combat_started',
+    content: 'Combat started',
+    sceneSlug: db.getActiveSceneSlug(sessionId),
+  })
 
   const state = db.getCombatState(sessionId)
   const combatants = db.getCombatants(sessionId)

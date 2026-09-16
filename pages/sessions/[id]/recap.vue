@@ -28,6 +28,7 @@ onMounted(() => loadRecap())
 
     <div class="recap-content">
       <RecapTimelineStep v-if="step === 'timeline'" :session-id="sessionId" />
+      <RecapFollowUpInbox v-if="step === 'followups'" :session-id="sessionId" />
       <RecapSummaryStep v-if="step === 'summary'" :session-id="sessionId" />
       <RecapThreadsStep v-if="step === 'threads'" :session-id="sessionId" />
       <RecapWorldStep v-if="step === 'world'" :session-id="sessionId" />

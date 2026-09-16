@@ -11,20 +11,15 @@ export function useCombat(sessionId: number) {
     combatants.value = data.combatants
   }
 
-  async function startCombat(addTimelineEvent: (input: { eventType: string; content: string }) => Promise<unknown>) {
+  async function startCombat() {
     const data = await api.post<{ state: CombatState; combatants: Combatant[] }>('/api/combat', { sessionId })
     state.value = data.state
     combatants.value = data.combatants
-    await addTimelineEvent({ eventType: 'combat_started', content: 'Combat started' })
   }
 
-  async function endCombat(addTimelineEvent: (input: { eventType: string; content: string }) => Promise<unknown>) {
+  async function endCombat() {
     await api.del('/api/combat', { sessionId })
-    const round = state.value?.round ?? 0
-    const fear = state.value?.fear ?? 0
-    const hope = state.value?.hope ?? 0
     state.value = null
-    await addTimelineEvent({ eventType: 'combat_ended', content: `Combat ended (Round ${round}, Fear: ${fear}, Hope: ${hope})` })
   }
 
   async function addCombatant(input: { name: string; maxHp: number; currentHp: number; maxStress: number; currentStress: number; armorSlots: number; armorSlotsUsed: number; isPlayer: boolean; evasion?: number; thresholdMajor?: number; thresholdSevere?: number }) {
@@ -35,21 +30,9 @@ export function useCombat(sessionId: number) {
 
   async function updateCombatant(
     id: number,
-    updates: Partial<Pick<Combatant, 'currentHp' | 'currentStress' | 'armorSlotsUsed' | 'conditions'>>,
-    addTimelineEvent?: (input: { eventType: string; content: string; entityRef?: string }) => Promise<unknown>,
+    updates: Partial<Pick<Combatant, 'currentHp' | 'currentStress' | 'armorSlotsUsed' | 'conditions' | 'currentHope'>>,
   ) {
-    const combatant = combatants.value.find(c => c.id === id)
     await api.put(`/api/combat/combatants/${id}`, updates)
-
-    if (combatant && addTimelineEvent) {
-      if (updates.currentHp !== undefined && updates.currentHp <= 0 && combatant.currentHp > 0) {
-        await addTimelineEvent({ eventType: 'combatant_down', content: `${combatant.name} -- Down (0 HP)` })
-      }
-      if (updates.currentStress !== undefined && combatant.maxStress > 0 && updates.currentStress >= combatant.maxStress && combatant.currentStress < combatant.maxStress) {
-        await addTimelineEvent({ eventType: 'combatant_down', content: `${combatant.name} -- Overwhelmed (max stress)` })
-      }
-    }
-
     await refresh()
   }
 

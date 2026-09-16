@@ -57,13 +57,13 @@ const subtitle = computed(() => {
 const pcStatFields = new Set([
   'level', 'evasion', 'armor_score', 'armor_slots',
   'max_hp', 'max_stress', 'threshold_major', 'threshold_severe',
-  'max_hope', 'proficiency',
+  'max_hope', 'current_hope', 'hope', 'proficiency',
   'agility', 'strength', 'finesse', 'instinct', 'presence', 'knowledge',
 ])
 const hiddenFieldSet = computed(() => {
   const subs = SUBTITLE_FIELDS[state.value.entityType ?? ''] ?? []
   const extra = state.value.entityType === 'pc' ? pcStatFields : new Set<string>()
-  return new Set(['name', 'slug', 'status', 'tags', 'image', ...subs, ...extra])
+  return new Set(['name', 'slug', 'status', 'tags', 'image', 'experiences', ...subs, ...extra])
 })
 
 function hasWikilink(value: unknown): boolean {
@@ -81,6 +81,14 @@ const metadataFields = computed(() => {
       key,
       value: String(Array.isArray(value) ? value.join(', ') : value),
     }))
+})
+
+const pcExperiences = computed(() => {
+  if (!entity.value || state.value.entityType !== 'pc') return []
+  const value = entity.value.data.experiences
+  if (Array.isArray(value)) return value.map(String)
+  if (typeof value === 'string') return value.split(/[,;\n]/).map(v => v.trim()).filter(Boolean)
+  return []
 })
 </script>
 
@@ -118,6 +126,11 @@ const metadataFields = computed(() => {
             compact
             @updated="d => { if (entity) entity.data = d }"
           />
+
+          <div v-if="pcExperiences.length" class="pc-experiences">
+            <span class="experience-label">Experiences</span>
+            <span v-for="experience in pcExperiences" :key="experience" class="experience-chip">{{ experience }}</span>
+          </div>
 
           <!-- Linked entities -->
           <div v-if="groupedEntities.length" class="linked-entities">
@@ -261,6 +274,16 @@ const metadataFields = computed(() => {
   gap: 3px 12px; margin-bottom: 14px;
   font-size: 11px;
 }
+.pc-experiences {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  margin: -4px 0 14px;
+}
+.experience-label { color: var(--accent); font-size: 8px; text-transform: uppercase; letter-spacing: 1px; margin-right: 3px; }
+.experience-chip { color: var(--text-secondary); font-size: 10px; padding: 2px 7px; border: 1px solid var(--border); border-radius: 999px; }
 .entity-group {
   display: inline-flex; align-items: center; gap: 4px;
 }

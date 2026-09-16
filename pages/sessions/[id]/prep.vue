@@ -221,8 +221,11 @@ function createSceneForThread(threadId: number) {
           <span class="section-title">Previous Session</span>
           <span class="section-subtitle">{{ lastFinished.session.vaultSessionSlug }}</span>
         </div>
+
         <p class="prev-snapshot">{{ lastFinished.recap.stateSnapshot }}</p>
       </div>
+
+      <PrepHandoffPanel :session-id="sessionId" />
 
       <!-- Suggestions bar -->
       <SuggestionsBar

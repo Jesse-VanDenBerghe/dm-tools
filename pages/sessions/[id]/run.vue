@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { Clapperboard, Swords, Clock } from '@lucide/vue'
+import { Clapperboard, Swords, Clock, Search } from '@lucide/vue'
+import type { QuickNoteKind, DeathMoveType } from '~/types/daggerheart'
 
 const route = useRoute()
 const api = useApi()
@@ -11,9 +12,11 @@ const { data: session } = await useAsyncData(`session-${sessionId}`, () =>
 
 const slideOver = useSlideOver()
 const activeTab = ref<'scene' | 'combat'>('scene')
+const entityBrowserOpen = ref(false)
+const runError = ref('')
 
 const { events, addEvent, addFreeNote, refresh: refreshTimeline } = useTimeline(sessionId)
-const { state: combatState, combatants, startCombat, endCombat, advanceTurn, addCombatant, updateCombatant, removeCombatant, refresh: refreshCombat, ensureState, updateTokens } = useCombat(sessionId)
+const { state: combatState, combatants, startCombat, endCombat, addCombatant, updateCombatant, removeCombatant, refresh: refreshCombat, ensureState, updateTokens } = useCombat(sessionId)
 const { activeSceneSlug, sceneData, linkedEntities, activateScene, deactivateScene, refresh: refreshScene } = useActiveScene(sessionId)
 
 const beatsSlug = computed(() => activeSceneSlug.value ?? '')
@@ -22,6 +25,7 @@ const { beats, beatOutcomes, sceneOutcomes, beatUsage, markUsed, unmarkUsed, ref
 const { blocks: flowBlocks, refresh: refreshFlow } = useSessionFlow(sessionId)
 
 const { pcs: partyPcs, refresh: refreshParty } = usePartyRoster()
+const { state: assistState, refresh: refreshAssist, act: assistAction } = useDaggerheartAssist(sessionId)
 
 const INITIALS_COLORS = ['#5a9aaa', '#d0985c', '#9080b8', '#508a70', '#b86050']
 
@@ -42,7 +46,7 @@ function pcImageUrl(pc: { data: Record<string, unknown>; slug: string }): string
 }
 
 const combatSyncTrigger = useState('combatSyncTrigger', () => 0)
-watch(combatSyncTrigger, () => refreshCombat())
+watch(combatSyncTrigger, () => Promise.all([refreshCombat(), refreshParty()]))
 
 import type { VaultScene } from '~/types/entities'
 
@@ -80,6 +84,7 @@ onMounted(async () => {
     refreshScene(),
     refreshFlow(),
     refreshParty(),
+    refreshAssist(),
   ])
   if (activeSceneSlug.value) {
     await refreshBeats()
@@ -108,7 +113,7 @@ async function loadFlowSceneData() {
 
 async function handleActivateScene(sceneSlug: string, sceneName: string) {
   await activateScene(sceneSlug, sceneName)
-  await refreshTimeline()
+  await Promise.all([refreshTimeline(), refreshAssist()])
   await refreshBeats()
 }
 
@@ -118,13 +123,13 @@ async function handleDeactivateScene(outcome: string) {
   completedScenes.value.add(slug)
   if (outcome) sceneOutcomesMap.value[slug] = outcome
   await deactivateScene(outcome, name)
-  await refreshTimeline()
+  await Promise.all([refreshTimeline(), refreshAssist()])
 }
 
 async function handleCancelScene() {
   await api.post(`/api/sessions/${sessionId}/cancel-scene`, {})
   activeSceneSlug.value = null
-  await refreshTimeline()
+  await Promise.all([refreshTimeline(), refreshAssist()])
 }
 
 async function handleBeatUsed(beatId: number, outcomeId?: number, customOutcome?: string) {
@@ -158,27 +163,88 @@ async function handleEntityAction(payload: { eventType: string; content: string;
 }
 
 function handleSearch() {
-  // No-op: search is a future enhancement; panel or modal not yet built
+  entityBrowserOpen.value = true
 }
 
 async function handleStartCombat() {
-  await startCombat(addEvent)
+  await startCombat()
+  await refreshTimeline()
   activeTab.value = 'combat'
 }
 
 async function handleEndCombat() {
-  await endCombat(addEvent)
+  await endCombat()
   await refreshCombat()
+  await refreshTimeline()
   activeTab.value = 'scene'
 }
 
-async function handleUpdateCombatant(id: number, updates: Partial<{ currentHp: number; currentStress: number; armorSlotsUsed: number; conditions: string }>) {
-  await updateCombatant(id, updates, addEvent)
+async function handleUpdateCombatant(id: number, updates: Partial<{ currentHp: number; currentStress: number; armorSlotsUsed: number; conditions: string; currentHope: number }>) {
+  await updateCombatant(id, updates)
+  await refreshTimeline()
+  await refreshParty()
 }
 
 async function handleDeleteEvent(eventId: number) {
   await api.del(`/api/sessions/${sessionId}/timeline/${eventId}`)
   await refreshTimeline()
+}
+
+async function handleStructuredNote(input: {
+  content: string
+  noteKind: QuickNoteKind
+  followUp: boolean
+  entities: Array<{ entityType: string; entitySlug: string }>
+}) {
+  runError.value = ''
+  try {
+    await addEvent({
+      eventType: input.noteKind === 'note' ? 'free_note' : `note_${input.noteKind}`,
+      ...input,
+    })
+    await refreshAssist()
+  } catch (err) {
+    runError.value = err instanceof Error ? err.message : 'Could not capture timeline note'
+  }
+}
+
+async function handleAssistAction(action: string, payload: Record<string, unknown>) {
+  runError.value = ''
+  try {
+    await assistAction(action, payload)
+    await Promise.all([refreshTimeline(), refreshCombat()])
+  } catch (err) {
+    runError.value = err instanceof Error ? err.message : 'Live-session action failed'
+  }
+}
+
+async function handleResolveFollowUp(followUpId: number) {
+  await handleAssistAction('follow-up-status', { followUpId, status: 'resolved' })
+}
+
+async function handleDamage(combatantId: number, damage: number, stressDamage: number, useArmor: boolean) {
+  await handleAssistAction('damage', { combatantId, damage, stressDamage, useArmor })
+}
+
+async function handleDeathMove(combatantId: number, move: DeathMoveType, outcome: string, scar: string, retired: boolean) {
+  await handleAssistAction('death-move', { combatantId, move, outcome, scar, retired })
+}
+
+async function handleFearChange(val: number) {
+  await updateTokens({ fear: val })
+  await Promise.all([refreshCombat(), refreshTimeline()])
+}
+
+async function handleTokenUpdate(updates: { fear?: number; hope?: number; round?: number }) {
+  await updateTokens(updates)
+  await refreshTimeline()
+}
+
+function pcExperiences(pc: { data: Record<string, unknown> }): string[] {
+  const value = pc.data.experiences
+  if (Array.isArray(value)) return value.map(String)
+  if (typeof value === 'string') return value.split(/[,;\n]/).map(v => v.trim()).filter(Boolean)
+  return []
 }
 </script>
 
@@ -193,6 +259,11 @@ async function handleDeleteEvent(eventId: number) {
         <h1 class="topbar-h1">{{ session?.vaultSessionSlug ?? 'Untitled' }}</h1>
       </div>
     </Teleport>
+
+    <div v-if="runError" class="run-error" role="alert">
+      {{ runError }}
+      <button @click="runError = ''">Dismiss</button>
+    </div>
 
     <div v-if="partyPcs.length" class="party-strip">
       <button
@@ -221,6 +292,10 @@ async function handleDeleteEvent(eventId: number) {
           <span v-if="pc.data.class" class="pc-info-class">
             {{ pc.data.class }}<template v-if="pc.data.subclass"> ({{ pc.data.subclass }})</template><template v-if="pc.data.max_hp"> &middot; {{ pc.data.max_hp }} HP / {{ pc.data.max_stress ?? '?' }} Stress</template>
           </span>
+          <span class="pc-daggerheart-line">
+            Hope {{ Math.min(6, Number(pc.data.current_hope ?? pc.data.hope) || 0) }}/6
+            <template v-if="pcExperiences(pc).length"> · {{ pcExperiences(pc).join(' · ') }}</template>
+          </span>
         </span>
       </button>
     </div>
@@ -228,7 +303,7 @@ async function handleDeleteEvent(eventId: number) {
     <div class="fear-bar">
       <FearTracker
         :fear="combatState?.fear ?? 0"
-        @update-fear="async (val) => { await updateTokens({ fear: val }); await refreshCombat() }"
+        @update-fear="handleFearChange"
       />
     </div>
 
@@ -241,6 +316,9 @@ async function handleDeleteEvent(eventId: number) {
           </button>
           <button class="tab-btn" :class="{ active: activeTab === 'combat' }" @click="activeTab = 'combat'">
             <Swords :size="14" /> Combat
+          </button>
+          <button class="tab-btn search-btn" :class="{ active: entityBrowserOpen }" @click="entityBrowserOpen = !entityBrowserOpen">
+            <Search :size="13" /> Entities
           </button>
           <div class="session-clock">
             <Clock :size="12" />
@@ -283,21 +361,41 @@ async function handleDeleteEvent(eventId: number) {
             :combatants="combatants"
             @start-combat="handleStartCombat"
             @end-combat="handleEndCombat"
-            @update-tokens="updateTokens"
+            @update-tokens="handleTokenUpdate"
             @add-combatant="addCombatant"
             @update-combatant="handleUpdateCombatant"
             @remove-combatant="removeCombatant"
+            @apply-damage="handleDamage"
+            @death-move="handleDeathMove"
           />
         </div>
+        <RunEntityBrowser
+          :visible="entityBrowserOpen"
+          @close="entityBrowserOpen = false"
+          @open="(type: string, slug: string) => { slideOver.open(type, slug); entityBrowserOpen = false }"
+          @pin="(entity) => handleAssistAction('watch-create', { kind: 'entity', label: entity.name, entityType: entity.type, entitySlug: entity.slug })"
+        />
       </div>
 
       <!-- Right column: Timeline -->
       <div class="run-panel">
-        <RunTimeline
-          :events="events"
-          @add-note="addFreeNote"
-          @delete-event="handleDeleteEvent"
-        />
+        <div class="timeline-region">
+          <RunTimeline
+            :events="events"
+            :follow-ups="assistState.followUps"
+            @add-note="handleStructuredNote"
+            @delete-event="handleDeleteEvent"
+            @resolve-follow-up="handleResolveFollowUp"
+          />
+        </div>
+        <div class="assist-region">
+          <RunAssistPanel
+            :state="assistState"
+            :combatants="combatants"
+            :pc-count="partyPcs.length"
+            @action="handleAssistAction"
+          />
+        </div>
       </div>
     </div>
   </div>
@@ -305,6 +403,12 @@ async function handleDeleteEvent(eventId: number) {
 
 <style scoped>
 .run-page { padding: 0; height: 100%; display: flex; flex-direction: column; }
+.run-error {
+  display: flex; justify-content: space-between; align-items: center;
+  padding: 6px 20px; background: rgba(200, 80, 96, .1); color: var(--red);
+  border-bottom: 1px solid rgba(200, 80, 96, .25); font-size: 11px;
+}
+.run-error button { border: none; background: none; color: inherit; cursor: pointer; font: inherit; }
 
 .topbar-left { position: absolute; left: 20px; top: 50%; transform: translateY(-50%); }
 .topbar-center { display: flex; flex-direction: column; align-items: center; flex: 1; }
@@ -385,11 +489,14 @@ async function handleDeleteEvent(eventId: number) {
 }
 
 .run-panel {
-  width: 320px;
+  width: 360px;
   flex-shrink: 0;
   display: flex;
   flex-direction: column;
+  min-height: 0;
 }
+.timeline-region { flex: 1; min-height: 260px; overflow: hidden; }
+.assist-region { max-height: 43%; overflow-y: auto; flex-shrink: 0; }
 
 .party-strip {
   display: flex;
@@ -459,4 +566,13 @@ async function handleDeleteEvent(eventId: number) {
   letter-spacing: 0.5px;
   line-height: 1.2;
 }
+.pc-daggerheart-line {
+  color: var(--text-muted);
+  font-size: 9px;
+  max-width: 240px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.search-btn { margin-left: 6px; }
 </style>

@@ -10,9 +10,10 @@ const { toggle, createConversation, sendMessage, state: aiState, onDataChanged }
 const { events, eventEntities, refresh: refreshTimeline } = useRecapTimeline(props.sessionId)
 const { playerRecap, stateSnapshot, load: loadSummary } = useRecapSummary(props.sessionId)
 const { threads, developments, refresh: refreshThreads } = useThreads()
+const { state: assistState, refresh: refreshAssist, setFollowUpStatus } = useDaggerheartAssist(props.sessionId)
 
 onMounted(async () => {
-  await Promise.all([refreshTimeline(), loadSummary(), refreshThreads()])
+  await Promise.all([refreshTimeline(), loadSummary(), refreshThreads(), refreshAssist()])
   await refreshProposals()
 })
 
@@ -44,6 +45,8 @@ const entityRefs = computed<EntityRef[]>(() => {
   }
   return Array.from(map.values()).sort((a, b) => a.entityType.localeCompare(b.entityType) || a.entitySlug.localeCompare(b.entitySlug))
 })
+
+const worldFollowUps = computed(() => assistState.value.followUps.filter(item => item.status === 'world'))
 
 const entityGroups = computed<EntityGroup[]>(() => {
   const groups = new Map<string, EntityRef[]>()
@@ -119,6 +122,9 @@ async function launchQuill() {
       '## State Snapshot',
       stateSnapshot.value || '(not written)',
       '',
+      '## Flagged World Updates',
+      worldFollowUps.value.map(item => `- ${item.content}`).join('\n') || '(none flagged)',
+      '',
       'Please review the entities referenced in this session and propose any relevant world updates using the propose_entity_update tool.',
     ].join('\n')
 
@@ -177,6 +183,14 @@ async function handleFinish() {
 
 <template>
   <div class="world-step">
+    <div v-if="worldFollowUps.length" class="section world-follow-ups">
+      <div class="section-label">Flagged world updates</div>
+      <div v-for="item in worldFollowUps" :key="item.id" class="world-follow-up">
+        <span>{{ item.content }}</span>
+        <button @click="setFollowUpStatus(item.id, 'resolved', { resolutionNote: 'World update completed' })">Mark updated</button>
+      </div>
+    </div>
+
     <!-- Entity reference list -->
     <div class="section">
       <div class="section-label">Entities Referenced This Session</div>
@@ -276,6 +290,17 @@ async function handleFinish() {
   font-size: 12px;
   color: var(--text-muted);
   font-style: italic;
+}
+.world-follow-ups {
+  border: 1px solid rgba(208, 152, 92, .25);
+  border-radius: var(--radius-md);
+  padding: 12px;
+}
+.world-follow-up { display: flex; align-items: center; gap: 10px; color: var(--text-secondary); font-size: 12px; }
+.world-follow-up span { flex: 1; }
+.world-follow-up button {
+  border: 1px solid var(--border); background: none; color: var(--green);
+  border-radius: var(--radius-sm); padding: 4px 8px; font: inherit; font-size: 10px; cursor: pointer;
 }
 
 /* Entity groups */
