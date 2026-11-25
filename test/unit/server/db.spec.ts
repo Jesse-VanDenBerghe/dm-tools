@@ -200,6 +200,32 @@ describe('Database', () => {
     })
   })
 
+  it('puts every token back in the tray when a new combat starts', () => {
+    const session = db.createSession({ vaultSessionSlug: 'session-001', phase: 'run' })
+    const pc = db.addCombatant(session.id, { name: 'Mira', maxHp: 6, currentHp: 6, isPlayer: true })
+    db.setCombatantPosition(pc.id, 0.4, 0.6)
+    db.startCombat(session.id)
+    expect([db.getCombatant(pc.id)!.mapX, db.getCombatant(pc.id)!.mapY]).toEqual([null, null])
+  })
+
+  it('sends tokens back to the tray when the active scene changes during combat only', () => {
+    const session = db.createSession({ vaultSessionSlug: 'session-001', phase: 'run' })
+    const pc = db.addCombatant(session.id, { name: 'Mira', maxHp: 6, currentHp: 6, isPlayer: true })
+    db.setActiveSceneSlug(session.id, 'a')
+    db.startCombat(session.id)
+    db.setCombatantPosition(pc.id, 0.4, 0.6)
+    db.setActiveSceneSlug(session.id, 'a')
+    expect(db.getCombatant(pc.id)!.mapX).toBe(0.4)
+    db.setActiveSceneSlug(session.id, 'b')
+    expect([db.getCombatant(pc.id)!.mapX, db.getCombatant(pc.id)!.mapY]).toEqual([null, null])
+  })
+
+  it('keeps duplicate-name order stable by id', () => {
+    const session = db.createSession({ vaultSessionSlug: 'session-001', phase: 'run' })
+    const ids = [1, 2, 3].map(() => db.addCombatant(session.id, { name: 'Goblin', maxHp: 3, currentHp: 3, isPlayer: false }).id)
+    expect(db.getCombatants(session.id).map(c => c.id)).toEqual(ids)
+  })
+
   describe('combat state', () => {
     it('tracks round and tokens', () => {
       const session = db.createSession({ vaultSessionSlug: 'session-001', phase: 'run' })

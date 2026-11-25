@@ -10,6 +10,7 @@ import * as encounter from '~/utils/encounter'
 import * as daggerheart from '~/types/daggerheart'
 import * as damage from '~/utils/daggerheart'
 import * as encounterActions from '~/utils/encounterActions'
+import * as combatLabel from '~/utils/combatLabel'
 
 export function compileComponent(path: string, bindings: Record<string, unknown>): Vue.Component {
   const { descriptor } = parse(readFileSync(path, 'utf8'))
@@ -34,6 +35,7 @@ export function compileComponent(path: string, bindings: Record<string, unknown>
     '~/types/daggerheart': daggerheart,
     '~/utils/daggerheart': damage,
     '~/utils/encounterActions': encounterActions,
+    '~/utils/combatLabel': combatLabel,
   }
   const load = (name: string) => {
     if (name === '~/components/DamageSeverityPicker.vue') return compileComponent('components/DamageSeverityPicker.vue', {})

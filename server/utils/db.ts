@@ -1212,7 +1212,7 @@ export function createDatabase(dbPath: string): Database {
     },
 
     getCombatants(sessionId) {
-      const rows = sqlite.prepare('SELECT * FROM combatants WHERE session_id = ? ORDER BY is_player DESC, name ASC').all(sessionId) as Record<string, unknown>[]
+      const rows = sqlite.prepare('SELECT * FROM combatants WHERE session_id = ? ORDER BY is_player DESC, name ASC, id ASC').all(sessionId) as Record<string, unknown>[]
       return rows.map(mapCombatant)
     },
 
@@ -1287,6 +1287,8 @@ export function createDatabase(dbPath: string): Database {
     startCombat(sessionId) {
       db.ensureCombatState(sessionId)
       sqlite.prepare('UPDATE combat_state SET active = 1, round = 1, turn_index = 0, generation = generation + 1, environment_reference_ids_json = NULL WHERE session_id = ?').run(sessionId)
+      // PCs persist across combats; their old positions belong to the previous scene's map.
+      sqlite.prepare('UPDATE combatants SET map_x = NULL, map_y = NULL WHERE session_id = ?').run(sessionId)
     },
 
     setCombatEnvironmentReferences(sessionId, referenceIds) {
@@ -1955,6 +1957,11 @@ export function createDatabase(dbPath: string): Database {
     },
 
     setActiveSceneSlug(sessionId, slug) {
+      // Fractions belong to the old scene's map: a different scene mid-combat sends every token back to the tray.
+      const previous = (sqlite.prepare('SELECT active_scene_slug AS slug FROM sessions WHERE id = ?').get(sessionId) as { slug: string | null } | undefined)?.slug ?? null
+      if (previous !== slug && db.getCombatState(sessionId)?.active) {
+        sqlite.prepare('UPDATE combatants SET map_x = NULL, map_y = NULL WHERE session_id = ?').run(sessionId)
+      }
       sqlite.prepare('UPDATE sessions SET active_scene_slug = ? WHERE id = ?').run(slug, sessionId)
       // Each time a scene starts, the table opens on its first image again.
       if (slug) db.setShownSceneImage(slug, null)

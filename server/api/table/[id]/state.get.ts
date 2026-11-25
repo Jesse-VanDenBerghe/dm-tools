@@ -1,5 +1,6 @@
 import type { Database } from '~/server/utils/db'
 import { resolveTableImage } from '~/server/utils/tableImage'
+import { tableMap } from '~/server/utils/tableTokens'
 
 // Player-safe snapshot: only what the table is allowed to see.
 export default defineEventHandler((event) => {
@@ -13,6 +14,7 @@ export default defineEventHandler((event) => {
   return {
     fear: db.getCampaignFear() ?? state?.fear ?? 0,
     image: file ? `/api/table/images/${file}` : null,
+    map: tableMap(db, sessionId),
     countdowns: db.listCountdowns(sessionId, sceneSlug)
       .filter(c => c.active && c.tableVisibility !== 'hidden')
       .map(c => ({ id: c.id, label: c.tableVisibility === 'mystery' ? null : c.label, current: c.current, max: c.max, visibility: c.tableVisibility })),

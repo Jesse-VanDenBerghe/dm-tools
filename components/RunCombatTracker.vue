@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { Plus, Swords, ArrowRight, X } from '@lucide/vue'
 import type { Combatant, CombatState } from '~/server/utils/db'
+import { combatantLabel } from '~/utils/combatLabel'
 import type { AdversaryInput, DeathMoveType, SessionReference } from '~/types/daggerheart'
 import type { CombatProfile } from '~/types/combat'
 import type { EncounterAction } from '~/types/encounterActions'
@@ -39,8 +40,7 @@ const profile = computed(() => props.profiles?.find(p => p.combatantId === selec
 const targeting = computed(() => props.combatants.find(c => c.id === (draggingId.value ?? targetingId.value)))
 
 function label(c: Combatant): string {
-  const matching = props.combatants.filter(other => other.name === c.name)
-  return matching.length > 1 ? `${c.name} ${matching.findIndex(other => other.id === c.id) + 1}` : c.name
+  return combatantLabel(c, props.combatants)
 }
 function canTarget(c: Combatant): boolean {
   return !!targeting.value && targeting.value.currentHp > 0 && targeting.value.id !== c.id && targeting.value.isPlayer !== c.isPlayer && c.currentHp > 0
