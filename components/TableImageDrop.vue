@@ -28,7 +28,8 @@ async function upload(file?: File) {
     body.append('file', file)
     filename.value = (await $fetch<{ filename: string }>('/api/table/images', { method: 'POST', body })).filename
   } catch (e: unknown) {
-    error.value = (e as { data?: { statusMessage?: string } }).data?.statusMessage ?? 'Upload failed'
+    const err = e as { data?: { statusMessage?: string }; statusCode?: number; message?: string }
+    error.value = err.data?.statusMessage ?? (err.statusCode ? `Upload failed (${err.statusCode})` : err.message ?? 'Upload failed')
   } finally {
     busy.value = false
   }

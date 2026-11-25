@@ -1,6 +1,4 @@
-import { unlinkSync } from 'fs'
-import { join } from 'path'
-import { tableImagesDir, TABLE_IMAGE_OWNER_TYPES } from '~/server/utils/tableImages'
+import { removeTableImage, TABLE_IMAGE_OWNER_TYPES } from '~/server/utils/tableImages'
 import type { TableImageOwnerType } from '~/server/utils/db'
 
 export default defineEventHandler((event) => {
@@ -10,7 +8,6 @@ export default defineEventHandler((event) => {
   if (typeof ownerType !== 'string' || typeof ownerRef !== 'string') throw createError({ statusCode: 400, statusMessage: 'ownerType and ownerRef must be strings' })
   if (!ownerRef) throw createError({ statusCode: 400, statusMessage: 'ownerRef is required' })
 
-  const cleared = db.clearTableImage(ownerType as TableImageOwnerType, ownerRef)
-  if (cleared) { try { unlinkSync(join(tableImagesDir(campaign.slug), cleared)) } catch { /* already gone */ } }
+  removeTableImage(db, campaign.slug, ownerType as TableImageOwnerType, ownerRef)
   return { ok: true }
 })

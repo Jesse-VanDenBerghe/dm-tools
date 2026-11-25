@@ -1,4 +1,6 @@
 import type { VaultService } from '~/server/utils/vault'
+import type { Database } from '~/server/utils/db'
+import { removeTableImage } from '~/server/utils/tableImages'
 
 export default defineEventHandler(async (event) => {
   const vault = event.context.vault as VaultService
@@ -7,11 +9,15 @@ export default defineEventHandler(async (event) => {
 
   try {
     await vault.deleteEntity(type, slug)
-    return { success: true }
   } catch {
     throw createError({
       statusCode: 404,
       statusMessage: `Entity not found: ${type}/${slug}`,
     })
   }
+  if (type === 'scene') {
+    const db = event.context.db as Database
+    for (const owner of ['scene', 'scene_combat'] as const) removeTableImage(db, event.context.campaign.slug, owner, slug)
+  }
+  return { success: true }
 })
