@@ -15,6 +15,7 @@ import * as tokenInitials from '~/utils/tokenInitials'
 import * as combatTarget from '~/utils/combatTarget'
 import * as mapPoint from '~/utils/mapPoint'
 import * as tokenCrop from '~/utils/tokenCrop'
+import * as entityList from '~/utils/entityList'
 import * as revealOwner from '~/utils/revealOwner'
 
 export function compileComponent(path: string, bindings: Record<string, unknown>): Vue.Component {
@@ -45,6 +46,7 @@ export function compileComponent(path: string, bindings: Record<string, unknown>
     '~/utils/combatTarget': combatTarget,
     '~/utils/mapPoint': mapPoint,
     '~/utils/tokenCrop': tokenCrop,
+    '~/utils/entityList': entityList,
     '~/utils/revealOwner': revealOwner,
   }
   const load = (name: string) => {

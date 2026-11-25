@@ -4,6 +4,7 @@ import { isEncounterEntityType } from '~/utils/encounter'
 import { SCENE_TYPE_COLORS } from '~/types/entities'
 import type { TokenCrop } from '~/server/utils/db'
 import { stripBackground } from '~/utils/tokenCrop'
+import { applyPill, groupByLocation, type ListPill } from '~/utils/entityList'
 import { tokenInitials } from '~/utils/tokenInitials'
 
 const route = useRoute()
@@ -53,11 +54,59 @@ const subtitleFields: Record<string, string[]> = {
 }
 
 const searchQuery = ref('')
+const pill = ref<ListPill>('all')
+const groupMode = ref<'location' | 'none'>('none')
+const pillKey = `dm-list-pill-${entityType}`
+const groupKey = 'dm-list-group-npc'
+onMounted(() => {
+  try {
+    const p = localStorage.getItem(pillKey)
+    if (p === 'all' || p === 'noart' || (p === 'fight' && entityType === 'npc')) pill.value = p
+    if (entityType === 'npc' && localStorage.getItem(groupKey) === 'location') groupMode.value = 'location'
+  } catch { /* storage unavailable */ }
+})
+watch(pill, v => { try { localStorage.setItem(pillKey, v) } catch { /* storage unavailable */ } })
+watch(groupMode, v => { try { localStorage.setItem(groupKey, v) } catch { /* storage unavailable */ } })
+
+// only types with art get pills; "All" alone would be noise
+const pills = computed<Array<{ id: ListPill; label: string }>>(() => !isArtType ? [] : [
+  { id: 'all', label: 'All' },
+  ...(entityType === 'npc' ? [{ id: 'fight' as const, label: 'Can fight' }] : []),
+  { id: 'noart', label: 'No art' },
+])
+
 const filteredEntities = computed(() => {
   const query = searchQuery.value.trim().toLowerCase()
-  return (entities.value ?? []).filter(entity =>
-    !query || `${String(entity.data.name ?? entity.slug)} ${getSubtitle(entity.data)} ${entity.body ?? ''}`.toLowerCase().includes(query),
+  const matched = (entities.value ?? []).filter(entity =>
+    !query || `${String(entity.data.name ?? entity.slug)} ${getSubtitle(entity.data)} ${entityType === 'npc' ? `${entity.data.location ?? ''} ${entity.data.disposition ?? ''}` : ''} ${entity.body ?? ''}`.toLowerCase().includes(query),
   )
+  return isArtType ? applyPill(matched, pill.value, e => !!artImage(e)?.url) : matched
+})
+
+function npcLocation(data: Record<string, unknown>): string {
+  return data.location ? stripWikilinks(String(data.location)) : ''
+}
+
+const sections = computed(() =>
+  entityType === 'npc' && groupMode.value === 'location'
+    ? groupByLocation(filteredEntities.value, e => npcLocation(e.data))
+    : [{ label: '', items: filteredEntities.value }],
+)
+
+const heading = computed(() => {
+  const all = entities.value ?? []
+  const withArt = all.filter(e => artImage(e)?.url).length
+  const count = `${all.length} ${typeLabels[entityType]?.toLowerCase() ?? 'entries'}`
+  const parts = entityType === 'npc'
+    ? [`${all.length} people`, `${all.filter(e => e.data.combatRole).length} can fight`, `${withArt} with art`]
+    : isArtType ? [count, `${withArt} with art`] : [count]
+  return parts.filter((p, i) => i === 0 || !p.startsWith('0 ')).join(' · ')
+})
+const backdrop = computed(() => (entities.value ?? []).map(e => artImage(e)?.url).filter(Boolean).slice(0, 4) as string[])
+const { request: campaignRegistry } = useCampaignRegistry()
+const campaignName = computed(() => {
+  const reg = campaignRegistry.data.value
+  return reg?.campaigns?.find(c => String(c.id) === reg.settings?.active_campaign_id)?.name ?? ''
 })
 
 function capitalize(s: string): string {
@@ -96,6 +145,7 @@ onBeforeUnmount(() => ro?.disconnect())
 type Row = { slug: string; image?: string | null }
 // scenes carry a plain image and no token crop; the others use the token image
 function artImage(e: Row): { url: string; crop: TokenCrop | null } | null {
+  if (!isArtType) return null
   if (entityType === 'scene') return e.image ? { url: e.image, crop: null } : null
   return tokens.value[e.slug] ?? null
 }
@@ -123,7 +173,7 @@ function artMeta(data: Record<string, unknown>): string {
   if (entityType === 'scene') return data.status ? capitalize(String(data.status)) : ''
   const parts = entityType === 'adversary'
     ? [data.tier !== undefined && `Tier ${data.tier}`, data.difficulty !== undefined && `Difficulty ${data.difficulty}`, data.maxHp !== undefined && `${data.maxHp} HP`]
-    : [data.location, data.disposition]
+    : [data.location ? stripWikilinks(String(data.location)) : '', data.disposition]
   return parts.filter(Boolean).join(' · ')
 }
 
@@ -149,29 +199,49 @@ function getExcerpt(body?: string): string {
 
 <template>
   <div class="entity-list-page">
-    <Teleport to="#page-title">
-      <h1 class="topbar-h1" :style="{ color: entityColor.color }">{{ typeLabels[entityType] ?? entityType }}</h1>
-    </Teleport>
-
-    <p v-if="isEncounterEntityType(entityType)" class="library-description">Prepare reusable stat blocks and features. Attach them to scenes or pull session copies into an encounter.</p>
-    <div class="roster-toolbar">
-      <div class="search-field">
-        <Search :size="14" class="search-icon" />
-        <input
-          v-model="searchQuery"
-          type="text"
-          class="search-input"
-          :placeholder="`Search ${typeLabels[entityType]?.toLowerCase() ?? 'entities'}...`"
-        />
+    <header class="list-header">
+      <div v-if="backdrop.length" class="list-backdrop" aria-hidden="true">
+        <div v-for="u in backdrop" :key="u" class="list-backdrop-img" :style="{ backgroundImage: `url(&quot;${u}&quot;)` }" />
       </div>
-      <NuxtLink :to="`/world/${entityType}/new`" class="btn-new" :style="{ color: entityColor.color }">
-        <Plus :size="14" /> New {{ singularLabels[entityType] ?? entityType }}
-      </NuxtLink>
-    </div>
-
+      <div class="list-header-main">
+        <div class="list-eyebrow">World<template v-if="campaignName"> · {{ campaignName }}</template></div>
+        <div class="list-title-row">
+          <div class="list-title-block">
+            <h1 class="list-title" :style="{ color: entityColor.color }">{{ typeLabels[entityType] ?? entityType }}</h1>
+            <span class="list-count">{{ heading }}</span>
+          </div>
+          <NuxtLink :to="`/world/${entityType}/new`" class="btn-new-outline">
+            <Plus :size="14" /> New {{ singularLabels[entityType] ?? entityType }}
+          </NuxtLink>
+        </div>
+        <div class="list-controls">
+          <div class="search-field search-field-wide">
+            <Search :size="14" class="search-icon" />
+            <input
+              v-model="searchQuery"
+              type="text"
+              class="search-input"
+              :placeholder="entityType === 'npc' ? 'Search name, place, trait…' : 'Search name or description…'"
+            />
+          </div>
+          <div v-if="pills.length" class="list-pills">
+            <button v-for="p in pills" :key="p.id" type="button" class="list-pill" :class="{ active: pill === p.id }" @click="pill = p.id">{{ p.label }}</button>
+          </div>
+          <label v-if="entityType === 'npc'" class="list-group">
+            Group:
+            <select v-model="groupMode" class="list-group-select">
+              <option value="location">Location</option>
+              <option value="none">None</option>
+            </select>
+          </label>
+        </div>
+      </div>
+    </header>
     <div v-if="filteredEntities.length" ref="rosterEl" class="entity-roster">
+      <section v-for="sec in sections" :key="sec.label" class="roster-section">
+      <h2 v-if="sec.label" class="section-heading">{{ sec.label }} <span class="section-count">{{ sec.items.length }}</span></h2>
       <NuxtLink
-        v-for="e in filteredEntities"
+        v-for="e in sec.items"
         :key="e.slug"
         :to="`/world/${entityType}/${e.slug}`"
         class="roster-entry"
@@ -202,6 +272,7 @@ function getExcerpt(body?: string): string {
         </div>
         </div>
       </NuxtLink>
+      </section>
     </div>
     <p v-else-if="searchQuery.trim()" class="empty-state">No {{ typeLabels[entityType]?.toLowerCase() ?? 'entities' }} match your search.</p>
     <div v-else class="empty-state" @click="navigateTo(`/world/${entityType}/new`)">
@@ -213,10 +284,52 @@ function getExcerpt(body?: string): string {
 
 <style scoped>
 .entity-list-page { padding: 28px 32px; }
-.topbar-h1 { font-family: var(--font-display); font-size: 20px; font-weight: 400; margin: 0; }
-.library-description { margin-bottom: 16px; color: var(--text-secondary); font-size: 12px; }
 
 .entity-roster { display: flex; flex-direction: column; }
+.roster-section { display: flex; flex-direction: column; }
+.section-heading {
+  font-family: var(--font-display); font-size: 18px; font-weight: 400; color: var(--accent);
+  margin: 22px 0 0; padding: 0 8px 6px; border-bottom: 1px solid rgba(208, 152, 92, 0.2);
+}
+.section-count { font-family: inherit; font-size: 12px; color: var(--text-muted); margin-left: 6px; }
+
+.list-header { position: relative; margin: -28px -32px 16px; padding: 28px 32px 0; }
+.list-backdrop {
+  position: absolute; inset: 0; display: flex; opacity: 0.35; pointer-events: none;
+  -webkit-mask-image: linear-gradient(to bottom, #000a, transparent 90%);
+  mask-image: linear-gradient(to bottom, #000a, transparent 90%);
+}
+.list-backdrop-img { flex: 1; background-size: cover; background-position: center; }
+.list-header-main { position: relative; }
+.list-eyebrow { font-size: 11px; letter-spacing: 2px; text-transform: uppercase; color: var(--accent); }
+.list-title-row { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; margin-top: 6px; flex-wrap: wrap; }
+.list-title-block { display: flex; align-items: baseline; gap: 16px; flex-wrap: wrap; min-width: 0; }
+.list-title { font-family: var(--font-display); font-size: 38px; font-weight: 400; margin: 0; line-height: 1.1; }
+.list-count { font-size: 13px; color: var(--text-secondary); }
+.btn-new-outline {
+  display: inline-flex; align-items: center; gap: 6px; padding: 6px 14px; font-size: 13px;
+  color: var(--accent); border: 1px solid rgba(208, 152, 92, 0.4); border-radius: 999px;
+  text-decoration: none; background: none; white-space: nowrap;
+  transition: background var(--transition-fast);
+}
+.btn-new-outline:hover { background: var(--accent-bg); text-decoration: none; }
+.list-controls { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; margin-top: 20px; }
+.search-field-wide { flex: 1 1 280px; width: auto; }
+.search-field-wide .search-input { border-bottom-color: var(--border); }
+.search-field-wide .search-input:focus { border-bottom-color: var(--accent); }
+.list-pills { display: flex; gap: 8px; flex-wrap: wrap; }
+.list-pill {
+  padding: 3px 12px; font-size: 12px; background: none; cursor: pointer;
+  color: var(--text-secondary); border: 1px solid var(--border); border-radius: 999px;
+}
+.list-pill:hover { color: var(--text-primary); }
+.list-pill.active { color: var(--accent); border-color: var(--accent); }
+.list-group { font-size: 12px; color: var(--text-secondary); display: inline-flex; align-items: center; gap: 6px; }
+.list-group-select { background: none; border: none; color: var(--accent); font-size: 12px; cursor: pointer; }
+@media (max-width: 600px) {
+  .list-header { margin: -28px -16px 16px; padding: 28px 16px 0; }
+  .list-title { font-size: 30px; }
+}
 .roster-entry {
   display: flex; flex-direction: column; gap: 2px;
   padding: 18px 8px;
@@ -285,9 +398,6 @@ function getExcerpt(body?: string): string {
   font-size: 10px; color: var(--text-muted); margin-top: 4px; opacity: 0.5;
 }
 
-.roster-toolbar {
-  display: flex; align-items: center; gap: 12px; margin-bottom: 16px;
-}
 .search-field {
   position: relative; width: 280px;
 }
@@ -310,15 +420,6 @@ function getExcerpt(body?: string): string {
   box-shadow: none;
 }
 .search-input::placeholder { color: var(--text-muted); }
-.btn-new {
-  display: inline-flex; align-items: center; gap: 6px;
-  padding: 6px 0; font-size: 13px; font-weight: 500;
-  text-decoration: none; cursor: pointer; white-space: nowrap;
-  background: none; border: none;
-  transition: opacity var(--transition-fast);
-  opacity: 0.7;
-}
-.btn-new:hover { opacity: 1; text-decoration: none; }
 
 .empty-state {
   display: flex; align-items: center; justify-content: center; gap: 8px;
