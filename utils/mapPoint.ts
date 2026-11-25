@@ -15,3 +15,14 @@ export function pointToFraction(x: number, y: number, r: BoxRect): { x: number; 
 export function isTap(sx: number, sy: number, x: number, y: number, threshold = 5): boolean {
   return Math.hypot(x - sx, y - sy) <= threshold
 }
+
+// Id of the token whose centre is nearest to (x, y) and within radius; all in the same pixel space.
+export function hitToken(x: number, y: number, tokens: { id: number; x: number; y: number }[], radius: number): number | null {
+  let best: number | null = null
+  let bestDist = radius
+  for (const t of tokens) {
+    const d = Math.hypot(t.x - x, t.y - y)
+    if (d <= bestDist) { best = t.id; bestDist = d }
+  }
+  return best
+}

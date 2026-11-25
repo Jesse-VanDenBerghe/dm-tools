@@ -1,18 +1,23 @@
 <script setup lang="ts">
 import type { Combatant } from '~/server/utils/db'
 import { combatantLabel } from '~/utils/combatLabel'
-import { insideRect, isTap, pointToFraction } from '~/utils/mapPoint'
+import { tokenInitials } from '~/utils/tokenInitials'
+import { canTarget, isDown } from '~/utils/combatTarget'
+import { hitToken, insideRect, isTap, pointToFraction } from '~/utils/mapPoint'
 
-const props = defineProps<{ image: string; combatants: Combatant[] }>()
+const props = defineProps<{ image: string; combatants: Combatant[]; selectedId?: number | null }>()
 const emit = defineEmits<{
   move: [id: number, x: number, y: number]
   unplace: [id: number]
+  select: [id: number]
+  attack: [pair: { attackerId: number; targetId: number }]
 }>()
 
 const box = ref<HTMLElement>()
 const tray = ref<HTMLElement>()
 const img = ref<HTMLImageElement>()
 const aspect = ref(0) // 0 until the current image has loaded
+const failed = ref(false)
 const TOKEN_RADIUS = 26
 // Pointer position while dragging; the token follows it as a fixed-position ghost.
 // sx/sy: pointerdown point (tap detection); ox/oy: pointer minus token centre at pointerdown.
@@ -22,16 +27,19 @@ const placed = computed(() => props.combatants.filter(c => c.mapX !== null && c.
 const unplaced = computed(() => props.combatants.filter(c => c.mapX === null || c.mapY === null))
 const label = (c: Combatant) => combatantLabel(c, props.combatants)
 const dragged = computed(() => props.combatants.find(c => c.id === drag.value?.id))
+const pct = (cur: number, max: number) => `${max > 0 ? Math.min(100, Math.max(0, (cur / max) * 100)) : 0}%`
+// While dragging: valid attack targets are highlighted, every other placed token is dimmed.
+const targetState = (c: Combatant) => !drag.value || drag.value.id === c.id || !dragged.value || isDown(dragged.value) ? '' : canTarget(dragged.value, c) ? 'valid-target' : 'dim'
 
 function syncAspect() {
   const el = img.value
-  if (el?.complete && el.naturalWidth && el.naturalHeight) aspect.value = el.naturalWidth / el.naturalHeight
+  if (el?.complete && el.naturalWidth && el.naturalHeight) { aspect.value = el.naturalWidth / el.naturalHeight; failed.value = false }
 }
 onMounted(syncAspect)
-watch(() => props.image, () => { aspect.value = 0; drag.value = null; nextTick(syncAspect) })
+watch(() => props.image, () => { aspect.value = 0; failed.value = false; drag.value = null; nextTick(syncAspect) })
 
 function start(c: Combatant, event: PointerEvent) {
-  if (c.currentHp <= 0 || event.button !== 0 || drag.value || !aspect.value) return
+  if (event.button !== 0 || drag.value || !aspect.value) return
   const el = event.currentTarget as HTMLElement
   el.setPointerCapture?.(event.pointerId)
   const r = el.getBoundingClientRect()
@@ -43,19 +51,26 @@ function start(c: Combatant, event: PointerEvent) {
 function move(event: PointerEvent) {
   if (drag.value?.pointerId === event.pointerId) drag.value = { ...drag.value, x: event.clientX, y: event.clientY }
 }
-// S5 seam: before the map/tray checks below, hit-test the other tokens at (clientX, clientY)
-// and emit `attack { attackerId, targetId }` for an opposing standing token instead of moving.
 function end(c: Combatant, event: PointerEvent) {
   const d = drag.value
   if (!d || d.id !== c.id || d.pointerId !== event.pointerId) return
   drag.value = null
   if (!aspect.value) return
-  if (isTap(d.sx, d.sy, event.clientX, event.clientY)) return // S5: tap selects
+  if (isTap(d.sx, d.sy, event.clientX, event.clientY)) { emit('select', c.id); return }
+  if (isDown(c)) return // defeated tokens can be selected but not moved
   // Token centre, not the pointer, decides where it lands.
   const x = event.clientX - d.ox
   const y = event.clientY - d.oy
   const boxRect = box.value?.getBoundingClientRect()
   const trayRect = tray.value?.getBoundingClientRect()
+  if (boxRect) {
+    // Dropped on another token: attack if it is an opposing standing one, otherwise do nothing (no move).
+    const centres = placed.value.filter(o => o.id !== c.id).map(o => ({ id: o.id, x: boxRect.left + o.mapX! * boxRect.width, y: boxRect.top + o.mapY! * boxRect.height }))
+    // Valid targets first, so an ally or downed token overlapping an adversary can't swallow the attack.
+    const target = hitToken(x, y, centres.filter(o => canTarget(c, props.combatants.find(t => t.id === o.id)!)), TOKEN_RADIUS)
+    if (target !== null) { emit('attack', { attackerId: c.id, targetId: target }); return }
+    if (hitToken(x, y, centres, TOKEN_RADIUS) !== null) return
+  }
   if (boxRect && insideRect(x, y, boxRect, TOKEN_RADIUS)) {
     const p = pointToFraction(x, y, boxRect)
     emit('move', c.id, p.x, p.y)
@@ -69,41 +84,57 @@ function lost(event: PointerEvent) {
 <template>
   <div class="combat-map">
     <div ref="box" class="map-box" :style="{ aspectRatio: String(aspect || 16 / 9), width: `min(100%, calc(70vh * ${aspect || 16 / 9}))` }">
-      <img ref="img" :src="image" alt="Combat map" draggable="false" @load="syncAspect" @error="aspect = 0">
-      <button
+      <img ref="img" :src="image" alt="Combat map" draggable="false" @load="syncAspect" @error="aspect = 0; failed = true">
+      <p v-if="failed" class="map-failed">Map image failed to load</p>
+      <span
         v-for="c in aspect ? placed : []"
         :key="c.id"
-        type="button"
-        class="token"
-        :class="[c.isPlayer ? 'pc' : 'adversary', { down: c.currentHp <= 0, dragging: drag?.id === c.id }]"
+        class="token-wrap"
+        :class="['in-map', targetState(c)]"
         :style="{ left: `${(c.mapX ?? 0) * 100}%`, top: `${(c.mapY ?? 0) * 100}%` }"
-        :aria-label="label(c)"
-        :data-token="c.id"
-        @pointerdown="start(c, $event)"
-        @pointermove="move"
-        @pointerup="end(c, $event)"
-        @pointercancel="lost"
-        @lostpointercapture="lost"
-      >{{ label(c) }}</button>
+      >
+        <button
+          type="button"
+          class="token"
+          :class="[c.isPlayer ? 'pc' : 'adversary', { down: isDown(c), dragging: drag?.id === c.id, selected: selectedId === c.id }]"
+          :aria-label="label(c)"
+          :title="label(c)"
+          :data-token="c.id"
+          @pointerdown="start(c, $event)"
+          @pointermove="move"
+          @pointerup="end(c, $event)"
+          @pointercancel="lost"
+          @lostpointercapture="lost"
+        >{{ tokenInitials(label(c)) }}</button>
+        <span class="bar hp"><i :style="{ width: pct(c.currentHp, c.maxHp) }" /></span>
+        <span class="bar stress"><i :style="{ width: pct(c.currentStress, c.maxStress) }" /></span>
+      </span>
     </div>
     <div ref="tray" class="tray" aria-label="Unplaced tokens">
       <span class="tray-title">Tray</span>
-      <button
+      <span
         v-for="c in unplaced"
         :key="c.id"
-        type="button"
-        class="token"
-        :class="[c.isPlayer ? 'pc' : 'adversary', { down: c.currentHp <= 0, dragging: drag?.id === c.id }]"
-        :aria-label="label(c)"
-        :data-token="c.id"
-        @pointerdown="start(c, $event)"
-        @pointermove="move"
-        @pointerup="end(c, $event)"
-        @pointercancel="lost"
-        @lostpointercapture="lost"
-      >{{ label(c) }}</button>
+        class="token-wrap"
+      >
+        <button
+          type="button"
+          class="token"
+          :class="[c.isPlayer ? 'pc' : 'adversary', { down: isDown(c), dragging: drag?.id === c.id, selected: selectedId === c.id }]"
+          :aria-label="label(c)"
+          :title="label(c)"
+          :data-token="c.id"
+          @pointerdown="start(c, $event)"
+          @pointermove="move"
+          @pointerup="end(c, $event)"
+          @pointercancel="lost"
+          @lostpointercapture="lost"
+        >{{ tokenInitials(label(c)) }}</button>
+        <span class="bar hp"><i :style="{ width: pct(c.currentHp, c.maxHp) }" /></span>
+        <span class="bar stress"><i :style="{ width: pct(c.currentStress, c.maxStress) }" /></span>
+      </span>
     </div>
-    <div v-if="drag && dragged" class="token ghost" :class="dragged.isPlayer ? 'pc' : 'adversary'" :style="{ left: `${drag.x - drag.ox}px`, top: `${drag.y - drag.oy}px` }">{{ label(dragged) }}</div>
+    <div v-if="drag && dragged && !isDown(dragged)" class="token ghost" :class="dragged.isPlayer ? 'pc' : 'adversary'" :style="{ left: `${drag.x - drag.ox}px`, top: `${drag.y - drag.oy}px` }">{{ tokenInitials(label(dragged)) }}</div>
   </div>
 </template>
 
@@ -112,16 +143,28 @@ function lost(event: PointerEvent) {
 .map-box { align-self: flex-start; position: relative; flex: 0 1 auto; overflow: hidden; background: var(--bg-primary); }
 .map-box img { width: 100%; height: 100%; display: block; user-select: none; pointer-events: none; }
 .tray { flex: 1 1 140px; min-width: 120px; display: flex; flex-wrap: wrap; gap: 8px; align-content: flex-start; min-height: 120px; padding: 8px; border-left: 1px solid var(--border); }
+.map-failed { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; margin: 0; font-size: 12px; color: var(--text-muted); }
 .tray-title { width: 100%; font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--text-muted); }
 .token {
-  width: 52px; height: 52px; border-radius: 50%; padding: 2px; border: 2px solid; font-size: 10px; line-height: 1.1;
+  width: 52px; height: 52px; border-radius: 50%; padding: 2px; border: 2px solid rgba(0, 0, 0, 0.7); font-size: 14px; font-weight: 700; line-height: 1;
+  --tk-shadow: 0 1px 4px rgba(0, 0, 0, 0.6); box-shadow: var(--tk-shadow);
   overflow: hidden; display: flex; align-items: center; justify-content: center; text-align: center;
-  touch-action: none; cursor: grab; user-select: none; color: var(--text-primary);
+  touch-action: none; cursor: grab; user-select: none; color: #0d0d12;
 }
-.token.pc { background: var(--accent-bg); border-color: var(--accent); }
-.token.adversary { background: var(--red-bg); border-color: var(--red); }
-.map-box .token { position: absolute; transform: translate(-50%, -50%); }
+.token.pc { background: var(--accent); }
+.token.adversary { background: var(--red); }
+.token-wrap { display: flex; flex-direction: column; align-items: center; gap: 2px; width: 52px; }
+.token-wrap.in-map { position: absolute; transform: translate(-50%, -26px); }
+.token-wrap.dim { opacity: 0.35; }
+.token-wrap.valid-target .token { box-shadow: var(--tk-shadow), 0 0 0 2px #0d0d12, 0 0 0 4px var(--accent-hover), 0 0 12px var(--accent-hover); }
+.token.selected { box-shadow: var(--tk-shadow), 0 0 0 2px #0d0d12, 0 0 0 4px #fff; }
+.bar { display: block; width: 44px; height: 4px; background: rgba(0, 0, 0, 0.75); border: 1px solid rgba(0, 0, 0, 0.75); box-sizing: content-box; }
+.bar i { display: block; height: 100%; }
+.bar.hp i { background: var(--green); }
+.bar.stress i { background: var(--blue); }
+.token { position: relative; flex: none; }
 .token.dragging { opacity: 0.35; }
-.token.down { filter: grayscale(1); opacity: 0.5; cursor: default; }
+.token.down { filter: grayscale(1); opacity: 0.6; cursor: default; }
+.token.down::after { content: '✕'; position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 28px; font-weight: 700; color: #fff; text-shadow: 0 0 3px #000, 0 0 1px #000; }
 .ghost { position: fixed; transform: translate(-50%, -50%); pointer-events: none; z-index: 50; }
 </style>

@@ -12,8 +12,8 @@
 | When it shows | Combat active **and** the scene has a combat image. Otherwise the tracker stays a list and the table works as today. |
 | Coordinates | Stored as fractions of the map (0..1, x and y), so the DM screen and the TV agree at any size. |
 | Map fit | Both screens show the whole map (`contain`, letterboxed) inside a box with the image's aspect ratio. Tokens are positioned inside that box. |
-| Token look | Round, initials or short label. PCs copper, adversaries red. Duplicate names get numbers (`Howe-Dead 2`), the same rule the tracker uses. |
-| Defeated | Greyed out with a cross on both screens. Cannot be dragged or targeted. |
+| Token look | Round, with initials in the disc on both screens; the full label sits under the disc on the TV and shows as a tooltip on the DM map. PCs copper, adversaries red. Duplicate names get numbers (`Howe-Dead 2`), the same rule the tracker uses. |
+| Defeated | Greyed out with a cross on both screens. Cannot be dragged or targeted. Down = HP 0, defined once in `isDown` (`utils/combatTarget.ts`). |
 | Unplaced tokens | A tray beside the DM map. Combatants start in the tray; drag one onto the map to place it. |
 | What players see | Map, tokens, labels, defeated state. No HP, Stress or stat blocks on the table. |
 | Who moves tokens | The DM only (in-person group). No player devices. |
@@ -56,11 +56,12 @@ Each stage is one commit and leaves the app working.
 - Drop a token onto an opposing, standing token → emit the same `attack { attackerId, targetId }` as the tracker. Reuse the tracker's `canTarget` rule (opposite side, both standing). The dragged token goes back to where it started.
 - Highlight valid targets while dragging (and dim invalid ones).
 - Tap a token → select it; the existing reference panel shows its attacks and features.
-- On the DM map only: thin HP and Stress bars under each token, and a turn or selected ring.
+- On the DM map only: thin HP and Stress bars under each token, and a selected ring (no turn order in Daggerheart).
 - Defeated tokens: greyed with a cross on both screens; not draggable or targetable.
 - **Verify in browser:** drag a PC onto an adversary → the attack dialog opens with that pair; apply damage → the bar drops; defeat → the cross shows on both screens. Dragging a PC onto a PC does nothing.
 
 ## Risks
+- **Scene change mid-combat:** the active scene changing while combat is active sends every token back to the tray (the old fractions belong to the old map).
 - **Aspect mismatch:** if either screen crops the map, tokens drift. Both screens must use the same aspect box with `contain`; S3 and S4 check this at two sizes.
 - **Combat with no active scene:** there's no map, so it falls back to the list. This is expected; it's mentioned in the Map button's hint.
 - **Move vs attack:** a drop on empty map moves the token, and a drop on a token attacks. A near miss lands as a move, which is easy to undo by dragging again.

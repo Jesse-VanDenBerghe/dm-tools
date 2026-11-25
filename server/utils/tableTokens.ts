@@ -1,5 +1,6 @@
 import type { Combatant, Database } from '~/server/utils/db'
 import { combatantLabel } from '~/utils/combatLabel'
+import { isDown } from '~/utils/combatTarget'
 
 export interface TableToken {
   id: number
@@ -18,7 +19,7 @@ export function tableTokens(combatants: Combatant[]): TableToken[] {
     side: c.isPlayer ? 'pc' as const : 'adversary' as const,
     x: c.mapX,
     y: c.mapY,
-    down: c.currentHp <= 0,
+    down: isDown(c),
   }])
 }
 

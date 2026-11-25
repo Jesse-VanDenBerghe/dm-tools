@@ -2,7 +2,8 @@
 import { describe, expect, it } from 'vitest'
 import { mount } from '@vue/test-utils'
 import type { Combatant } from '~/server/utils/db'
-import { insideRect, isTap, pointToFraction } from '~/utils/mapPoint'
+import { canTarget } from '~/utils/combatTarget'
+import { hitToken, insideRect, isTap, pointToFraction } from '~/utils/mapPoint'
 import { compileComponent } from '../../utils/component'
 
 const CombatMap = compileComponent('components/CombatMap.vue', {})
@@ -22,6 +23,23 @@ describe('map point math', () => {
   it('treats a tiny movement as a tap', () => {
     expect(isTap(10, 10, 13, 12)).toBe(true)
     expect(isTap(10, 10, 30, 10)).toBe(false)
+  })
+})
+
+describe('hit-test and targeting', () => {
+  const tokens = [{ id: 1, x: 100, y: 100 }, { id: 2, x: 120, y: 100 }]
+  it('picks the nearest token within the radius', () => {
+    expect(hitToken(115, 100, tokens, 26)).toBe(2)
+    expect(hitToken(300, 300, tokens, 26)).toBeNull()
+  })
+  it('only allows standing opposing combatants', () => {
+    const pc = { id: 1, isPlayer: true, currentHp: 3 }
+    expect(canTarget(pc, { id: 2, isPlayer: false, currentHp: 1 })).toBe(true)
+    expect(canTarget(pc, { id: 3, isPlayer: true, currentHp: 1 })).toBe(false)
+    expect(canTarget(pc, { id: 2, isPlayer: false, currentHp: 0 })).toBe(false)
+    expect(canTarget({ ...pc, currentHp: 0 }, { id: 2, isPlayer: false, currentHp: 1 })).toBe(false)
+    expect(canTarget(pc, pc)).toBe(false)
+    expect(canTarget(undefined, pc)).toBe(false)
   })
 })
 
@@ -51,8 +69,8 @@ describe('CombatMap', () => {
   it('splits placed tokens from the tray and numbers duplicates', async () => {
     const wrapper = mount(CombatMap, { props: { image: '/x.png', combatants } })
     await loaded(wrapper)
-    expect(wrapper.find('.map-box [data-token="1"]').attributes('style')).toContain('left: 25%')
-    expect(wrapper.findAll('.tray .token').map(t => t.text())).toEqual(['Ghoul 1', 'Ghoul 2'])
+    expect(wrapper.get('.map-box [data-token="1"]').element.parentElement?.getAttribute('style')).toContain('left: 25%')
+    expect(wrapper.findAll('.tray .token').map(t => t.text())).toEqual(['GH1', 'GH2'])
   })
 
   it('emits move with fractions on drop over the map, and unplace on drop over the tray', async () => {
@@ -89,5 +107,110 @@ describe('CombatMap', () => {
     expect(wrapper.emitted('move')).toBeUndefined()
     expect(wrapper.emitted('unplace')).toBeUndefined()
     wrapper.unmount()
+  })
+
+  describe('from the map', () => {
+    const map: Combatant[] = [
+      { ...base, id: 1, name: 'Mira', isPlayer: true, mapX: 0.25, mapY: 0.5 },
+      { ...base, id: 2, name: 'Ally', isPlayer: true, mapX: 0.5, mapY: 0.5 },
+      { ...base, id: 3, name: 'Ghoul', isPlayer: false, mapX: 0.75, mapY: 0.5 },
+      { ...base, id: 4, name: 'Dead', isPlayer: false, currentHp: 0, mapX: 0.5, mapY: 0.2 },
+    ]
+    // box left 100, top 50, 400x200 -> centres: 1 (200,150), 2 (300,150), 3 (400,150), 4 (300,90)
+    async function setup() {
+      const wrapper = mount(CombatMap, { props: { image: '/x.png', combatants: map, selectedId: null }, attachTo: document.body })
+      await loaded(wrapper)
+      wrapper.get('.map-box').element.getBoundingClientRect = () => ({ ...rect, right: 500, bottom: 250, x: 100, y: 50, toJSON: () => ({}) })
+      for (const [id, cx, cy] of [[1, 200, 150], [2, 300, 150], [3, 400, 150], [4, 300, 90]] as [number, number, number][]) {
+        wrapper.get(`[data-token="${id}"]`).element.getBoundingClientRect = () => ({ left: cx - 26, top: cy - 26, width: 52, height: 52, right: cx + 26, bottom: cy + 26, x: cx - 26, y: cy - 26, toJSON: () => ({}) })
+      }
+      return wrapper
+    }
+    function dragTo(wrapper: ReturnType<typeof mount>, id: number, from: [number, number], to: [number, number]) {
+      const el = wrapper.get(`[data-token="${id}"]`).element
+      el.dispatchEvent(pointer('pointerdown', ...from))
+      el.dispatchEvent(pointer('pointerup', ...to))
+    }
+
+    it('drop on an opposing standing token emits attack and does not move', async () => {
+      const wrapper = await setup()
+      dragTo(wrapper, 1, [200, 150], [400, 152])
+      expect(wrapper.emitted('attack')).toEqual([[{ attackerId: 1, targetId: 3 }]])
+      expect(wrapper.emitted('move')).toBeUndefined()
+      wrapper.unmount()
+    })
+
+    it('drop on a same-side or defeated token does nothing', async () => {
+      const wrapper = await setup()
+      dragTo(wrapper, 1, [200, 150], [300, 150])
+      dragTo(wrapper, 3, [400, 150], [300, 90])
+      expect(wrapper.emitted('attack')).toBeUndefined()
+      expect(wrapper.emitted('move')).toBeUndefined()
+      wrapper.unmount()
+    })
+
+    it('a tap selects, and a defeated token cannot be dragged', async () => {
+      const wrapper = await setup()
+      dragTo(wrapper, 2, [300, 150], [301, 150])
+      expect(wrapper.emitted('select')).toEqual([[2]])
+      dragTo(wrapper, 4, [300, 90], [400, 150])
+      expect(wrapper.emitted('attack')).toBeUndefined()
+      wrapper.unmount()
+    })
+
+    it('prefers a valid target over an overlapping ally or downed token', async () => {
+      const crowd: Combatant[] = [
+        { ...base, id: 1, name: 'Mira', isPlayer: true, mapX: 0.25, mapY: 0.5 },
+        { ...base, id: 2, name: 'Ally', isPlayer: true, mapX: 0.75, mapY: 0.5 },
+        { ...base, id: 3, name: 'Ghoul', isPlayer: false, mapX: 0.76, mapY: 0.5 },
+      ]
+      const wrapper = mount(CombatMap, { props: { image: '/x.png', combatants: crowd }, attachTo: document.body })
+      await loaded(wrapper)
+      wrapper.get('.map-box').element.getBoundingClientRect = () => ({ ...rect, right: 500, bottom: 250, x: 100, y: 50, toJSON: () => ({}) })
+      const el = wrapper.get('[data-token="1"]').element
+      el.getBoundingClientRect = () => ({ left: 174, top: 124, width: 52, height: 52, right: 226, bottom: 176, x: 174, y: 124, toJSON: () => ({}) })
+      el.dispatchEvent(pointer('pointerdown', 200, 150))
+      // ally centre is 400,150 (closer to the drop), ghoul centre is 404,150
+      el.dispatchEvent(pointer('pointerup', 401, 150))
+      expect(wrapper.emitted('attack')).toEqual([[{ attackerId: 1, targetId: 3 }]])
+      wrapper.unmount()
+    })
+
+    it('only highlights placed targets, not tray tokens, while dragging', async () => {
+      const mixed: Combatant[] = [...map, { ...base, id: 5, name: 'Tray Ghoul', isPlayer: false, mapX: null, mapY: null }]
+      const wrapper = mount(CombatMap, { props: { image: '/x.png', combatants: mixed }, attachTo: document.body })
+      await loaded(wrapper)
+      wrapper.get('[data-token="1"]').element.dispatchEvent(pointer('pointerdown', 200, 150))
+      await wrapper.vm.$nextTick()
+      expect(wrapper.find('.map-box [data-token="3"]').element.parentElement?.className).toContain('valid-target')
+      expect(wrapper.get('.tray [data-token="5"]').element.parentElement?.className).not.toMatch(/valid-target|dim/)
+      wrapper.unmount()
+    })
+
+    it('a tap on a defeated token selects it but a drag does nothing', async () => {
+      const wrapper = await setup()
+      dragTo(wrapper, 4, [300, 90], [301, 90])
+      expect(wrapper.emitted('select')).toEqual([[4]])
+      dragTo(wrapper, 4, [300, 90], [150, 200])
+      expect(wrapper.emitted('move')).toBeUndefined()
+      wrapper.unmount()
+    })
+
+    it('shows a message instead of dead tokens when the image fails to load', async () => {
+      const wrapper = mount(CombatMap, { props: { image: '/x.png', combatants: map }, attachTo: document.body })
+      wrapper.get('img').element.dispatchEvent(new Event('error'))
+      await wrapper.vm.$nextTick()
+      expect(wrapper.text()).toContain('Map image failed to load')
+      expect(wrapper.find('.map-box [data-token]').exists()).toBe(false)
+      wrapper.unmount()
+    })
+
+    it('shows initials in the disc with the full label as title', async () => {
+      const wrapper = await setup()
+      const t = wrapper.get('[data-token="3"]')
+      expect(t.text()).toBe('GH')
+      expect(t.attributes('title')).toBe('Ghoul')
+      wrapper.unmount()
+    })
   })
 })

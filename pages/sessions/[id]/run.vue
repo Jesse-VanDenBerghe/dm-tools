@@ -38,6 +38,7 @@ const outcomeTarget = computed(() => damageTarget.value ?? (
     ? attackTarget.value : undefined
 ))
 
+const selectedCombatantId = ref<number | null>(null)
 const combatImage = ref<string | null>(null)
 const combatView = ref<'map' | 'list'>('list')
 onMounted(() => { try { if (localStorage.getItem('combatView') === 'map') combatView.value = 'map' } catch { /* storage unavailable */ } })
@@ -602,10 +603,14 @@ function pcExperiences(pc: { data: Record<string, unknown> }): string[] {
             v-if="combatState?.active && combatImage && combatView === 'map'"
             :image="combatImage"
             :combatants="combatants"
+            :selected-id="selectedCombatantId"
+            @select="id => selectedCombatantId = id"
+            @attack="handleAttack"
             @move="(id: number, x: number, y: number) => moveToken(id, x, y)"
             @unplace="(id: number) => moveToken(id, null, null)"
           />
           <RunCombatTracker
+            v-model:selected-id="selectedCombatantId"
             :state="combatState"
             :combatants="combatants"
             :prepared-adversaries="preparedAdversaries"

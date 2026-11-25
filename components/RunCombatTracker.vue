@@ -2,6 +2,7 @@
 import { Plus, Swords, ArrowRight, X } from '@lucide/vue'
 import type { Combatant, CombatState } from '~/server/utils/db'
 import { combatantLabel } from '~/utils/combatLabel'
+import { canTarget as canTargetPair } from '~/utils/combatTarget'
 import type { AdversaryInput, DeathMoveType, SessionReference } from '~/types/daggerheart'
 import type { CombatProfile } from '~/types/combat'
 import type { EncounterAction } from '~/types/encounterActions'
@@ -26,7 +27,8 @@ const emit = defineEmits<{
   attack: [pair: { attackerId: number; targetId: number }]
   'use-action': [combatantId: number, action: EncounterAction]
 }>()
-const selectedId = ref<number | null>(null)
+// Shared with the combat map (v-model in run.vue); works standalone when not bound.
+const selectedId = defineModel<number | null>('selectedId', { default: null })
 const targetingId = ref<number | null>(null)
 const draggingId = ref<number | null>(null)
 const showAddForm = ref(false)
@@ -43,7 +45,7 @@ function label(c: Combatant): string {
   return combatantLabel(c, props.combatants)
 }
 function canTarget(c: Combatant): boolean {
-  return !!targeting.value && targeting.value.currentHp > 0 && targeting.value.id !== c.id && targeting.value.isPlayer !== c.isPlayer && c.currentHp > 0
+  return canTargetPair(targeting.value, c)
 }
 function select(c: Combatant) {
   if (targetingId.value !== null && canTarget(c)) {
