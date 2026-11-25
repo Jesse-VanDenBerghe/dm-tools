@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { Check, ChevronDown, Clock3, Eye, Gauge, Plus, RotateCcw, Trash2, Users, Wrench } from '@lucide/vue'
+import { Check, ChevronDown, Clock3, Eye, EyeOff, Gauge, HelpCircle, Plus, RotateCcw, Trash2, Users, Wrench } from '@lucide/vue'
 import type { Combatant } from '~/server/utils/db'
-import type { DaggerheartAssistState } from '~/types/daggerheart'
+import { TABLE_VISIBILITIES, type DaggerheartAssistState } from '~/types/daggerheart'
 
 const props = defineProps<{
   state: DaggerheartAssistState
@@ -188,6 +188,9 @@ function recordRest() {
             aria-label="Tick amount"
           />
           <button title="Tick" @click="emit('action', 'countdown-tick', { countdownId: countdown.id, amount: dynamicTicks[countdown.id] || 1 })">+</button>
+          <button :title="`Table: ${countdown.tableVisibility}`" @click="emit('action', 'countdown-visibility', { countdownId: countdown.id, tableVisibility: TABLE_VISIBILITIES[(TABLE_VISIBILITIES.indexOf(countdown.tableVisibility) + 1) % TABLE_VISIBILITIES.length] })">
+            <component :is="{ hidden: EyeOff, mystery: HelpCircle, shown: Eye }[countdown.tableVisibility]" :size="10" />
+          </button>
           <button title="Reset" @click="emit('action', 'countdown-reset', { countdownId: countdown.id })"><RotateCcw :size="10" /></button>
           <button title="Delete" @click="emit('action', 'countdown-delete', { countdownId: countdown.id })"><Trash2 :size="10" /></button>
         </div>

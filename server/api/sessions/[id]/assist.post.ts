@@ -4,6 +4,7 @@ import {
   COUNTDOWN_TYPES,
   FOLLOW_UP_STATUSES,
   QUICK_NOTE_KINDS,
+  TABLE_VISIBILITIES,
   type DeathMoveType,
   type SpotlightActorType,
 } from '~/types/daggerheart'
@@ -107,6 +108,16 @@ export default defineEventHandler(async (event) => {
       })
     }
     return countdown
+  }
+
+  if (action === 'countdown-visibility') {
+    const tableVisibility = body.tableVisibility
+    if (!TABLE_VISIBILITIES.includes(tableVisibility as never)) {
+      throw createError({ statusCode: 400, statusMessage: 'Invalid table visibility' })
+    }
+    const countdown = db.getCountdown(Number(body.countdownId))
+    if (!countdown) throw createError({ statusCode: 404, statusMessage: 'Countdown not found' })
+    return db.updateCountdown(countdown.id, { tableVisibility: tableVisibility as (typeof TABLE_VISIBILITIES)[number] })
   }
 
   if (action === 'countdown-delete') {
