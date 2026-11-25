@@ -1,6 +1,10 @@
 <script setup lang="ts">
-import { ArrowLeft, ExternalLink, Trash2, ImagePlus, Loader2, Swords } from '@lucide/vue'
+import { ArrowLeft, ExternalLink, Trash2, ImagePlus, Loader2, Swords, Pencil, Palette, Ellipsis } from '@lucide/vue'
 import { ENCOUNTER_STAT_FIELDS, NPC_STAT_FIELDS, isEncounterEntityType, npcStatBlock } from '~/utils/encounter'
+import { ART_OWNER_TYPES, entityTypeForArtOwner } from '~/utils/artOwner'
+import { detailFacts, entityFacts, primaryRelation } from '~/utils/entityFacts'
+import { stripBackground, tokenBackground } from '~/utils/tokenCrop'
+import { tokenInitials } from '~/utils/tokenInitials'
 
 const route = useRoute()
 const router = useRouter()
@@ -11,24 +15,44 @@ const slug = route.params.slug as string
 const entityColor = useEntityColor(entityType)
 const tokenOwner = artOwnerType(entityType)
 const tokenImageKey = ref(0) // bumping it remounts the crop control after an upload/remove
-const artUrl = ref<string | null>(null)
-const artFailed = ref(false)
-async function loadArt() {
-  if (!tokenOwner) return
-  artFailed.value = false
-  try {
-    const r = await api.get<{ filename: string | null }>(`/api/table/images?ownerType=${tokenOwner}&ownerRef=${encodeURIComponent(slug)}`)
-    artUrl.value = r.filename ? `/api/table/images/${r.filename}` : null
-  } catch { artUrl.value = null }
+// token art of every owner type: the banner uses this entity's own, the rail thumbnails the linked ones
+const tokenSets = Object.fromEntries(ART_OWNER_TYPES.map(o => [o, useTokenImages(o)]))
+const art = computed(() => (tokenOwner ? tokenSets[tokenOwner]?.images.value[slug] : null) ?? null)
+const artOpen = ref(false)
+const menuOpen = ref(false)
+const moreEl = ref<HTMLElement | null>(null)
+const closeMenu = (e: MouseEvent) => { if (menuOpen.value && !moreEl.value?.contains(e.target as Node)) menuOpen.value = false }
+onMounted(() => document.addEventListener('click', closeMenu))
+onBeforeUnmount(() => document.removeEventListener('click', closeMenu))
+function onArtChange() { tokenImageKey.value++; if (tokenOwner) tokenSets[tokenOwner]?.refresh() }
+
+const bannerEl = ref<HTMLElement | null>(null)
+const strip = ref({ w: 0, h: 0 })
+let ro: ResizeObserver | undefined
+function measureStrip() {
+  const el = bannerEl.value?.querySelector<HTMLElement>('.banner-art')
+  if (el) strip.value = { w: el.clientWidth, h: el.clientHeight }
 }
-onMounted(loadArt)
-function onArtChange() { tokenImageKey.value++; loadArt() }
+watch(bannerEl, (el) => { ro?.disconnect(); if (el && typeof ResizeObserver !== 'undefined') { ro = new ResizeObserver(measureStrip); ro.observe(el); measureStrip() } })
+onBeforeUnmount(() => ro?.disconnect())
+const artStyle = computed(() => {
+  const a = art.value
+  if (!a?.url) return {}
+  const bg = strip.value.w && strip.value.h ? stripBackground(a.crop, strip.value.w, strip.value.h, 'center 25%', 0.18) : { backgroundSize: 'cover', backgroundPosition: 'center 25%' }
+  return { backgroundImage: `url("${a.url}")`, ...bg }
+})
 
 const { data: entity, refresh: refreshEntity, error: entityError } = await useAsyncData(`entity-${entityType}-${slug}`, () =>
   api.get<{ data: Record<string, unknown>; body: string; slug: string; obsidianUri?: string }>(`/api/vault/${entityType}/${slug}`)
 )
 
-const { groupedEntities, entityLinkColor, openEntity } = useWikilinks(entity)
+const { groupedEntities, entityLinkColor, openEntity, resolvedEntities } = useWikilinks(entity)
+
+function linkedToken(name: string) {
+  const r = resolvedEntities.value[name]
+  const owner = r && ART_OWNER_TYPES.find(o => entityTypeForArtOwner(o) === r.entityType)
+  return owner ? tokenSets[owner]?.images.value[r.slug] : undefined
+}
 
 const typeLabels: Record<string, string> = {
   npc: 'NPC',
@@ -54,13 +78,7 @@ const subtitleFields: Record<string, string[]> = {
   environment: ['environmentType'],
 }
 
-const pcStatFields = new Set([
-  'level', 'evasion', 'armor_score', 'armor_slots',
-  'max_hp', 'max_stress', 'threshold_major', 'threshold_severe',
-  'max_hope', 'current_hope', 'hope', 'proficiency',
-  'agility', 'strength', 'finesse', 'instinct', 'presence', 'knowledge',
-])
-const hiddenFields = new Set(['name', 'slug', 'status', 'tags', 'image', ...Object.values(subtitleFields).flat(), ...(entityType === 'pc' ? pcStatFields : []), ...(encounterType.value ? ENCOUNTER_STAT_FIELDS : [])])
+const pcStatFields = ['level', 'evasion', 'armor_score', 'armor_slots', 'max_hp', 'max_stress', 'threshold_major', 'threshold_severe', 'max_hope', 'current_hope', 'hope', 'proficiency', 'agility', 'strength', 'finesse', 'instinct', 'presence', 'knowledge']
 const npcStats = computed(() => entityType === 'npc' && entity.value ? npcStatBlock({ ...entity.value.data, slug }) : null)
 const editingNpcStats = ref(false)
 const editingTemplate = ref(false)
@@ -96,30 +114,22 @@ function capitalize(s: string): string {
 function getSubtitle(): string {
   if (!entity.value) return ''
   const fields = subtitleFields[entityType] ?? []
-  const parts = fields.map(f => entity.value!.data[f]).filter(Boolean).map(v => entityType === 'scene' ? capitalize(String(v)) : String(v))
+  const parts = fields.map(f => entity.value!.data[f]).filter(Boolean).map(String).filter(notType).map(v => entityType === 'scene' ? capitalize(v) : v)
   return parts.join(' · ')
-}
-
-function hasWikilink(value: unknown): boolean {
-  const str = String(Array.isArray(value) ? value.join(', ') : value ?? '')
-  return /\[\[/.test(str)
-}
-
-function getMetadataFields(): Array<{ key: string; value: string }> {
-  if (!entity.value) return []
-  return Object.entries(entity.value.data)
-    .filter(([key]) => !hiddenFields.has(key) && !(npcStats.value && NPC_STAT_FIELDS.has(key)))
-    .filter(([, value]) => value != null && value !== '')
-    .filter(([, value]) => !hasWikilink(value))
-    .map(([key, value]) => ({
-      key,
-      value: String(Array.isArray(value) ? value.join(', ') : value),
-    }))
 }
 
 function onPcUpdated(updated: Record<string, unknown>) {
   if (entity.value) entity.value.data = updated
 }
+
+const facts = computed(() => entity.value ? entityFacts(entityType, entity.value.data) : [])
+const details = computed(() => entity.value
+  ? detailFacts(entityType, entity.value.data, [...Object.values(subtitleFields).flat(), ...pcStatFields, ...ENCOUNTER_STAT_FIELDS, ...NPC_STAT_FIELDS])
+  : [])
+const relation = computed(() => entity.value ? primaryRelation(entityType, entity.value.data) : '')
+const notType = (v: unknown) => String(v ?? '').trim().toLowerCase() !== entityType
+const tags = computed(() => (Array.isArray(entity.value?.data.tags) ? (entity.value!.data.tags as string[]) : []).filter(notType))
+const statusChip = computed(() => notType(entity.value?.data.status) ? entity.value?.data.status : '')
 
 const imageInputRef = ref<HTMLInputElement | null>(null)
 const uploading = ref(false)
@@ -174,16 +184,37 @@ async function confirmDelete() {
     </Teleport>
 
     <div v-if="entity" class="entity-content">
-      <div class="page-actions">
-        <button v-if="encounterType && !editingTemplate" class="btn-action" @click="editingTemplate = true">Edit stat block</button>
-        <button v-if="entityType === 'npc' && !editingNpcStats" class="btn-action" @click="editingNpcStats = true"><Swords :size="13" /> {{ npcStats ? 'Edit stat block' : 'Add stat block' }}</button>
-        <button v-if="!entity.data.image" class="btn-action" @click="triggerImageUpload" :disabled="uploading">
-          <Loader2 v-if="uploading" :size="13" class="action-spinner" />
-          <ImagePlus v-else :size="13" />
-          {{ uploading ? 'Uploading...' : 'Add image' }}
-        </button>
-        <a v-if="entity.obsidianUri" :href="entity.obsidianUri" class="btn-action"><ExternalLink :size="13" /> Obsidian</a>
-        <button class="btn-action btn-delete" @click="confirmDelete"><Trash2 :size="13" /> Delete</button>
+      <div ref="bannerEl" class="banner">
+        <div class="banner-art" :class="{ 'no-art': !art?.url }" :style="artStyle">
+          <span v-if="!art?.url" class="banner-initials">{{ tokenInitials(String(entity.data.name ?? slug)) }}</span>
+        </div>
+        <div class="banner-text">
+          <div class="banner-eyebrow">{{ typeLabels[entityType] ?? entityType }}<template v-if="relation"> · {{ relation }}</template></div>
+          <h1 class="banner-name">{{ entity.data.name }}</h1>
+          <div v-if="getSubtitle()" class="banner-subtitle">{{ getSubtitle() }}</div>
+          <div v-if="statusChip || npcStats || tags.length" class="banner-chips">
+            <span v-if="statusChip" class="chip" :class="`status-${statusChip}`">{{ statusChip }}</span>
+            <span v-if="npcStats" class="chip chip-accent">NPC · {{ entity.data.combatRole }}</span>
+            <span v-for="tag in tags" :key="tag" class="chip">{{ tag }}</span>
+          </div>
+        </div>
+        <div class="banner-actions">
+          <button v-if="tokenOwner" class="btn-action" :aria-expanded="artOpen" @click="artOpen = !artOpen"><Palette :size="13" /> Art &amp; token</button>
+          <button v-if="encounterType && !editingTemplate" class="btn-action" @click="editingTemplate = true"><Pencil :size="13" /> Edit stat block</button>
+          <button v-if="entityType === 'npc' && !editingNpcStats" class="btn-action" @click="editingNpcStats = true"><Swords :size="13" /> {{ npcStats ? 'Edit stat block' : 'Add stat block' }}</button>
+          <div ref="moreEl" class="more" @keydown.esc="menuOpen = false">
+            <button class="btn-action" aria-label="More actions" :aria-expanded="menuOpen" @click="menuOpen = !menuOpen"><Ellipsis :size="15" /></button>
+            <div v-if="menuOpen" class="more-menu" @click="menuOpen = false">
+              <a v-if="entity.obsidianUri" :href="entity.obsidianUri" class="menu-item"><ExternalLink :size="13" /> Obsidian</a>
+              <button v-if="!entity.data.image" class="menu-item" :disabled="uploading" @click="triggerImageUpload">
+                <Loader2 v-if="uploading" :size="13" class="action-spinner" />
+                <ImagePlus v-else :size="13" />
+                {{ uploading ? 'Uploading...' : 'Add image' }}
+              </button>
+              <button class="menu-item menu-delete" @click="confirmDelete"><Trash2 :size="13" /> Delete</button>
+            </div>
+          </div>
+        </div>
       </div>
       <!-- Hidden file input for image upload -->
       <input
@@ -194,6 +225,15 @@ async function confirmDelete() {
         @change="onImageSelected"
       />
 
+      <div v-if="tokenOwner && artOpen" class="art-panel">
+        <div class="section-header">Art</div>
+        <TableImageDrop :owner-type="tokenOwner" :owner-ref="slug" label="Art" @change="onArtChange" />
+        <template v-if="art?.url">
+          <div class="token-subheading">Token</div>
+          <TokenImageCrop :key="tokenImageKey" :owner-type="tokenOwner" :owner-ref="slug" />
+        </template>
+      </div>
+
       <template v-if="editingTemplate && encounterType">
         <EncounterTemplateForm :entity-type="encounterType" :initial-data="entity.data" :initial-body="entity.body" :saving="savingTemplate" submit-label="Save stat block" @submit="saveTemplate" @cancel="editingTemplate = false" />
         <p v-if="templateError" class="template-error" role="alert">{{ templateError }}</p>
@@ -202,85 +242,71 @@ async function confirmDelete() {
         <EncounterTemplateForm entity-type="adversary" lock-name :initial-data="npcStats ?? { name: entity.data.name }" :saving="savingTemplate" submit-label="Save stat block" @submit="saveTemplate" @cancel="editingNpcStats = false" />
         <p v-if="templateError" class="template-error" role="alert">{{ templateError }}</p>
       </template>
-      <template v-else>
-      <!-- Hero header - centered, dramatic -->
-      <div class="hero">
-        <div class="hero-type" :style="{ color: entityColor.color }">{{ typeLabels[entityType] ?? entityType }}</div>
-        <h1 class="hero-name">{{ entity.data.name }}</h1>
-        <div v-if="getSubtitle()" class="hero-subtitle">{{ getSubtitle() }}</div>
-        <div v-if="entity.data.status" class="hero-status" :class="`status-${entity.data.status}`">&#9679; {{ entity.data.status }}</div>
-        <div v-if="entity.data.tags && (entity.data.tags as string[]).length" class="hero-tags">{{ (entity.data.tags as string[]).join(' · ') }}</div>
-        <div class="hero-divider" />
-      </div>
+      <div v-else class="detail-grid">
+        <div class="detail-main">
+          <EncounterStatBlock v-if="encounterType" class="flat-stats" :entity-type="encounterType" :data="entity.data" />
+          <PcStatBlock
+            v-if="entityType === 'pc'"
+            :entity-type="entityType"
+            :slug="slug"
+            :data="entity.data"
+            :body="entity.body"
+            @updated="onPcUpdated"
+          />
 
-      <!-- PC stat block -->
-      <PcStatBlock
-        v-if="entityType === 'pc'"
-        :entity-type="entityType"
-        :slug="slug"
-        :data="entity.data"
-        :body="entity.body"
-        @updated="onPcUpdated"
-      />
-      <EncounterStatBlock v-if="encounterType" :entity-type="encounterType" :data="entity.data" />
+          <div v-if="entity.body" class="body-content">
+            <WikilinkBody :text="entity.body" />
+          </div>
 
-      <div v-if="tokenOwner" class="token-image">
-        <div class="section-header">Art</div>
-        <img v-if="artUrl && !artFailed" :src="artUrl" class="art-full" alt="" @error="artFailed = true" />
-        <TableImageDrop :owner-type="tokenOwner" :owner-ref="slug" label="Art" :thumb="false" @change="onArtChange" />
-        <template v-if="artUrl">
-          <div class="token-subheading">Token</div>
-          <TokenImageCrop :key="tokenImageKey" :owner-type="tokenOwner" :owner-ref="slug" />
-        </template>
-      </div>
+          <EncounterStatBlock v-if="npcStats" class="npc-stat-block flat-stats" entity-type="adversary" :data="npcStats" />
 
-      <!-- Linked entities -->
-      <div v-if="groupedEntities.length" class="linked-entities">
-        <div v-for="group in groupedEntities" :key="group.type" class="entity-group">
-          <component :is="group.icon" :size="12" class="entity-group-icon" />
-          <span v-for="(name, i) in group.entities" :key="name">
-            <span v-if="i > 0" class="entity-sep">, </span>
-            <span class="linked-entity" :style="{ color: entityLinkColor(name) }" @click="openEntity(name)">{{ name }}</span>
-          </span>
+          <!-- Attachments -->
+          <div v-if="entity.data.image" class="attachments">
+            <div class="section-header">Attachments</div>
+            <a :href="`/api/vault/${entityType}/${slug}/image/${entity.data.image}`" target="_blank" class="attachment-item">
+              <img :src="`/api/vault/${entityType}/${slug}/image/${entity.data.image}`" :alt="String(entity.data.image)" />
+              <span class="attachment-name">{{ entity.data.image }}</span>
+            </a>
+          </div>
         </div>
+
+        <aside v-if="facts.length || details.length || groupedEntities.length" class="rail">
+          <dl v-if="facts.length" class="rail-facts">
+            <div v-for="fact in facts" :key="fact.label" class="fact">
+              <dt>{{ fact.label }}</dt>
+              <dd>{{ fact.value }}</dd>
+            </div>
+          </dl>
+          <div v-if="details.length" class="rail-linked">
+            <div class="rail-label">Details</div>
+            <dl class="rail-facts">
+              <div v-for="fact in details" :key="fact.label" class="fact">
+                <dt>{{ fact.label }}</dt>
+                <dd>{{ fact.value }}</dd>
+              </div>
+            </dl>
+          </div>
+          <div v-if="groupedEntities.length" class="rail-linked">
+            <div class="rail-label">Linked</div>
+            <div v-for="group in groupedEntities" :key="group.type" class="entity-group">
+              <button v-for="name in group.entities" :key="name" type="button" class="linked-entity" @click="openEntity(name)">
+                <span class="thumb" :style="tokenBackground(linkedToken(name))">
+                  <template v-if="!linkedToken(name)">{{ tokenInitials(name) }}</template>
+                </span>
+                <span class="linked-name" :style="{ color: entityLinkColor(name) }">{{ name }}</span>
+              </button>
+            </div>
+          </div>
+        </aside>
       </div>
-
-      <!-- Metadata bar -->
-      <div v-if="getMetadataFields().length" class="metadata-bar">
-        <div v-for="field in getMetadataFields()" :key="field.key" class="meta-item">
-          <span class="meta-label">{{ field.key }}</span>
-          <span class="meta-value">{{ field.value }}</span>
-        </div>
-      </div>
-
-      <!-- Transition divider -->
-      <div class="body-divider" />
-
-      <!-- Body content - flowing manuscript -->
-      <div v-if="entity.body" class="body-content">
-        <WikilinkBody :text="entity.body" />
-      </div>
-
-      <EncounterStatBlock v-if="npcStats" class="npc-stat-block" entity-type="adversary" :data="npcStats" />
-
-      <!-- Attachments -->
-      <div v-if="entity.data.image" class="attachments">
-        <div class="section-header">Attachments</div>
-        <a :href="`/api/vault/${entityType}/${slug}/image/${entity.data.image}`" target="_blank" class="attachment-item">
-          <img :src="`/api/vault/${entityType}/${slug}/image/${entity.data.image}`" :alt="String(entity.data.image)" />
-          <span class="attachment-name">{{ entity.data.image }}</span>
-        </a>
-      </div>
-      </template>
     </div>
   </div>
 </template>
 
 <style scoped>
-.art-full { width: 100%; height: 360px; object-fit: contain; object-position: left; }
 .token-subheading { margin-top: 8px; font-size: 12px; color: var(--text-secondary); text-transform: uppercase; letter-spacing: 0.3px; }
-.token-image { display: flex; flex-direction: column; gap: 12px; margin: 16px 0; }
-.entity-detail { padding: 28px 32px; }
+.art-panel { display: flex; flex-direction: column; gap: 12px; margin: 8px 0 20px; padding-left: 12px; border-left: 1px solid rgba(208, 152, 92, 0.3); }
+.entity-detail { --pad-x: 32px; --pad-y: 28px; padding: var(--pad-y) var(--pad-x); }
 .template-error { color: var(--red); margin-top: 12px; font-size: 12px; }
 
 /* Topbar */
@@ -292,11 +318,30 @@ async function confirmDelete() {
 }
 .back-link:hover { opacity: 0.7; text-decoration: none; }
 
-/* Page actions */
-.page-actions {
-  display: flex; justify-content: flex-end;
-  gap: 12px; margin-bottom: 8px;
+/* Banner */
+.banner { position: relative; height: calc(230px + var(--pad-y)); display: flex; align-items: flex-end; margin: calc(-1 * var(--pad-y)) calc(-1 * var(--pad-x)) 20px; padding: 0 var(--pad-x); }
+.banner-art {
+  position: absolute; left: 0; top: 0; bottom: 0; width: 60%;
+  background-size: cover; background-repeat: no-repeat;
+  -webkit-mask-image: linear-gradient(to right, #000 35%, transparent), linear-gradient(to bottom, #000 55%, transparent);
+  mask-image: linear-gradient(to right, #000 35%, transparent), linear-gradient(to bottom, #000 55%, transparent);
+  -webkit-mask-composite: source-in; mask-composite: intersect;
 }
+.banner-initials { position: absolute; left: 18%; top: 45%; transform: translate(-50%, -50%); font-family: var(--font-display); font-size: 96px; line-height: 1; color: var(--text-muted); }
+.banner-text { position: relative; margin-left: 42%; padding-bottom: 16px; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.banner-eyebrow { font-size: 11px; letter-spacing: 2px; text-transform: uppercase; color: var(--accent); }
+.banner-name { font-family: var(--font-display); font-size: 34px; font-weight: 400; line-height: 1.15; margin: 0; color: var(--text-primary); }
+.banner-subtitle { font-family: var(--font-display); font-style: italic; font-size: 15px; color: var(--text-secondary); }
+.banner-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+.chip { font-size: 10px; padding: 1px 8px; border: 1px solid var(--border); border-radius: 999px; color: var(--text-secondary); white-space: nowrap; }
+.chip-accent { color: var(--accent); border-color: rgba(208, 152, 92, 0.35); }
+.status-alive, .status-active { color: var(--green); }
+.status-dead, .status-disbanded, .status-ruined { color: var(--red); }
+.status-missing, .status-unknown, .status-hidden { color: var(--purple); }
+.status-contested, .status-secret, .status-rising { color: var(--blue); }
+
+/* Actions */
+.banner-actions { position: absolute; top: var(--pad-y); right: var(--pad-x); display: flex; align-items: center; gap: 14px; }
 .btn-action {
   font-size: 11px; color: var(--text-muted); text-decoration: none;
   padding: 4px 0; background: none; border: none;
@@ -304,7 +349,11 @@ async function confirmDelete() {
   transition: color var(--transition-fast);
 }
 .btn-action:hover { color: var(--accent); text-decoration: none; }
-.btn-delete:hover { color: var(--red); }
+.more { position: relative; }
+.more-menu { position: absolute; right: 0; top: 100%; z-index: 5; display: flex; flex-direction: column; gap: 2px; min-width: 140px; padding: 6px 0; background: var(--bg-secondary); border: 1px solid var(--border); border-radius: var(--radius-md); }
+.menu-item { display: flex; align-items: center; gap: 6px; padding: 5px 12px; font-size: 12px; color: var(--text-secondary); background: none; border: none; text-decoration: none; cursor: pointer; text-align: left; }
+.menu-item:hover { color: var(--accent); background: var(--accent-bg); text-decoration: none; }
+.menu-delete:hover { color: var(--red); }
 
 /* Screen-reader only (hidden file input) */
 .sr-only {
@@ -320,94 +369,40 @@ async function confirmDelete() {
   to { transform: rotate(360deg); }
 }
 
-/* Hero header */
-.hero {
-  text-align: center;
-  padding: 12px 0 24px;
-  position: relative;
-  margin-bottom: 28px;
-}
-.hero-type {
-  font-family: var(--font-display);
-  font-size: 10px; text-transform: uppercase;
-  letter-spacing: 4px; margin-bottom: 10px;
-}
-.hero-name {
-  font-family: var(--font-display);
-  font-size: 36px; font-weight: 400;
-  color: var(--text-primary);
-  letter-spacing: 1px;
-  margin: 0 0 8px;
-}
-.hero-subtitle {
-  font-size: 14px; color: var(--accent);
-  letter-spacing: 0.5px;
-}
-.hero-status {
-  font-size: 9px; text-transform: uppercase;
-  letter-spacing: 1.5px; margin-top: 10px;
-}
-.status-alive, .status-active { color: var(--green); }
-.status-dead, .status-disbanded, .status-ruined { color: var(--red); }
-.status-missing, .status-unknown, .status-hidden { color: var(--purple); }
-.status-contested, .status-secret, .status-rising { color: var(--blue); }
-
-.hero-tags {
-  font-size: 10px; color: var(--text-muted);
-  letter-spacing: 0.5px; margin-top: 8px;
-}
-
-.hero-divider {
-  position: absolute; bottom: 0;
-  left: 10%; right: 10%;
-  height: 1px;
-  background: linear-gradient(90deg, transparent, rgba(208, 152, 92, 0.55), transparent);
-}
-
-/* Linked entities */
-.linked-entities {
-  display: flex; justify-content: center; flex-wrap: wrap;
-  gap: 4px 16px; margin-bottom: 20px;
-  font-size: 12px;
-}
-.entity-group {
-  display: inline-flex; align-items: center; gap: 5px;
-}
-.entity-group-icon {
-  color: var(--text-muted); opacity: 0.6; flex-shrink: 0;
-}
-.linked-entity {
-  cursor: pointer; transition: opacity var(--transition-fast);
-  letter-spacing: 0.3px;
-}
+/* Two columns */
+.detail-grid { display: grid; grid-template-columns: minmax(0, 1fr) 220px; gap: 40px; align-items: start; }
+.detail-main { min-width: 0; }
+.rail { padding-left: 20px; border-left: 1px solid var(--border); display: flex; flex-direction: column; gap: 22px; }
+.rail-facts { margin: 0; display: flex; flex-direction: column; gap: 12px; }
+.fact dt, .rail-label { font-size: 10px; text-transform: uppercase; letter-spacing: 1.2px; color: var(--text-muted); margin-bottom: 2px; }
+.fact dd { margin: 0; font-size: 13px; color: var(--text-primary); }
+.rail-linked { display: flex; flex-direction: column; gap: 6px; }
+.rail-label { margin-bottom: 4px; }
+.entity-group { display: flex; flex-direction: column; gap: 6px; }
+.linked-entity { display: flex; align-items: center; gap: 8px; padding: 0; background: none; border: none; cursor: pointer; text-align: left; font-size: 13px; transition: opacity var(--transition-fast); }
 .linked-entity:hover { opacity: 0.7; }
-.entity-sep {
-  color: var(--text-muted); opacity: 0.3;
+.thumb {
+  flex-shrink: 0; width: 20px; height: 20px; border-radius: 50%; background-color: var(--accent-bg); border: 1px solid var(--border);
+  display: inline-flex; align-items: center; justify-content: center; font-size: 8px; color: var(--text-muted);
+}
+@media (max-width: 900px) {
+  .detail-grid { grid-template-columns: minmax(0, 1fr); gap: 24px; }
+  .rail { padding-left: 0; border-left: none; border-top: 1px solid var(--border); padding-top: 16px; }
+}
+@media (max-width: 600px) {
+  .entity-detail { --pad-x: 16px; }
+  .banner-text { margin-left: 8px; }
 }
 
-/* Metadata bar */
-.metadata-bar {
-  display: flex; justify-content: center;
-  gap: 40px; margin-bottom: 28px;
-  font-size: 11px;
-}
-.meta-item { text-align: center; }
-.meta-label {
-  display: block;
-  font-family: var(--font-display);
-  font-size: 9px; text-transform: uppercase;
-  letter-spacing: 1px; color: var(--accent);
-  margin-bottom: 3px;
-}
-.meta-value { color: var(--text-secondary); font-size: 12px; }
-
-/* Body transition */
-.body-divider {
-  height: 1px; margin-bottom: 24px;
-  background: linear-gradient(90deg, rgba(208, 152, 92, 0.3), transparent 70%);
-}
-
-.npc-stat-block { margin-top: 32px; }
+/* Stat blocks lose their card look on this page */
+.flat-stats { margin-bottom: 24px; }
+.flat-stats :deep(header) { display: none; }
+.flat-stats.encounter-stat-block { padding: 0; border: none; background: none; }
+.flat-stats :deep(.stats) { display: flex; flex-wrap: wrap; gap: 6px 28px; border: none; background: none; }
+.flat-stats :deep(.stats > div) { padding: 0; background: none; }
+.flat-stats :deep(.stats dt) { font-size: 10px; text-transform: uppercase; letter-spacing: 1.2px; color: var(--text-muted); }
+.flat-stats :deep(.stats dd) { font-size: 20px; }
+.npc-stat-block { margin-top: 32px; margin-bottom: 0; }
 
 /* Body content */
 .body-content {
@@ -429,6 +424,7 @@ async function confirmDelete() {
   position: relative;
   border-bottom: none;
 }
+.body-content :deep(.wikilink-body h2:first-child) { margin-top: 0; }
 .body-content :deep(.wikilink-body h2)::after {
   content: '';
   position: absolute; bottom: 0; left: 0; right: 0;
@@ -458,7 +454,7 @@ async function confirmDelete() {
 }
 .body-content :deep(.wikilink-body li) { margin-bottom: 4px; }
 
-/* Section headers (reused for attachments) */
+/* Section headers (art panel, attachments) */
 .section-header {
   font-family: var(--font-display);
   font-size: 18px; font-weight: 400;

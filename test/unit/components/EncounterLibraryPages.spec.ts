@@ -43,7 +43,7 @@ describe('encounter library pages', () => {
       useRouter: () => ({ push }),
       useEntityColor: () => computed(() => ({ color: 'red', bg: 'navy' })),
       useAsyncData: () => asyncData,
-      useWikilinks: () => ({ groupedEntities: ref([]), entityLinkColor: vi.fn(), openEntity: vi.fn() }),
+      useWikilinks: () => ({ resolvedEntities: ref({}), groupedEntities: ref([]), entityLinkColor: vi.fn(), openEntity: vi.fn() }),
       push,
     }
   }
