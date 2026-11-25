@@ -35,7 +35,7 @@ onMounted(() => {
     timer = setTimeout(refresh, 100) // coalesce bursts
   }
 })
-onBeforeUnmount(() => es?.close())
+onBeforeUnmount(() => { es?.close(); clearTimeout(timer) })
 </script>
 
 <template>
@@ -59,19 +59,19 @@ onBeforeUnmount(() => es?.close())
 
 <style scoped>
 .table { position: fixed; inset: 0; overflow: hidden; background: #0d0d12; color: #e8e4dc; font-family: var(--font-body, sans-serif); }
-.layer { position: absolute; inset: 0; background-size: cover; background-position: center; opacity: 0; transition: opacity 1s; }
-.layer.show { opacity: 1; }
-.vignette { position: absolute; inset: 0; pointer-events: none; transition: opacity 1s;
+.layer { position: absolute; inset: 0; background-size: cover; background-position: center; opacity: 0; transition: opacity 1s 1s; }
+.layer.show { opacity: 1; z-index: 1; transition: opacity 1s; }
+.vignette { z-index: 2; position: absolute; inset: 0; pointer-events: none; transition: opacity 1s;
   background: radial-gradient(ellipse at center, transparent 40%, rgba(200, 80, 96, .85) 130%); }
 .pips { display: flex; }
-.fear { position: absolute; top: 2vw; left: 0; right: 0; justify-content: center; gap: 1.2vw; }
+.fear { z-index: 2; position: absolute; top: 2vw; left: 0; right: 0; justify-content: center; gap: 1.2vw; }
 .pip { width: 3vw; height: 3vw; border-radius: 50%; border: 2px solid #c85060; background: rgba(0, 0, 0, .35); transition: all .4s; }
 .pip.on { background: #c85060; box-shadow: 0 0 2vw #c85060; }
 .pip.sm { width: 1.6vw; height: 1.6vw; border-color: #c9a15a; box-shadow: none; }
 .pip.sm.on { background: #c9a15a; }
 .pips.sm { gap: .5vw; }
-.countdowns { position: absolute; left: 0; bottom: 0; padding: 6vw 4vw 3vw 3vw;
+.countdowns { z-index: 2; position: absolute; left: 0; bottom: 0; padding: 6vw 4vw 3vw 3vw;
   background: radial-gradient(ellipse at bottom left, rgba(0, 0, 0, .65), transparent 70%); }
 .row { display: flex; align-items: center; gap: 1.5vw; font-size: 2vw; padding: .6vw 0; color: #c9a15a; text-shadow: 0 0 .8vw #000, 0 0 .3vw #000; }
-@media (prefers-reduced-motion: reduce) { .layer, .vignette, .pip { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .layer, .layer.show, .vignette, .pip { transition: none; } }
 </style>
