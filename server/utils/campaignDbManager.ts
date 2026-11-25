@@ -23,7 +23,7 @@ export function getCampaignDb(slug: string): Database {
   const db = new Proxy(raw, {
     get(target, prop, receiver) {
       const value = Reflect.get(target, prop, receiver)
-      if (typeof value !== 'function' || typeof prop !== 'string' || !/^(add|update|tick|reset|delete|create|sync|ensure|start|end|set)/.test(prop)) return value
+      if (typeof value !== 'function' || typeof prop !== 'string' || !/^(add|update|tick|reset|delete|create|sync|ensure|start|end|set|clear)/.test(prop)) return value
       return (...args: unknown[]) => {
         const result = value.apply(target, args)
         tableEvents.emit(slug)
