@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { Plus, Search } from '@lucide/vue'
 import { isEncounterEntityType } from '~/utils/encounter'
+import { stripBackground } from '~/utils/tokenCrop'
+import { tokenInitials } from '~/utils/tokenInitials'
 
 const route = useRoute()
 const api = useApi()
@@ -73,6 +75,41 @@ function getSubtitle(data: Record<string, unknown>): string {
   return parts.join(' · ')
 }
 
+const isArtType = entityType === 'adversary' || entityType === 'npc'
+
+const rosterEl = ref<HTMLElement | null>(null)
+const strip = ref({ w: 0, h: 0 })
+let ro: ResizeObserver | undefined
+function measureStrip() {
+  const el = rosterEl.value?.querySelector<HTMLElement>('.art-strip')
+  if (el) strip.value = { w: el.clientWidth, h: el.clientHeight }
+}
+onMounted(() => {
+  ro = new ResizeObserver(measureStrip)
+  if (rosterEl.value) ro.observe(rosterEl.value)
+  measureStrip()
+})
+onBeforeUnmount(() => ro?.disconnect())
+
+function artStyle(slug: string) {
+  const t = tokens.value[slug]
+  if (!t?.url) return {}
+  const bg = strip.value.w && strip.value.h ? stripBackground(t.crop, strip.value.w, strip.value.h) : { backgroundSize: 'cover', backgroundPosition: 'center 25%' }
+  return { backgroundImage: `url("${t.url}")`, ...bg }
+}
+
+function artChip(data: Record<string, unknown>): string {
+  if (entityType === 'adversary') return data.role ? String(data.role) : ''
+  return data.combatRole ? `NPC · ${data.combatRole}` : ''
+}
+
+function artMeta(data: Record<string, unknown>): string {
+  const parts = entityType === 'adversary'
+    ? [data.tier !== undefined && `Tier ${data.tier}`, data.difficulty !== undefined && `Difficulty ${data.difficulty}`, data.maxHp !== undefined && `${data.maxHp} HP`]
+    : [data.location, data.disposition]
+  return parts.filter(Boolean).join(' · ')
+}
+
 function stripWikilinks(text: string): string {
   return text.replace(/\[\[([^\]|]+\|)?([^\]]+)\]\]/g, '$2')
 }
@@ -115,19 +152,31 @@ function getExcerpt(body?: string): string {
       </NuxtLink>
     </div>
 
-    <div v-if="filteredEntities.length" class="entity-roster">
+    <div v-if="filteredEntities.length" ref="rosterEl" class="entity-roster">
       <NuxtLink
         v-for="e in filteredEntities"
         :key="e.slug"
         :to="`/world/${entityType}/${e.slug}`"
         class="roster-entry"
-        :class="{ 'has-thumb': entityType === 'scene' || entityType === 'adversary' || entityType === 'npc' }"
+        :class="{ 'has-thumb': entityType === 'scene', 'art-entry': isArtType }"
       >
         <div v-if="entityType === 'scene'" class="roster-thumb">
           <img v-if="e.image" :src="e.image" alt="" loading="lazy" />
         </div>
-        <TokenAvatar v-if="entityType === 'adversary' || entityType === 'npc'" :image="tokens[e.slug]" :size="44" side="adversary"><span class="token-spacer" /></TokenAvatar>
-        <div class="roster-body">
+        <template v-if="isArtType">
+          <div class="art-strip" :class="{ 'no-art': !tokens[e.slug]?.url }" :style="artStyle(e.slug)">
+            <span v-if="!tokens[e.slug]?.url" class="art-initials">{{ tokenInitials(String(e.data.name ?? e.slug)) }}</span>
+          </div>
+          <div class="art-text">
+            <div class="art-top">
+              <span class="art-name">{{ e.data.name }}</span>
+              <span v-if="artChip(e.data)" class="art-chip" :class="{ 'art-chip-accent': entityType === 'npc' }">{{ artChip(e.data) }}</span>
+            </div>
+            <div v-if="artMeta(e.data)" class="art-meta">{{ artMeta(e.data) }}</div>
+            <div v-if="getExcerpt(e.body)" class="art-excerpt">{{ getExcerpt(e.body) }}</div>
+          </div>
+        </template>
+        <div v-else class="roster-body">
         <div class="roster-top">
           <span class="roster-name">{{ e.data.name }}</span>
           <span v-if="e.data.status" class="roster-status" :class="`status-${e.data.status}`">{{ e.data.status }}</span>
@@ -171,7 +220,29 @@ function getExcerpt(body?: string): string {
   background: linear-gradient(90deg, rgba(208, 152, 92, 0.2), transparent 80%);
 }
 .roster-entry:hover { background: var(--accent-bg); text-decoration: none; }
-.token-spacer { flex: 0 0 44px; }
+.roster-entry.art-entry { --art-row-h: 144px; min-height: var(--art-row-h); padding: 0 8px; overflow: hidden; justify-content: center; }
+.art-strip {
+  position: absolute; left: 0; top: 0; bottom: 0; width: calc(var(--art-row-h) * 3.6);
+  background-size: cover; background-repeat: no-repeat;
+  -webkit-mask-image: linear-gradient(to right, #000 35%, transparent);
+  mask-image: linear-gradient(to right, #000 35%, transparent);
+}
+.art-strip.no-art { background-color: var(--accent-bg); }
+.art-initials { position: absolute; left: 30%; top: 50%; transform: translate(-50%, -50%); font-family: var(--font-display); font-size: 56px; line-height: 1; color: var(--text-muted); }
+.art-text { position: relative; margin-left: calc(var(--art-row-h) * 2.7); padding: 14px 0; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.art-top { display: flex; align-items: baseline; gap: 10px; min-width: 0; }
+.art-name { font-family: var(--font-display); font-size: 19px; font-weight: 400; color: var(--text-primary); }
+.art-chip {
+  font-size: 10px; padding: 1px 7px; border: 1px solid var(--border); border-radius: 999px;
+  color: var(--text-secondary); white-space: nowrap; flex-shrink: 0;
+}
+.art-chip-accent { color: var(--accent); border-color: rgba(208, 152, 92, 0.35); }
+@media (max-width: 600px) {
+  .art-strip { width: 45%; }
+  .art-text { margin-left: 32%; }
+}
+.art-meta { font-size: 12px; color: var(--accent); }
+.art-excerpt { font-size: 12px; color: var(--text-secondary); display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .roster-body { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .roster-entry.has-thumb { flex-direction: row; align-items: center; gap: 16px; }
 .roster-thumb {

@@ -37,3 +37,21 @@ export function panCrop(crop: TokenCrop, dxPx: number, dyPx: number, framePx: nu
   const { kx, ky } = scale(crop)
   return clampCrop({ ...crop, x: crop.x - dxPx / (kx * framePx), y: crop.y - dyPx / (ky * framePx) })
 }
+
+/**
+ * Background for a wide strip showing the token's face: the disc is ~75% of the strip height, the crop centre sits
+ * at 30% across / 50% down, clamped so the image always covers. Null crop: cover, high (faces sit high in portraits).
+ */
+export function stripBackground(crop: TokenCrop | null, stripW: number, stripH: number): { backgroundSize: string; backgroundPosition: string } {
+  if (!crop) return { backgroundSize: 'cover', backgroundPosition: 'center 25%' }
+  const { x, y } = clampCrop(crop)
+  const k = scale(crop).ky
+  let imgH = stripH / 0.75 * k
+  let imgW = imgH * crop.aspect
+  const up = Math.max(stripW / imgW, stripH / imgH, 1)
+  imgW *= up
+  imgH *= up
+  const left = Math.min(0, Math.max(stripW - imgW, 0.3 * stripW - x * imgW))
+  const top = Math.min(0, Math.max(stripH - imgH, 0.5 * stripH - y * imgH))
+  return { backgroundSize: `${imgW}px ${imgH}px`, backgroundPosition: `${left}px ${top}px` }
+}

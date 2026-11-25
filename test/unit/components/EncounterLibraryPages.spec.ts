@@ -103,7 +103,7 @@ describe('encounter library pages', () => {
     await wrapper.get('.search-input').setValue('solo')
     expect(wrapper.findAll('.roster-entry')).toHaveLength(1)
     expect(wrapper.get('.roster-entry').text()).toContain('Champion')
-    expect(wrapper.get('.roster-subtitle').text()).toContain('Tier 2')
+    expect(wrapper.get('.art-meta').text()).toContain('Tier 2')
     await wrapper.get('.search-input').setValue('no match')
     expect(wrapper.text()).toContain('No adversaries match your search.')
   })
