@@ -5,6 +5,7 @@ import type {
   Countdown,
   CountdownScope,
   CountdownType,
+  TableVisibility,
   DeathMoveRecord,
   DeathMoveType,
   FollowUp,
@@ -167,6 +168,8 @@ export interface ThreadScene {
   sceneSlug: string
 }
 
+export type TableImageOwnerType = 'scene' | 'scene_combat' | 'session' | 'campaign'
+
 export interface Database {
   close(): void
   ai: AiDatabase
@@ -214,8 +217,14 @@ export interface Database {
   listCountdowns(sessionId: number, activeSceneSlug?: string | null): Countdown[]
   tickCountdown(id: number, amount?: number): { countdown: Countdown; completed: boolean }
   resetCountdown(id: number): Countdown
-  updateCountdown(id: number, updates: { label?: string; current?: number; max?: number; active?: boolean }): Countdown
+  updateCountdown(id: number, updates: { label?: string; current?: number; max?: number; active?: boolean; tableVisibility?: TableVisibility }): Countdown
   deleteCountdown(id: number): void
+
+  getTableImage(type: TableImageOwnerType, ref: string): string | null
+  /** Returns the replaced filename (or null) so the caller can delete the old file. */
+  setTableImage(type: TableImageOwnerType, ref: string, filename: string): string | null
+  /** Returns the cleared filename (or null) so the caller can delete the file. */
+  clearTableImage(type: TableImageOwnerType, ref: string): string | null
 
   addSpotlight(sessionId: number, input: { actorType: SpotlightActorType; actorRef?: string | null; actorName: string }): SpotlightEntry
   listSpotlight(sessionId: number, limit?: number): SpotlightEntry[]
@@ -358,6 +367,7 @@ export function createDatabase(dbPath: string): Database {
   try { sqlite.exec('ALTER TABLE combatants ADD COLUMN threshold_major INTEGER NOT NULL DEFAULT 0') } catch {}
   try { sqlite.exec('ALTER TABLE combatants ADD COLUMN threshold_severe INTEGER NOT NULL DEFAULT 0') } catch {}
   try { sqlite.exec('ALTER TABLE combatants ADD COLUMN pc_slug TEXT') } catch {}
+  try { sqlite.exec("ALTER TABLE countdowns ADD COLUMN table_visibility TEXT NOT NULL DEFAULT 'hidden'") } catch {}
   const combatantColsBeforeHope = sqlite.prepare('PRAGMA table_info(combatants)').all() as Array<{ name: string }>
   const addedCurrentHope = !combatantColsBeforeHope.some(column => column.name === 'current_hope')
   if (addedCurrentHope) sqlite.exec('ALTER TABLE combatants ADD COLUMN current_hope INTEGER NOT NULL DEFAULT 0')
@@ -523,8 +533,16 @@ export function createDatabase(dbPath: string): Database {
       create_follow_up INTEGER NOT NULL DEFAULT 0,
       completed_count INTEGER NOT NULL DEFAULT 0,
       active INTEGER NOT NULL DEFAULT 1,
+      table_visibility TEXT NOT NULL DEFAULT 'hidden',
       created_at TEXT NOT NULL DEFAULT (datetime('now')),
       updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS table_images (
+      owner_type TEXT NOT NULL,
+      owner_ref TEXT NOT NULL,
+      filename TEXT NOT NULL,
+      PRIMARY KEY (owner_type, owner_ref)
     );
 
     CREATE TABLE IF NOT EXISTS spotlight_history (
@@ -719,6 +737,7 @@ export function createDatabase(dbPath: string): Database {
       createFollowUp: Boolean(row.create_follow_up),
       completedCount: row.completed_count as number,
       active: Boolean(row.active),
+      tableVisibility: row.table_visibility as TableVisibility,
       createdAt: row.created_at as string,
       updatedAt: row.updated_at as string,
     }
@@ -1272,6 +1291,7 @@ export function createDatabase(dbPath: string): Database {
       if (updates.max !== undefined) { sets.push('max = ?'); values.push(Math.max(1, Math.trunc(updates.max))) }
       if (updates.current !== undefined) { sets.push('current = ?'); values.push(clampInt(updates.current, 0, updates.max ?? countdown.max)) }
       if (updates.active !== undefined) { sets.push('active = ?'); values.push(updates.active ? 1 : 0) }
+      if (updates.tableVisibility !== undefined) { sets.push('table_visibility = ?'); values.push(updates.tableVisibility) }
       if (sets.length) {
         sets.push("updated_at = datetime('now')")
         values.push(id)
@@ -1282,6 +1302,23 @@ export function createDatabase(dbPath: string): Database {
 
     deleteCountdown(id) {
       sqlite.prepare('DELETE FROM countdowns WHERE id = ?').run(id)
+    },
+
+    getTableImage(type, ref) {
+      const row = sqlite.prepare('SELECT filename FROM table_images WHERE owner_type = ? AND owner_ref = ?').get(type, ref) as { filename: string } | undefined
+      return row?.filename ?? null
+    },
+
+    setTableImage(type, ref, filename) {
+      const previous = db.getTableImage(type, ref)
+      sqlite.prepare('INSERT OR REPLACE INTO table_images (owner_type, owner_ref, filename) VALUES (?, ?, ?)').run(type, ref, filename)
+      return previous
+    },
+
+    clearTableImage(type, ref) {
+      const previous = db.getTableImage(type, ref)
+      sqlite.prepare('DELETE FROM table_images WHERE owner_type = ? AND owner_ref = ?').run(type, ref)
+      return previous
     },
 
     addSpotlight(sessionId, { actorType, actorRef, actorName }) {

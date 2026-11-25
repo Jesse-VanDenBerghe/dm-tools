@@ -21,6 +21,8 @@ export interface FollowUp {
 export const COUNTDOWN_TYPES = ['standard', 'dynamic', 'looping', 'increasing', 'decreasing'] as const
 export type CountdownType = typeof COUNTDOWN_TYPES[number]
 export type CountdownScope = 'session' | 'campaign' | 'scene'
+export const TABLE_VISIBILITIES = ['hidden', 'mystery', 'shown'] as const
+export type TableVisibility = typeof TABLE_VISIBILITIES[number]
 
 export interface Countdown {
   id: number
@@ -34,6 +36,7 @@ export interface Countdown {
   createFollowUp: boolean
   completedCount: number
   active: boolean
+  tableVisibility: TableVisibility
   createdAt: string
   updatedAt: string
 }

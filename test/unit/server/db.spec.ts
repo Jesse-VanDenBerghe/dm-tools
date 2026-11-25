@@ -943,4 +943,26 @@ describe('Database', () => {
       expect(entities[0].entitySlug).toBe('mira')
     })
   })
+
+  describe('table images', () => {
+    it('sets, replaces and clears', () => {
+      expect(db.getTableImage('scene', 'a')).toBeNull()
+      expect(db.setTableImage('scene', 'a', 'one.png')).toBeNull()
+      expect(db.setTableImage('scene', 'a', 'two.png')).toBe('one.png')
+      expect(db.getTableImage('scene', 'a')).toBe('two.png')
+      expect(db.getTableImage('scene_combat', 'a')).toBeNull()
+      expect(db.clearTableImage('scene', 'a')).toBe('two.png')
+      expect(db.getTableImage('scene', 'a')).toBeNull()
+      expect(db.clearTableImage('scene', 'a')).toBeNull()
+    })
+  })
+
+  describe('countdown table visibility', () => {
+    it('defaults to hidden and can be updated', () => {
+      const session = db.createSession({ vaultSessionSlug: 'session-001', phase: 'prep' })
+      const c = db.createCountdown(session.id, { label: 'X', type: 'standard', scope: 'session', max: 4 })
+      expect(c.tableVisibility).toBe('hidden')
+      expect(db.updateCountdown(c.id, { tableVisibility: 'mystery' }).tableVisibility).toBe('mystery')
+    })
+  })
 })
