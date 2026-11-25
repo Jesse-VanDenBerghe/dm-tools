@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Play, Pencil, ScrollText, BookOpen, Plus, ArrowRight, ArrowLeft } from '@lucide/vue'
+import { Play, Pencil, ScrollText, BookOpen, Plus, ArrowRight, ArrowLeft, Trash2 } from '@lucide/vue'
 import type { Session } from '~/server/utils/db'
 
 type TimelineSession = Session & {
@@ -103,6 +103,14 @@ async function createSession() {
   }
 }
 
+const confirmingDelete = ref(false)
+async function deleteSession(s: Session) {
+  await api.del(`/api/sessions/${s.id}`)
+  confirmingDelete.value = false
+  selectedId.value = null
+  refresh()
+}
+
 async function setPhase(s: Session, to: 'ready' | 'prep') {
   await api.post(`/api/sessions/${s.id}/mark-${to}`, {})
   refresh()
@@ -127,7 +135,7 @@ async function commitEdit(s: Session) {
   refresh()
 }
 
-watch(() => selected.value?.id, () => { editing.value = false })
+watch(() => selected.value?.id, () => { editing.value = false; confirmingDelete.value = false })
 
 // ← / → step through the timeline.
 function onKey(e: KeyboardEvent) {
@@ -235,6 +243,13 @@ const canMove = (s: Session, delta: -1 | 1) => {
         <template v-if="selected.phase === 'prep' || selected.phase === 'ready'">
           <button class="link-btn" :disabled="!canMove(selected, -1)" aria-label="Move earlier" @click="move(selected, -1)"><ArrowLeft :size="12" /> Earlier</button>
           <button class="link-btn" :disabled="!canMove(selected, 1)" aria-label="Move later" @click="move(selected, 1)">Later <ArrowRight :size="12" /></button>
+          <span class="spacer" />
+          <template v-if="confirmingDelete">
+            <span class="confirm-text">Delete this session and its prep?</span>
+            <button class="link-btn danger" @click="deleteSession(selected)">Delete</button>
+            <button class="link-btn" @click="confirmingDelete = false">Cancel</button>
+          </template>
+          <button v-else class="link-btn" @click="confirmingDelete = true"><Trash2 :size="12" /> Delete</button>
         </template>
       </div>
 
@@ -450,6 +465,10 @@ const canMove = (s: Session, delta: -1 | 1) => {
 }
 .link-btn:hover:not(:disabled) { color: var(--accent); }
 .link-btn:disabled { color: var(--text-muted); cursor: default; }
+.link-btn.danger { color: var(--red); }
+.link-btn.danger:hover { color: var(--red); text-decoration: underline; }
+.spacer { flex: 1; }
+.confirm-text { font-size: 12px; color: var(--text-secondary); }
 
 .columns {
   display: grid;

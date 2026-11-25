@@ -13,6 +13,20 @@ describe('Database', () => {
   })
 
   describe('sessions table', () => {
+    it('deleteSession removes the session and its dependent rows', () => {
+      const s = db.createSession()
+      const keep = db.createSession()
+      db.addTimelineEvent(s.id, { eventType: 'note', content: 'x' })
+      db.addTimelineEvent(keep.id, { eventType: 'note', content: 'y' })
+      db.ensureCombatState(s.id, 2)
+      db.createCountdown(s.id, { label: 'Doom', type: 'standard', scope: 'session', max: 4 })
+      db.deleteSession(s.id)
+      expect(db.getSession(s.id)).toBeUndefined()
+      expect(db.getTimelineEvents(s.id)).toEqual([])
+      expect(db.getCombatState(s.id)).toBeUndefined()
+      expect(db.getTimelineEvents(keep.id)).toHaveLength(1)
+    })
+
     it('creates a session', () => {
       const result = db.createSession({ vaultSessionSlug: 'session-001', phase: 'prep' })
       expect(result.id).toBeDefined()

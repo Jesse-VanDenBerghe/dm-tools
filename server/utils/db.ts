@@ -177,6 +177,7 @@ export interface Database {
   createSession(input?: { vaultSessionSlug?: string; phase?: string }): Session
   getSession(id: number): Session | undefined
   updateSessionPhase(id: number, phase: string): void
+  deleteSession(id: number): void
   startSession(id: number): Session
   reorderSessions(orderedIds: number[]): void
   updateSessionTitle(id: number, title: string | null): void
@@ -937,6 +938,16 @@ export function createDatabase(dbPath: string): Database {
 
     updateSessionPhase(id, phase) {
       sqlite.prepare('UPDATE sessions SET phase = ? WHERE id = ?').run(phase, id)
+    },
+
+    deleteSession(id) {
+      // These tables reference sessions without ON DELETE CASCADE; the rest cascade.
+      sqlite.transaction(() => {
+        for (const table of ['combatants', 'combat_state', 'timeline_events', 'thread_developments']) {
+          sqlite.prepare(`DELETE FROM ${table} WHERE session_id = ?`).run(id)
+        }
+        sqlite.prepare('DELETE FROM sessions WHERE id = ?').run(id)
+      })()
     },
 
     startSession(id) {
