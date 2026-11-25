@@ -4,8 +4,8 @@ definePageMeta({ layout: false })
 const id = useRoute().params.id
 const { data, refresh } = await useFetch<{
   fear: number
-  countdowns: { id: number; label: string; current: number; max: number }[]
-  party: { id: number; name: string; hp: number; maxHp: number; stress: number; maxStress: number; hope: number }[]
+  image: string | null
+  countdowns: { id: number; label: string | null; current: number; max: number; visibility: 'mystery' | 'shown' }[]
 }>(`/api/table/${id}/state`)
 
 let es: EventSource | undefined
@@ -31,15 +31,8 @@ onBeforeUnmount(() => es?.close())
     <section v-if="data.countdowns.length">
       <h2>Countdowns</h2>
       <div v-for="c in data.countdowns" :key="c.id" class="row">
-        <span>{{ c.label }}</span>
+        <span>{{ c.label ?? '???' }}</span>
         <span class="pips"><span v-for="i in c.max" :key="i" class="pip sm" :class="{ on: i <= c.current }" /></span>
-      </div>
-    </section>
-    <section v-if="data.party.length">
-      <h2>Party</h2>
-      <div v-for="p in data.party" :key="p.id" class="row">
-        <span>{{ p.name }}</span>
-        <span>HP {{ p.hp }}/{{ p.maxHp }} · Stress {{ p.stress }}/{{ p.maxStress }} · Hope {{ p.hope }}</span>
       </div>
     </section>
   </div>

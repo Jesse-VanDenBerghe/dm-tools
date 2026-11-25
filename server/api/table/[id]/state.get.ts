@@ -1,4 +1,5 @@
 import type { Database } from '~/server/utils/db'
+import { resolveTableImage } from '~/server/utils/tableImage'
 
 // Player-safe snapshot: only what the table is allowed to see.
 export default defineEventHandler((event) => {
@@ -7,13 +8,13 @@ export default defineEventHandler((event) => {
   if (!Number.isInteger(sessionId)) throw createError({ statusCode: 400, statusMessage: 'Invalid session id' })
 
   const state = db.getCombatState(sessionId)
+  const sceneSlug = db.getActiveSceneSlug(sessionId)
+  const file = resolveTableImage({ combatActive: !!state?.active, sceneSlug, sessionId, lookup: (t, r) => db.getTableImage(t, r) })
   return {
     fear: db.getCampaignFear() ?? state?.fear ?? 0,
-    countdowns: db.listCountdowns(sessionId, db.getActiveSceneSlug(sessionId))
-      .filter(c => c.active)
-      .map(({ id, label, current, max }) => ({ id, label, current, max })),
-    party: db.getCombatants(sessionId)
-      .filter(c => c.isPlayer)
-      .map(c => ({ id: c.id, name: c.name, hp: c.currentHp, maxHp: c.maxHp, stress: c.currentStress, maxStress: c.maxStress, hope: c.currentHope })),
+    image: file ? `/api/table/images/${file}` : null,
+    countdowns: db.listCountdowns(sessionId, sceneSlug)
+      .filter(c => c.active && c.tableVisibility !== 'hidden')
+      .map(c => ({ id: c.id, label: c.tableVisibility === 'mystery' ? null : c.label, current: c.current, max: c.max, visibility: c.tableVisibility })),
   }
 })
