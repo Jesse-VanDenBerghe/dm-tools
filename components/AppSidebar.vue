@@ -65,7 +65,6 @@ const { data: partyPcs, refresh: refreshParty } = await useAsyncData('sidebar-pa
 
 const route = useRoute()
 const worldActive = computed(() => worldNavItems.some(i => route.path.startsWith(i.to)))
-const runningSessionView = computed(() => /^\/sessions\/\d+\/run\/?$/.test(route.path))
 const addPcPath = computed(() => /^\/sessions\/\d+\/(prep|run)\/?$/.test(route.path)
   ? `/world/pc/new?returnTo=${encodeURIComponent(route.fullPath)}`
   : '/world/pc/new')
@@ -127,22 +126,20 @@ watch(() => settings.value.active_campaign_id, (id) => {
           Party
           <NuxtLink :to="addPcPath" class="section-new-btn">Add PC</NuxtLink>
         </div>
-        <template v-if="!runningSessionView">
-          <NuxtLink
-            v-for="pc in partyPcs"
-            :key="pc.slug"
-            :to="`/world/pc/${pc.slug}`"
-            class="sidebar-item sidebar-item--nested"
-          >
-            <TokenAvatar :image="pcTokens[pc.slug]" :size="20" side="pc">
-              <UserRound :size="16" class="sidebar-icon" :style="{ color: 'var(--entity-pc)' }" />
-            </TokenAvatar>
-            <span class="sidebar-label">
-              {{ pc.data.name ?? pc.slug }}
-              <span v-if="pc.data.class" class="pc-class">{{ pc.data.class }}</span>
-            </span>
-          </NuxtLink>
-        </template>
+        <NuxtLink
+          v-for="pc in partyPcs"
+          :key="pc.slug"
+          :to="`/world/pc/${pc.slug}`"
+          class="sidebar-item sidebar-item--nested"
+        >
+          <TokenAvatar :image="pcTokens[pc.slug]" :size="20" side="pc">
+            <UserRound :size="16" class="sidebar-icon" :style="{ color: 'var(--entity-pc)' }" />
+          </TokenAvatar>
+          <span class="sidebar-label">
+            {{ pc.data.name ?? pc.slug }}
+            <span v-if="pc.data.class" class="pc-class">{{ pc.data.class }}</span>
+          </span>
+        </NuxtLink>
       </template>
 
       <template v-if="!collapsed">
