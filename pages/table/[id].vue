@@ -50,7 +50,7 @@ onBeforeUnmount(() => es?.close())
       <div v-for="c in data.countdowns" :key="c.id" class="row">
         <span>{{ c.visibility === 'mystery' ? '?' : (c.label ?? '???') }}</span>
         <span class="pips sm">
-          <span v-for="i in c.max" :key="i" class="pip sm" :class="{ on: c.visibility !== 'mystery' && i <= c.current }" />
+          <span v-for="i in c.max" :key="i" class="pip sm" :class="{ on: i <= c.current }" />
         </span>
       </div>
     </div>

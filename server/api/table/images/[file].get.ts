@@ -10,5 +10,7 @@ export default defineEventHandler((event) => {
   const path = join(tableImagesDir(event.context.campaign.slug), file)
   if (!existsSync(path)) throw createError({ statusCode: 404, statusMessage: 'Not found' })
   setHeader(event, 'Content-Type', MIME[extname(file)])
+  setHeader(event, 'Cache-Control', 'public, max-age=31536000, immutable')
+  setHeader(event, 'X-Content-Type-Options', 'nosniff')
   return sendStream(event, createReadStream(path))
 })
