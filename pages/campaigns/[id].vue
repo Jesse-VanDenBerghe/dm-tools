@@ -18,6 +18,11 @@ const { data: campaign, refresh } = await useAsyncData(`campaign-${id}`, () =>
   api.get<CampaignDetail>(`/api/campaigns/${id}`)
 )
 
+const { data: settings } = await useAsyncData('campaign-active', () =>
+  api.get<{ active_campaign_id?: string }>('/api/settings')
+)
+const isActive = computed(() => settings.value?.active_campaign_id === String(id))
+
 const name = ref('')
 const vaultSubPath = ref('')
 const entityPaths = ref<Record<string, string>>({})
@@ -118,6 +123,12 @@ async function save() {
             <input v-model="entityPaths[type as string]" />
           </div>
         </div>
+      </section>
+
+      <section class="detail-section">
+        <h2>Table Image</h2>
+        <TableImageDrop v-if="isActive" owner-type="campaign" owner-ref="default" label="Default table image" />
+        <p v-else class="section-desc">The default table image can be set while this campaign is the active one.</p>
       </section>
 
       <div class="actions">
