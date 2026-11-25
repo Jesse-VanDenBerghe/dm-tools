@@ -15,9 +15,11 @@ export default defineEventHandler(async (event) => {
       statusMessage: `Entity not found: ${type}/${slug}`,
     })
   }
+  const db = event.context.db as Database
   if (type === 'scene') {
-    const db = event.context.db as Database
     for (const owner of ['scene', 'scene_combat'] as const) removeTableImage(db, event.context.campaign.slug, owner, slug)
+  } else if (type === 'adversary' || type === 'pc') {
+    removeTableImage(db, event.context.campaign.slug, type === 'pc' ? 'pc_token' : 'adversary_token', slug)
   }
   return { success: true }
 })

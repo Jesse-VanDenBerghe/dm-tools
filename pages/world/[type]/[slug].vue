@@ -9,6 +9,8 @@ const entityType = route.params.type as string
 const encounterType = computed(() => isEncounterEntityType(entityType) ? entityType : null)
 const slug = route.params.slug as string
 const entityColor = useEntityColor(entityType)
+const tokenOwner = entityType === 'adversary' ? 'adversary_token' : entityType === 'pc' ? 'pc_token' : null
+const tokenImageKey = ref(0) // bumping it remounts the crop control after an upload/remove
 
 const { data: entity, refresh: refreshEntity, error: entityError } = await useAsyncData(`entity-${entityType}-${slug}`, () =>
   api.get<{ data: Record<string, unknown>; body: string; slug: string; obsidianUri?: string }>(`/api/vault/${entityType}/${slug}`)
@@ -196,6 +198,12 @@ async function confirmDelete() {
       />
       <EncounterStatBlock v-if="encounterType" :entity-type="encounterType" :data="entity.data" />
 
+      <div v-if="tokenOwner" class="token-image">
+        <div class="section-header">Token image</div>
+        <TableImageDrop :owner-type="tokenOwner" :owner-ref="slug" label="Token" @change="tokenImageKey++" />
+        <TokenImageCrop :key="tokenImageKey" :owner-type="tokenOwner" :owner-ref="slug" />
+      </div>
+
       <!-- Linked entities -->
       <div v-if="groupedEntities.length" class="linked-entities">
         <div v-for="group in groupedEntities" :key="group.type" class="entity-group">
@@ -237,6 +245,7 @@ async function confirmDelete() {
 </template>
 
 <style scoped>
+.token-image { display: flex; flex-direction: column; gap: 12px; margin: 16px 0; }
 .entity-detail { padding: 28px 32px; }
 .template-error { color: var(--red); margin-top: 12px; font-size: 12px; }
 

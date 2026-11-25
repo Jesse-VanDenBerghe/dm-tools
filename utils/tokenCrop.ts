@@ -1,0 +1,33 @@
+import type { TokenCrop } from '~/server/utils/db'
+
+/** Image size as multiples of the disc diameter: zoom 1 makes the short side exactly fill the disc. */
+function scale(c: TokenCrop) {
+  return c.aspect >= 1 ? { kx: c.zoom * c.aspect, ky: c.zoom } : { kx: c.zoom, ky: c.zoom / c.aspect }
+}
+
+/** Keep the disc on the image: centre in [1/(2k), 1 - 1/(2k)] per axis (k == 1 pins it to 0.5). */
+export function clampCrop(crop: TokenCrop): TokenCrop {
+  const { kx, ky } = scale(crop)
+  const fit = (v: number, k: number) => Math.min(1 - 1 / (2 * k), Math.max(1 / (2 * k), v))
+  return { ...crop, x: fit(crop.x, kx), y: fit(crop.y, ky) }
+}
+
+export function cropToBackground(crop: TokenCrop | null): { backgroundSize: string; backgroundPosition: string } {
+  if (!crop) return { backgroundSize: 'cover', backgroundPosition: 'center' }
+  const { x, y } = clampCrop(crop)
+  const { kx, ky } = scale(crop)
+  const pos = (v: number, k: number) => Math.abs(1 - k) < 1e-9 ? 50 : (0.5 - v * k) / (1 - k) * 100
+  return {
+    backgroundSize: `${kx * 100}% ${ky * 100}%`,
+    backgroundPosition: `${pos(x, kx)}% ${pos(y, ky)}%`,
+  }
+}
+
+/**
+ * Pointer drag of (dxPx, dyPx) in a frame of framePx (the frame shows the same view as the token).
+ * Convention: the image follows the pointer, so dragging right shows more of the image's left side and x decreases.
+ */
+export function panCrop(crop: TokenCrop, dxPx: number, dyPx: number, framePx: number): TokenCrop {
+  const { kx, ky } = scale(crop)
+  return clampCrop({ ...crop, x: crop.x - dxPx / (kx * framePx), y: crop.y - dyPx / (ky * framePx) })
+}
