@@ -2,7 +2,7 @@ import { unlinkSync } from 'fs'
 import { join } from 'path'
 import type { Database, TableImageOwnerType } from './db'
 
-export const TABLE_IMAGE_OWNER_TYPES = ['scene', 'scene_combat', 'session', 'campaign'] as const
+export const TABLE_IMAGE_OWNER_TYPES = ['scene', 'scene_combat', 'session', 'campaign', 'adversary_token', 'pc_token'] as const
 
 export function tableImagesDir(slug: string): string {
   return join(process.env.DATA_DIR || join(process.cwd(), 'data'), 'images', slug)

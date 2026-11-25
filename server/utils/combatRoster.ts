@@ -26,6 +26,7 @@ export function addReferenceCombatant(db: Database, sessionId: number, reference
     thresholdMajor: reference.thresholdMajor,
     thresholdSevere: reference.thresholdSevere,
     isPlayer: false,
+    ...(reference.sourceEntitySlug ? { sourceSlug: reference.sourceEntitySlug } : {}),
     notes: [statNotes, reference.details].filter(Boolean).join('\n\n'),
     ...(reference.statBlock ? { statBlock: reference.statBlock } : {}),
     features: reference.details ?? '',
@@ -72,6 +73,7 @@ function syncPcCombatants(db: Database, pcs: Awaited<ReturnType<VaultService['li
       thresholdMajor: Number(pc.data.threshold_major) || 0,
       thresholdSevere: Number(pc.data.threshold_severe) || 0,
       pcSlug: pc.slug,
+      sourceSlug: pc.slug,
       currentHope: Number(pc.data.current_hope ?? pc.data.hope) || 0,
     })
   }

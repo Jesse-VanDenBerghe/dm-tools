@@ -58,6 +58,7 @@ export interface Combatant {
   thresholdMajor: number
   thresholdSevere: number
   pcSlug: string | null
+  sourceSlug: string | null
   currentHope: number
   mapX: number | null
   mapY: number | null
@@ -193,7 +194,9 @@ export interface ThreadScene {
   sceneSlug: string
 }
 
-export type TableImageOwnerType = 'scene' | 'scene_combat' | 'session' | 'campaign'
+export type TableImageOwnerType = 'scene' | 'scene_combat' | 'session' | 'campaign' | 'adversary_token' | 'pc_token'
+/** Token picture crop: centre as image fractions, zoom 1..4, aspect = width / height. */
+export interface TokenCrop { x: number; y: number; zoom: number; aspect: number }
 export interface SceneImage { id: number; filename: string; position: number; shown: boolean }
 
 export interface Database {
@@ -219,7 +222,7 @@ export interface Database {
   updateVaultSlug(id: number, slug: string): void
   listSessions(): Session[]
 
-  addCombatant(sessionId: number, input: { name: string; maxHp: number; currentHp: number; maxStress?: number; currentStress?: number; armorSlots?: number; armorSlotsUsed?: number; conditions?: string; notes?: string; isPlayer: boolean; evasion?: number; thresholdMajor?: number; thresholdSevere?: number; pcSlug?: string; currentHope?: number; statBlock?: Record<string, unknown>; features?: string }): Combatant
+  addCombatant(sessionId: number, input: { name: string; maxHp: number; currentHp: number; maxStress?: number; currentStress?: number; armorSlots?: number; armorSlotsUsed?: number; conditions?: string; notes?: string; isPlayer: boolean; evasion?: number; thresholdMajor?: number; thresholdSevere?: number; pcSlug?: string; sourceSlug?: string; currentHope?: number; statBlock?: Record<string, unknown>; features?: string }): Combatant
   getCombatants(sessionId: number): Combatant[]
   getCombatant(id: number): Combatant | undefined
   getActivePcCombatant(pcSlug: string): Combatant | undefined
@@ -264,6 +267,8 @@ export interface Database {
   setTableImage(type: TableImageOwnerType, ref: string, filename: string): string | null
   /** Returns the cleared filename (or null) so the caller can delete the file. */
   clearTableImage(type: TableImageOwnerType, ref: string): string | null
+  getTableImageCrop(type: TableImageOwnerType, ref: string): TokenCrop | null
+  setTableImageCrop(type: TableImageOwnerType, ref: string, crop: TokenCrop | null): void
   listSceneImages(sceneSlug: string): SceneImage[]
   addSceneImage(sceneSlug: string, filename: string): number
   /** Returns the deleted filename (or null) so the caller can delete the file. */
@@ -412,9 +417,12 @@ export function createDatabase(dbPath: string): Database {
   try { sqlite.exec('ALTER TABLE combatants ADD COLUMN threshold_major INTEGER NOT NULL DEFAULT 0') } catch {}
   try { sqlite.exec('ALTER TABLE combatants ADD COLUMN threshold_severe INTEGER NOT NULL DEFAULT 0') } catch {}
   try { sqlite.exec('ALTER TABLE combatants ADD COLUMN pc_slug TEXT') } catch {}
+  try { sqlite.exec('ALTER TABLE combatants ADD COLUMN source_slug TEXT') } catch {}
   try { sqlite.exec("ALTER TABLE countdowns ADD COLUMN table_visibility TEXT NOT NULL DEFAULT 'hidden'") } catch {}
   try { sqlite.exec("ALTER TABLE combatants ADD COLUMN notes TEXT NOT NULL DEFAULT ''") } catch {}
   try { sqlite.exec('ALTER TABLE combatants ADD COLUMN stat_block_json TEXT') } catch {}
+  // Adversaries added before source_slug existed: their stat block stores the entity slug.
+  sqlite.exec("UPDATE combatants SET source_slug = json_extract(stat_block_json, '$.slug') WHERE source_slug IS NULL AND is_player = 0 AND stat_block_json IS NOT NULL")
   try { sqlite.exec('ALTER TABLE combatants ADD COLUMN features TEXT') } catch {}
   try { sqlite.exec('ALTER TABLE combatants ADD COLUMN map_x REAL') } catch {}
   try { sqlite.exec('ALTER TABLE combatants ADD COLUMN map_y REAL') } catch {}
@@ -684,6 +692,7 @@ export function createDatabase(dbPath: string): Database {
     sqlite.exec('ALTER TABLE combat_state ADD COLUMN hope INTEGER NOT NULL DEFAULT 0')
   }
 
+  try { sqlite.exec('ALTER TABLE table_images ADD COLUMN crop_json TEXT') } catch {}
   // Scenes moved from one table_images slot to a gallery; carry the old image over as the first one.
   sqlite.transaction(() => {
     sqlite.exec("INSERT INTO scene_images (scene_slug, filename) SELECT owner_ref, filename FROM table_images WHERE owner_type = 'scene'")
@@ -817,6 +826,7 @@ export function createDatabase(dbPath: string): Database {
       thresholdMajor: (row.threshold_major as number) ?? 0,
       thresholdSevere: (row.threshold_severe as number) ?? 0,
       pcSlug: (row.pc_slug as string) ?? null,
+      sourceSlug: (row.source_slug as string) ?? null,
       currentHope: (row.current_hope as number) ?? 0,
       mapX: (row.map_x as number) ?? null,
       mapY: (row.map_y as number) ?? null,
@@ -1202,9 +1212,9 @@ export function createDatabase(dbPath: string): Database {
       return [...prepRows, ...archiveRows].map(mapSession)
     },
 
-    addCombatant(sessionId, { name, maxHp, currentHp, maxStress, currentStress, armorSlots, armorSlotsUsed, conditions, notes, isPlayer, evasion, thresholdMajor, thresholdSevere, pcSlug, currentHope, statBlock, features }) {
-      const stmt = sqlite.prepare('INSERT INTO combatants (session_id, name, initiative, max_hp, current_hp, max_stress, current_stress, armor_slots, armor_slots_used, conditions, notes, is_player, evasion, threshold_major, threshold_severe, pc_slug, current_hope) VALUES (?, ?, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
-      const result = stmt.run(sessionId, name, maxHp, currentHp, maxStress ?? 0, currentStress ?? 0, armorSlots ?? 0, armorSlotsUsed ?? 0, conditions ?? '', notes ?? '', isPlayer ? 1 : 0, evasion ?? 0, thresholdMajor ?? 0, thresholdSevere ?? 0, pcSlug ?? null, clampInt(currentHope ?? 0, 0, 6))
+    addCombatant(sessionId, { name, maxHp, currentHp, maxStress, currentStress, armorSlots, armorSlotsUsed, conditions, notes, isPlayer, evasion, thresholdMajor, thresholdSevere, pcSlug, sourceSlug, currentHope, statBlock, features }) {
+      const stmt = sqlite.prepare('INSERT INTO combatants (session_id, name, initiative, max_hp, current_hp, max_stress, current_stress, armor_slots, armor_slots_used, conditions, notes, is_player, evasion, threshold_major, threshold_severe, pc_slug, source_slug, current_hope) VALUES (?, ?, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+      const result = stmt.run(sessionId, name, maxHp, currentHp, maxStress ?? 0, currentStress ?? 0, armorSlots ?? 0, armorSlotsUsed ?? 0, conditions ?? '', notes ?? '', isPlayer ? 1 : 0, evasion ?? 0, thresholdMajor ?? 0, thresholdSevere ?? 0, pcSlug ?? null, sourceSlug ?? null, clampInt(currentHope ?? 0, 0, 6))
       if (statBlock !== undefined || features !== undefined) {
         sqlite.prepare('UPDATE combatants SET stat_block_json = ?, features = ? WHERE id = ?').run(statBlock === undefined ? null : JSON.stringify(statBlock), features ?? null, result.lastInsertRowid)
       }
@@ -1606,7 +1616,7 @@ export function createDatabase(dbPath: string): Database {
     setTableImage(type, ref, filename) {
       if (type === 'scene') { db.addSceneImage(ref, filename); return null }
       const previous = db.getTableImage(type, ref)
-      sqlite.prepare('INSERT OR REPLACE INTO table_images (owner_type, owner_ref, filename) VALUES (?, ?, ?)').run(type, ref, filename)
+      sqlite.prepare('INSERT OR REPLACE INTO table_images (owner_type, owner_ref, filename, crop_json) VALUES (?, ?, ?, NULL)').run(type, ref, filename)
       return previous
     },
 
@@ -1614,6 +1624,15 @@ export function createDatabase(dbPath: string): Database {
       const previous = db.getTableImage(type, ref)
       sqlite.prepare('DELETE FROM table_images WHERE owner_type = ? AND owner_ref = ?').run(type, ref)
       return previous
+    },
+
+    getTableImageCrop(type, ref) {
+      const row = sqlite.prepare('SELECT crop_json FROM table_images WHERE owner_type = ? AND owner_ref = ?').get(type, ref) as { crop_json: string | null } | undefined
+      return row?.crop_json ? JSON.parse(row.crop_json) as TokenCrop : null
+    },
+
+    setTableImageCrop(type, ref, crop) {
+      sqlite.prepare('UPDATE table_images SET crop_json = ? WHERE owner_type = ? AND owner_ref = ?').run(crop ? JSON.stringify(crop) : null, type, ref)
     },
 
     listSceneImages(sceneSlug) {

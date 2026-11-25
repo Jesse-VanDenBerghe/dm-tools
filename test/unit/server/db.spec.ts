@@ -1050,6 +1050,19 @@ describe('Database', () => {
   })
 
   describe('table images', () => {
+    it('round-trips a token crop, clears it with null and on a new upload', () => {
+      const crop = { x: 0.4, y: 0.6, zoom: 2, aspect: 1.5 }
+      db.setTableImage('adversary_token', 'whelp', 'a.png')
+      expect(db.getTableImageCrop('adversary_token', 'whelp')).toBeNull()
+      db.setTableImageCrop('adversary_token', 'whelp', crop)
+      expect(db.getTableImageCrop('adversary_token', 'whelp')).toEqual(crop)
+      db.setTableImageCrop('adversary_token', 'whelp', null)
+      expect(db.getTableImageCrop('adversary_token', 'whelp')).toBeNull()
+      db.setTableImageCrop('adversary_token', 'whelp', crop)
+      db.setTableImage('adversary_token', 'whelp', 'b.png')
+      expect(db.getTableImageCrop('adversary_token', 'whelp')).toBeNull()
+    })
+
     it('sets, replaces and clears', () => {
       expect(db.getTableImage('session', 'a')).toBeNull()
       expect(db.setTableImage('session', 'a', 'one.png')).toBeNull()
@@ -1087,11 +1100,28 @@ describe('Database', () => {
       const file = join(mkdtempSync(join(tmpdir(), 'dm-db-')), 'old.db')
       createDatabase(file).close()
       const raw = new BetterSqlite3(file)
-      raw.exec("DROP TABLE scene_images; INSERT INTO table_images VALUES ('scene', 'a', 'old.png')")
+      raw.exec("DROP TABLE scene_images; INSERT INTO table_images (owner_type, owner_ref, filename) VALUES ('scene', 'a', 'old.png')")
       raw.close()
       const migrated = createDatabase(file)
       expect(migrated.listSceneImages('a').map(i => i.filename)).toEqual(['old.png'])
       expect(migrated.getTableImage('scene', 'a')).toBe('old.png')
+      migrated.close()
+    })
+  })
+
+  describe('source_slug backfill', () => {
+    it('fills source_slug for legacy adversaries from their stat block', () => {
+      const file = join(mkdtempSync(join(tmpdir(), 'dm-db-')), 'legacy-slug.db')
+      const first = createDatabase(file)
+      const s = first.createSession()
+      first.close()
+      const raw = new BetterSqlite3(file)
+      raw.exec('ALTER TABLE combatants DROP COLUMN source_slug')
+      raw.prepare("INSERT INTO combatants (session_id, name, is_player, stat_block_json) VALUES (?, 'Ghoul', 0, '{\"slug\":\"ghoul\"}')").run(s.id)
+      raw.prepare("INSERT INTO combatants (session_id, name, is_player) VALUES (?, 'Mira', 1)").run(s.id)
+      raw.close()
+      const migrated = createDatabase(file)
+      expect(migrated.getCombatants(s.id).map(c => c.sourceSlug).sort()).toEqual(['ghoul', null])
       migrated.close()
     })
   })

@@ -43,7 +43,7 @@ describe('hit-test and targeting', () => {
   })
 })
 
-const base = { sessionId: 1, maxHp: 6, currentHp: 6, maxStress: 3, currentStress: 0, armorSlots: 0, armorSlotsUsed: 0, conditions: '', notes: '', evasion: 10, thresholdMajor: 5, thresholdSevere: 10, pcSlug: null, currentHope: 0 }
+const base = { sessionId: 1, maxHp: 6, currentHp: 6, maxStress: 3, currentStress: 0, armorSlots: 0, armorSlotsUsed: 0, conditions: '', notes: '', evasion: 10, thresholdMajor: 5, thresholdSevere: 10, pcSlug: null, sourceSlug: null, currentHope: 0 }
 const combatants: Combatant[] = [
   { ...base, id: 1, name: 'Mira', isPlayer: true, mapX: 0.25, mapY: 0.5 },
   { ...base, id: 2, name: 'Ghoul', isPlayer: false, mapX: null, mapY: null },
