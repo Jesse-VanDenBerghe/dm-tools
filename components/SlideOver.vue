@@ -1,30 +1,7 @@
 <script setup lang="ts">
 import { ExternalLink, ArrowRight, X } from '@lucide/vue'
-import { ENCOUNTER_STAT_FIELDS, NPC_STAT_FIELDS, isEncounterEntityType, npcStatBlock } from '~/utils/encounter'
-
-const TYPE_LABELS: Record<string, string> = {
-  npc: 'NPC',
-  location: 'Location',
-  faction: 'Faction',
-  item: 'Item',
-  lore: 'Lore',
-  scene: 'Scene',
-  pc: 'PC',
-  adversary: 'Adversary',
-  environment: 'Environment',
-}
-
-const SUBTITLE_FIELDS: Record<string, string[]> = {
-  npc: ['role', 'race'],
-  location: ['type', 'region'],
-  faction: ['factionType'],
-  item: ['type', 'rarity'],
-  lore: ['category'],
-  scene: ['sceneType'],
-  pc: ['player', 'class'],
-  adversary: ['role'],
-  environment: ['environmentType'],
-}
+import { isEncounterEntityType, npcStatBlock } from '~/utils/encounter'
+import { entityFacts } from '~/utils/entityFacts'
 
 const { state, close } = useSlideOver()
 const entity = ref<{ data: Record<string, unknown>; body: string; obsidianUri?: string } | null>(null)
@@ -52,54 +29,15 @@ watch(() => [state.value.entityType, state.value.entitySlug], async ([type, slug
   }
 })
 
-const { groupedEntities, entityLinkColor, openEntity } = useWikilinks(entity)
-
 const detailPath = computed(() => {
   if (!state.value.entityType || !state.value.entitySlug) return null
   return `/world/${state.value.entityType}/${state.value.entitySlug}`
 })
 
-const entityColor = useEntityColor(computed(() => state.value.entityType ?? ''))
 const entityKey = computed(() => `${state.value.entityType}-${state.value.entitySlug}`)
 
 
-const subtitle = computed(() => {
-  if (!entity.value || !state.value.entityType) return ''
-  const fields = SUBTITLE_FIELDS[state.value.entityType] ?? []
-  const parts = fields.map(f => entity.value!.data[f]).filter(Boolean).map(v =>
-    state.value.entityType === 'scene' ? String(v).charAt(0).toUpperCase() + String(v).slice(1) : String(v)
-  )
-  return parts.join(' · ')
-})
-
-const pcStatFields = new Set([
-  'level', 'evasion', 'armor_score', 'armor_slots',
-  'max_hp', 'max_stress', 'threshold_major', 'threshold_severe',
-  'max_hope', 'current_hope', 'hope', 'proficiency',
-  'agility', 'strength', 'finesse', 'instinct', 'presence', 'knowledge',
-])
-const hiddenFieldSet = computed(() => {
-  const subs = SUBTITLE_FIELDS[state.value.entityType ?? ''] ?? []
-  const extra = state.value.entityType === 'pc' ? pcStatFields : encounterType.value ? ENCOUNTER_STAT_FIELDS : state.value.entityType === 'npc' && npcStats.value ? NPC_STAT_FIELDS : new Set<string>()
-  return new Set(['name', 'slug', 'status', 'tags', 'image', 'experiences', 'adversaries', 'environments', ...subs, ...extra])
-})
-
-function hasWikilink(value: unknown): boolean {
-  const str = String(Array.isArray(value) ? value.join(', ') : value ?? '')
-  return /\[\[/.test(str)
-}
-
-const metadataFields = computed(() => {
-  if (!entity.value) return []
-  return Object.entries(entity.value.data)
-    .filter(([key]) => !hiddenFieldSet.value.has(key))
-    .filter(([, value]) => value != null && value !== '')
-    .filter(([, value]) => !hasWikilink(value))
-    .map(([key, value]) => ({
-      key,
-      value: String(Array.isArray(value) ? value.join(', ') : value),
-    }))
-})
+const facts = computed(() => entity.value && state.value.entityType ? entityFacts(state.value.entityType, entity.value.data) : [])
 
 const pcExperiences = computed(() => {
   if (!entity.value || state.value.entityType !== 'pc') return []
@@ -124,15 +62,10 @@ const pcExperiences = computed(() => {
         </div>
 
         <div v-if="entity" :key="entityKey" class="slideover-body">
-          <!-- Mini hero -->
-          <div class="hero">
-            <div class="hero-type" :style="{ color: entityColor.color }">{{ TYPE_LABELS[state.entityType ?? ''] ?? state.entityType }}</div>
-            <h2 class="hero-name">{{ entity.data.name }}</h2>
-            <div v-if="subtitle" class="hero-subtitle">{{ subtitle }}</div>
-            <div v-if="entity.data.status" class="hero-status" :class="`status-${entity.data.status}`">&#9679; {{ entity.data.status }}</div>
-            <div v-if="entity.data.tags && (entity.data.tags as string[]).length" class="hero-tags">{{ (entity.data.tags as string[]).join(' · ') }}</div>
-            <div class="hero-divider" />
-          </div>
+          <EntityBanner :entity-type="state.entityType!" :slug="state.entitySlug!" :data="entity.data" compact />
+          <dl v-if="facts.length" class="facts">
+            <div v-for="fact in facts" :key="fact.label" class="fact"><dt>{{ fact.label }}</dt><dd>{{ fact.value }}</dd></div>
+          </dl>
 
           <!-- PC stat block -->
           <PcStatBlock
@@ -144,36 +77,14 @@ const pcExperiences = computed(() => {
             compact
             @updated="d => { if (entity) entity.data = d }"
           />
-          <EncounterStatBlock v-if="encounterType" :entity-type="encounterType" :data="entity.data" compact />
-          <EncounterStatBlock v-if="npcStats" entity-type="adversary" :data="npcStats" compact />
+          <EncounterStatBlock v-if="encounterType" class="flat-stats" :entity-type="encounterType" :data="entity.data" compact />
+          <EncounterStatBlock v-if="npcStats" class="flat-stats" entity-type="adversary" :data="npcStats" compact />
           <SceneEncounterPanel v-if="state.entityType === 'scene' && state.entitySlug" :scene-slug="state.entitySlug" :scene-data="entity.data" :editable="sceneEditable" @updated="data => { if (entity) entity.data = data }" />
 
           <div v-if="pcExperiences.length" class="pc-experiences">
             <span class="experience-label">Experiences</span>
             <span v-for="experience in pcExperiences" :key="experience" class="experience-chip">{{ experience }}</span>
           </div>
-
-          <!-- Linked entities -->
-          <div v-if="groupedEntities.length" class="linked-entities">
-            <div v-for="group in groupedEntities" :key="group.type" class="entity-group">
-              <component :is="group.icon" :size="11" class="entity-group-icon" />
-              <span v-for="(name, i) in group.entities" :key="name">
-                <span v-if="i > 0" class="entity-sep">, </span>
-                <span class="linked-entity" :style="{ color: entityLinkColor(name) }" @click="openEntity(name)">{{ name }}</span>
-              </span>
-            </div>
-          </div>
-
-          <!-- Metadata -->
-          <div v-if="metadataFields.length" class="metadata">
-            <div v-for="field in metadataFields" :key="field.key" class="meta-item">
-              <span class="meta-label">{{ field.key }}</span>
-              <span class="meta-value">{{ field.value }}</span>
-            </div>
-          </div>
-
-          <!-- Body divider -->
-          <div class="body-divider" />
 
           <!-- Body content -->
           <div v-if="entity.body" class="body-content">
@@ -226,119 +137,42 @@ const pcExperiences = computed(() => {
 /* Toolbar */
 .slideover-toolbar {
   display: flex; justify-content: space-between; align-items: center;
-  padding: 10px 16px; flex-shrink: 0;
+  padding: 10px 16px; position: absolute; top: 0; left: 0; right: 0; z-index: 2;
 }
-.toolbar-actions { display: flex; gap: 6px; }
+.toolbar-actions { display: flex; gap: 6px; padding: 2px 6px; background: rgba(0, 0, 0, 0.45); border-radius: 999px; }
 .btn-action {
-  color: var(--text-muted); text-decoration: none;
+  color: var(--text-secondary); text-decoration: none;
   padding: 4px; display: inline-flex; align-items: center;
   border-radius: var(--radius-sm);
   transition: color var(--transition-fast);
 }
 .btn-action:hover { color: var(--accent); text-decoration: none; }
 .slideover-close {
-  background: none; border: none; color: var(--text-muted); padding: 4px;
+  background: rgba(0, 0, 0, 0.45); border: none; color: var(--text-secondary); padding: 6px;
   cursor: pointer; display: inline-flex; align-items: center;
-  border-radius: var(--radius-sm);
+  border-radius: 999px;
   transition: color var(--transition-fast), background var(--transition-fast);
 }
-.slideover-close:hover { color: var(--text-primary); background: var(--bg-tertiary); }
+.slideover-close:hover { color: var(--text-primary); }
 
-/* Body */
-.slideover-body { padding: 0 20px 24px; overflow-wrap: break-word; }
-
-/* Mini hero */
-.hero {
-  text-align: center;
-  padding: 0 0 16px;
-  position: relative;
-  margin-bottom: 16px;
-}
-.hero-type {
-  font-family: var(--font-display);
-  font-size: 9px; text-transform: uppercase;
-  letter-spacing: 3px; margin-bottom: 6px;
-}
-.hero-name {
-  font-family: var(--font-display);
-  font-size: 22px; font-weight: 400;
-  color: var(--text-primary);
-  letter-spacing: 0.5px;
-  margin: 0 0 4px;
-}
-.hero-subtitle {
-  font-size: 12px; color: var(--accent);
-  letter-spacing: 0.3px;
-}
-.hero-status {
-  font-size: 9px; text-transform: uppercase;
-  letter-spacing: 1.5px; margin-top: 6px;
-}
-.status-alive, .status-active { color: var(--green); }
-.status-dead, .status-disbanded, .status-ruined { color: var(--red); }
-.status-missing, .status-unknown, .status-hidden { color: var(--purple); }
-.status-contested, .status-secret, .status-rising { color: var(--blue); }
-.hero-tags {
-  font-size: 9px; color: var(--text-muted);
-  letter-spacing: 0.5px; margin-top: 6px;
-}
-.hero-divider {
-  position: absolute; bottom: 0;
-  left: 10%; right: 10%;
-  height: 1px;
-  background: linear-gradient(90deg, transparent, rgba(208, 152, 92, 0.45), transparent);
-}
-
-/* Linked entities */
-.linked-entities {
-  display: flex; justify-content: center; flex-wrap: wrap;
-  gap: 3px 12px; margin-bottom: 14px;
-  font-size: 11px;
-}
+/* Body: the banner bleeds to the panel edges */
+.slideover-body { --pad-x: 20px; --pad-y: 0px; padding: 0 var(--pad-x) 24px; overflow-wrap: break-word; }
+.facts { display: flex; flex-wrap: wrap; gap: 4px 18px; margin: 0 0 14px; }
+.facts dt { font-size: 9px; text-transform: uppercase; letter-spacing: 1px; color: var(--text-muted); }
+.facts dd { margin: 0; font-size: 12px; color: var(--text-primary); }
 .pc-experiences {
-  display: flex;
-  justify-content: center;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 5px;
-  margin: -4px 0 14px;
+  display: flex; flex-wrap: wrap; align-items: center;
+  gap: 5px; margin: 0 0 14px;
 }
 .experience-label { color: var(--accent); font-size: 8px; text-transform: uppercase; letter-spacing: 1px; margin-right: 3px; }
 .experience-chip { color: var(--text-secondary); font-size: 10px; padding: 2px 7px; border: 1px solid var(--border); border-radius: 999px; }
-.entity-group {
-  display: inline-flex; align-items: center; gap: 4px;
-}
-.entity-group-icon {
-  color: var(--text-muted); opacity: 0.6; flex-shrink: 0;
-}
-.linked-entity {
-  cursor: pointer; transition: opacity var(--transition-fast);
-  letter-spacing: 0.3px;
-}
-.linked-entity:hover { opacity: 0.7; }
-.entity-sep { color: var(--text-muted); opacity: 0.3; }
-
-/* Metadata */
-.metadata {
-  display: flex; justify-content: center; flex-wrap: wrap;
-  gap: 6px 24px; margin-bottom: 14px;
-  font-size: 10px;
-}
-.meta-item { text-align: center; }
-.meta-label {
-  display: block;
-  font-family: var(--font-display);
-  font-size: 8px; text-transform: uppercase;
-  letter-spacing: 1px; color: var(--accent);
-  margin-bottom: 2px;
-}
-.meta-value { color: var(--text-secondary); font-size: 11px; }
-
-/* Body divider */
-.body-divider {
-  height: 1px; margin-bottom: 16px;
-  background: linear-gradient(90deg, rgba(208, 152, 92, 0.25), transparent 70%);
-}
+.flat-stats { margin-bottom: 16px; }
+.flat-stats :deep(header) { display: none; }
+.flat-stats.encounter-stat-block { padding: 0; border: none; background: none; }
+.flat-stats :deep(.stats) { display: flex; flex-wrap: wrap; gap: 4px 20px; border: none; background: none; }
+.flat-stats :deep(.stats > div) { padding: 0; background: none; }
+.flat-stats :deep(.stats dt) { font-size: 9px; text-transform: uppercase; letter-spacing: 1px; color: var(--text-muted); }
+.flat-stats :deep(.stats dd) { font-size: 17px; }
 
 /* Body content */
 .body-content {

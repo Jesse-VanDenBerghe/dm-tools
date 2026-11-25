@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import { detailFacts, entityFacts, primaryRelation } from '~/utils/entityFacts'
+import { detailFacts, entityFacts, entitySubtitle, primaryRelation } from '~/utils/entityFacts'
+
+describe('entitySubtitle', () => {
+  it('joins the subtitle fields and drops values equal to the type', () => {
+    expect(entitySubtitle('npc', { role: 'smith', race: 'dwarf' })).toBe('smith · dwarf')
+    expect(entitySubtitle('location', { type: 'location', region: 'North' })).toBe('North')
+    expect(entitySubtitle('scene', { sceneType: 'combat' })).toBe('Combat')
+  })
+})
 
 describe('entityFacts', () => {
   it('lists the type fields in order, unwrapping wikilinks and joining arrays', () => {

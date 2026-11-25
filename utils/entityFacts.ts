@@ -39,6 +39,31 @@ export function detailFacts(type: string, data: Record<string, unknown>, skip: I
   })
 }
 
+export const TYPE_LABELS: Record<string, string> = {
+  npc: 'NPC', location: 'Location', faction: 'Faction', item: 'Item', lore: 'Lore',
+  scene: 'Scene', pc: 'PC', adversary: 'Adversary', environment: 'Environment',
+}
+
+export const SUBTITLE_FIELDS: Record<string, string[]> = {
+  npc: ['role', 'race'],
+  location: ['type', 'region'],
+  faction: ['factionType'],
+  item: ['type', 'rarity'],
+  lore: ['category'],
+  scene: ['sceneType'],
+  pc: ['player', 'class', 'subclass'],
+  adversary: ['role'],
+  environment: ['environmentType'],
+}
+
+/** The banner subtitle: the type's subtitle fields joined with " · ", values that just repeat the type dropped. */
+export function entitySubtitle(type: string, data: Record<string, unknown>): string {
+  return (SUBTITLE_FIELDS[type] ?? []).map(f => data[f]).filter(Boolean).map(String)
+    .filter(v => v.trim().toLowerCase() !== type)
+    .map(v => type === 'scene' ? v.charAt(0).toUpperCase() + v.slice(1) : v)
+    .join(' · ')
+}
+
 /** What the banner eyebrow adds after the type: an NPC's faction or location, a location's parent. */
 export function primaryRelation(type: string, data: Record<string, unknown>): string {
   const key = type === 'npc' ? (data.faction ? 'faction' : 'location') : type === 'location' ? 'parent' : ''

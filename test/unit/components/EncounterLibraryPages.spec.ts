@@ -16,7 +16,9 @@ const StatBlock = defineComponent({
   props: ['entityType', 'data'],
   setup: () => () => h('div', 'Stat block'),
 })
+const Banner = defineComponent({ name: 'EntityBanner', props: ['entityType', 'slug', 'data'], setup: (_, { slots }) => () => h('div', slots.default?.()) })
 const stubs = {
+  EntityBanner: Banner,
   EncounterTemplateForm: Form, EncounterStatBlock: StatBlock, Teleport: true,
   PcStatBlock: true, WikilinkBody: true,
   NuxtLink: defineComponent({ props: ['to'], setup: (props, { slots }) => () => h('a', { href: props.to }, slots.default?.()) }),

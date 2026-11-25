@@ -2,8 +2,8 @@
 import { ArrowLeft, ExternalLink, Trash2, ImagePlus, Loader2, Swords, Pencil, Palette, Ellipsis } from '@lucide/vue'
 import { ENCOUNTER_STAT_FIELDS, NPC_STAT_FIELDS, isEncounterEntityType, npcStatBlock } from '~/utils/encounter'
 import { ART_OWNER_TYPES, entityTypeForArtOwner } from '~/utils/artOwner'
-import { detailFacts, entityFacts, primaryRelation } from '~/utils/entityFacts'
-import { stripBackground, tokenBackground } from '~/utils/tokenCrop'
+import { detailFacts, entityFacts, SUBTITLE_FIELDS } from '~/utils/entityFacts'
+import { tokenBackground } from '~/utils/tokenCrop'
 import { tokenInitials } from '~/utils/tokenInitials'
 
 const route = useRoute()
@@ -12,35 +12,19 @@ const api = useApi()
 const entityType = route.params.type as string
 const encounterType = computed(() => isEncounterEntityType(entityType) ? entityType : null)
 const slug = route.params.slug as string
-const entityColor = useEntityColor(entityType)
 const tokenOwner = artOwnerType(entityType)
 const tokenImageKey = ref(0) // bumping it remounts the crop control after an upload/remove
-// token art of every owner type: the banner uses this entity's own, the rail thumbnails the linked ones
+// token art of every owner type, for the rail's linked thumbnails (the banner loads its own)
 const tokenSets = Object.fromEntries(ART_OWNER_TYPES.map(o => [o, useTokenImages(o)]))
-const art = computed(() => (tokenOwner ? tokenSets[tokenOwner]?.images.value[slug] : null) ?? null)
+const banner = ref<{ art: { url: string } | null; refresh: () => void } | null>(null)
+const art = computed(() => banner.value?.art ?? null)
 const artOpen = ref(false)
 const menuOpen = ref(false)
 const moreEl = ref<HTMLElement | null>(null)
 const closeMenu = (e: MouseEvent) => { if (menuOpen.value && !moreEl.value?.contains(e.target as Node)) menuOpen.value = false }
 onMounted(() => document.addEventListener('click', closeMenu))
 onBeforeUnmount(() => document.removeEventListener('click', closeMenu))
-function onArtChange() { tokenImageKey.value++; if (tokenOwner) tokenSets[tokenOwner]?.refresh() }
-
-const bannerEl = ref<HTMLElement | null>(null)
-const strip = ref({ w: 0, h: 0 })
-let ro: ResizeObserver | undefined
-function measureStrip() {
-  const el = bannerEl.value?.querySelector<HTMLElement>('.banner-art')
-  if (el) strip.value = { w: el.clientWidth, h: el.clientHeight }
-}
-watch(bannerEl, (el) => { ro?.disconnect(); if (el && typeof ResizeObserver !== 'undefined') { ro = new ResizeObserver(measureStrip); ro.observe(el); measureStrip() } })
-onBeforeUnmount(() => ro?.disconnect())
-const artStyle = computed(() => {
-  const a = art.value
-  if (!a?.url) return {}
-  const bg = strip.value.w && strip.value.h ? stripBackground(a.crop, strip.value.w, strip.value.h, 'center 25%', 0.18) : { backgroundSize: 'cover', backgroundPosition: 'center 25%' }
-  return { backgroundImage: `url("${a.url}")`, ...bg }
-})
+function onArtChange() { tokenImageKey.value++; banner.value?.refresh() }
 
 const { data: entity, refresh: refreshEntity, error: entityError } = await useAsyncData(`entity-${entityType}-${slug}`, () =>
   api.get<{ data: Record<string, unknown>; body: string; slug: string; obsidianUri?: string }>(`/api/vault/${entityType}/${slug}`)
@@ -52,30 +36,6 @@ function linkedToken(name: string) {
   const r = resolvedEntities.value[name]
   const owner = r && ART_OWNER_TYPES.find(o => entityTypeForArtOwner(o) === r.entityType)
   return owner ? tokenSets[owner]?.images.value[r.slug] : undefined
-}
-
-const typeLabels: Record<string, string> = {
-  npc: 'NPC',
-  location: 'Location',
-  faction: 'Faction',
-  item: 'Item',
-  lore: 'Lore',
-  scene: 'Scene',
-  pc: 'PC',
-  adversary: 'Adversary',
-  environment: 'Environment',
-}
-
-const subtitleFields: Record<string, string[]> = {
-  npc: ['role', 'race'],
-  location: ['type', 'region'],
-  faction: ['factionType'],
-  item: ['type', 'rarity'],
-  lore: ['category'],
-  scene: ['sceneType'],
-  pc: ['player', 'class', 'subclass'],
-  adversary: ['role'],
-  environment: ['environmentType'],
 }
 
 const pcStatFields = ['level', 'evasion', 'armor_score', 'armor_slots', 'max_hp', 'max_stress', 'threshold_major', 'threshold_severe', 'max_hope', 'current_hope', 'hope', 'proficiency', 'agility', 'strength', 'finesse', 'instinct', 'presence', 'knowledge']
@@ -107,30 +67,14 @@ async function saveTemplate(input: { data: Record<string, unknown>; body: string
   }
 }
 
-function capitalize(s: string): string {
-  return s.charAt(0).toUpperCase() + s.slice(1)
-}
-
-function getSubtitle(): string {
-  if (!entity.value) return ''
-  const fields = subtitleFields[entityType] ?? []
-  const parts = fields.map(f => entity.value!.data[f]).filter(Boolean).map(String).filter(notType).map(v => entityType === 'scene' ? capitalize(v) : v)
-  return parts.join(' · ')
-}
-
 function onPcUpdated(updated: Record<string, unknown>) {
   if (entity.value) entity.value.data = updated
 }
 
 const facts = computed(() => entity.value ? entityFacts(entityType, entity.value.data) : [])
 const details = computed(() => entity.value
-  ? detailFacts(entityType, entity.value.data, [...Object.values(subtitleFields).flat(), ...pcStatFields, ...ENCOUNTER_STAT_FIELDS, ...NPC_STAT_FIELDS])
+  ? detailFacts(entityType, entity.value.data, [...Object.values(SUBTITLE_FIELDS).flat(), ...pcStatFields, ...ENCOUNTER_STAT_FIELDS, ...NPC_STAT_FIELDS])
   : [])
-const relation = computed(() => entity.value ? primaryRelation(entityType, entity.value.data) : '')
-const notType = (v: unknown) => String(v ?? '').trim().toLowerCase() !== entityType
-const tags = computed(() => (Array.isArray(entity.value?.data.tags) ? (entity.value!.data.tags as string[]) : []).filter(notType))
-const statusChip = computed(() => notType(entity.value?.data.status) ? entity.value?.data.status : '')
-
 const imageInputRef = ref<HTMLInputElement | null>(null)
 const uploading = ref(false)
 
@@ -184,38 +128,23 @@ async function confirmDelete() {
     </Teleport>
 
     <div v-if="entity" class="entity-content">
-      <div ref="bannerEl" class="banner">
-        <div class="banner-art" :class="{ 'no-art': !art?.url }" :style="artStyle">
-          <span v-if="!art?.url" class="banner-initials">{{ tokenInitials(String(entity.data.name ?? slug)) }}</span>
-        </div>
-        <div class="banner-text">
-          <div class="banner-eyebrow">{{ typeLabels[entityType] ?? entityType }}<template v-if="relation"> · {{ relation }}</template></div>
-          <h1 class="banner-name">{{ entity.data.name }}</h1>
-          <div v-if="getSubtitle()" class="banner-subtitle">{{ getSubtitle() }}</div>
-          <div v-if="statusChip || npcStats || tags.length" class="banner-chips">
-            <span v-if="statusChip" class="chip" :class="`status-${statusChip}`">{{ statusChip }}</span>
-            <span v-if="npcStats" class="chip chip-accent">NPC · {{ entity.data.combatRole }}</span>
-            <span v-for="tag in tags" :key="tag" class="chip">{{ tag }}</span>
+      <EntityBanner ref="banner" :entity-type="entityType" :slug="slug" :data="entity.data" @add-art="artOpen = true">
+        <button v-if="tokenOwner" class="btn-action" :aria-expanded="artOpen" @click="artOpen = !artOpen"><Palette :size="13" /> Art &amp; token</button>
+        <button v-if="encounterType && !editingTemplate" class="btn-action" @click="editingTemplate = true"><Pencil :size="13" /> Edit stat block</button>
+        <button v-if="entityType === 'npc' && !editingNpcStats" class="btn-action" @click="editingNpcStats = true"><Swords :size="13" /> {{ npcStats ? 'Edit stat block' : 'Add stat block' }}</button>
+        <div ref="moreEl" class="more" @keydown.esc="menuOpen = false">
+          <button class="btn-action" aria-label="More actions" :aria-expanded="menuOpen" @click="menuOpen = !menuOpen"><Ellipsis :size="15" /></button>
+          <div v-if="menuOpen" class="more-menu" @click="menuOpen = false">
+            <a v-if="entity.obsidianUri" :href="entity.obsidianUri" class="menu-item"><ExternalLink :size="13" /> Obsidian</a>
+            <button v-if="!entity.data.image" class="menu-item" :disabled="uploading" @click="triggerImageUpload">
+              <Loader2 v-if="uploading" :size="13" class="action-spinner" />
+              <ImagePlus v-else :size="13" />
+              {{ uploading ? 'Uploading...' : 'Add image' }}
+            </button>
+            <button class="menu-item menu-delete" @click="confirmDelete"><Trash2 :size="13" /> Delete</button>
           </div>
         </div>
-        <div class="banner-actions">
-          <button v-if="tokenOwner" class="btn-action" :aria-expanded="artOpen" @click="artOpen = !artOpen"><Palette :size="13" /> Art &amp; token</button>
-          <button v-if="encounterType && !editingTemplate" class="btn-action" @click="editingTemplate = true"><Pencil :size="13" /> Edit stat block</button>
-          <button v-if="entityType === 'npc' && !editingNpcStats" class="btn-action" @click="editingNpcStats = true"><Swords :size="13" /> {{ npcStats ? 'Edit stat block' : 'Add stat block' }}</button>
-          <div ref="moreEl" class="more" @keydown.esc="menuOpen = false">
-            <button class="btn-action" aria-label="More actions" :aria-expanded="menuOpen" @click="menuOpen = !menuOpen"><Ellipsis :size="15" /></button>
-            <div v-if="menuOpen" class="more-menu" @click="menuOpen = false">
-              <a v-if="entity.obsidianUri" :href="entity.obsidianUri" class="menu-item"><ExternalLink :size="13" /> Obsidian</a>
-              <button v-if="!entity.data.image" class="menu-item" :disabled="uploading" @click="triggerImageUpload">
-                <Loader2 v-if="uploading" :size="13" class="action-spinner" />
-                <ImagePlus v-else :size="13" />
-                {{ uploading ? 'Uploading...' : 'Add image' }}
-              </button>
-              <button class="menu-item menu-delete" @click="confirmDelete"><Trash2 :size="13" /> Delete</button>
-            </div>
-          </div>
-        </div>
-      </div>
+      </EntityBanner>
       <!-- Hidden file input for image upload -->
       <input
         ref="imageInputRef"
@@ -318,30 +247,7 @@ async function confirmDelete() {
 }
 .back-link:hover { opacity: 0.7; text-decoration: none; }
 
-/* Banner */
-.banner { position: relative; height: calc(230px + var(--pad-y)); display: flex; align-items: flex-end; margin: calc(-1 * var(--pad-y)) calc(-1 * var(--pad-x)) 20px; padding: 0 var(--pad-x); }
-.banner-art {
-  position: absolute; left: 0; top: 0; bottom: 0; width: 60%;
-  background-size: cover; background-repeat: no-repeat;
-  -webkit-mask-image: linear-gradient(to right, #000 35%, transparent), linear-gradient(to bottom, #000 55%, transparent);
-  mask-image: linear-gradient(to right, #000 35%, transparent), linear-gradient(to bottom, #000 55%, transparent);
-  -webkit-mask-composite: source-in; mask-composite: intersect;
-}
-.banner-initials { position: absolute; left: 18%; top: 45%; transform: translate(-50%, -50%); font-family: var(--font-display); font-size: 96px; line-height: 1; color: var(--text-muted); }
-.banner-text { position: relative; margin-left: 42%; padding-bottom: 16px; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
-.banner-eyebrow { font-size: 11px; letter-spacing: 2px; text-transform: uppercase; color: var(--accent); }
-.banner-name { font-family: var(--font-display); font-size: 34px; font-weight: 400; line-height: 1.15; margin: 0; color: var(--text-primary); }
-.banner-subtitle { font-family: var(--font-display); font-style: italic; font-size: 15px; color: var(--text-secondary); }
-.banner-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
-.chip { font-size: 10px; padding: 1px 8px; border: 1px solid var(--border); border-radius: 999px; color: var(--text-secondary); white-space: nowrap; }
-.chip-accent { color: var(--accent); border-color: rgba(208, 152, 92, 0.35); }
-.status-alive, .status-active { color: var(--green); }
-.status-dead, .status-disbanded, .status-ruined { color: var(--red); }
-.status-missing, .status-unknown, .status-hidden { color: var(--purple); }
-.status-contested, .status-secret, .status-rising { color: var(--blue); }
-
 /* Actions */
-.banner-actions { position: absolute; top: var(--pad-y); right: var(--pad-x); display: flex; align-items: center; gap: 14px; }
 .btn-action {
   font-size: 11px; color: var(--text-muted); text-decoration: none;
   padding: 4px 0; background: none; border: none;
@@ -391,7 +297,6 @@ async function confirmDelete() {
 }
 @media (max-width: 600px) {
   .entity-detail { --pad-x: 16px; }
-  .banner-text { margin-left: 8px; }
 }
 
 /* Stat blocks lose their card look on this page */
