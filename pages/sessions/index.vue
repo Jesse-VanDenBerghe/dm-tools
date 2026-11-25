@@ -27,6 +27,19 @@ const queued = computed(() => [
 ])
 const track = computed(() => [...past.value, ...(running.value ? [running.value] : []), ...queued.value])
 
+// Long campaigns: only the last RECENT played sessions keep a cover; older ones shrink to dots.
+const RECENT = 4
+const older = computed(() => past.value.length - RECENT >= 2 ? past.value.slice(0, past.value.length - RECENT) : [])
+const items = computed(() => {
+  const full = new Set(track.value.filter(s => !older.value.includes(s)).map(s => s.id))
+  if (selected.value) full.add(selected.value.id) // a selected old session grows back into a cover
+  return track.value.map(s => ({ s, dot: !full.has(s.id) }))
+})
+const olderLabel = computed(() => {
+  const [a, b] = [older.value[0]?.sessionNumber, older.value.at(-1)?.sessionNumber]
+  return a && b ? `Sessions ${a}–${b}` : `${older.value.length} earlier sessions`
+})
+
 const selectedId = ref<number | null>(null)
 const selected = computed(() => {
   const list = sessions.value ?? []
@@ -77,10 +90,17 @@ function subtitle(s: TimelineSession): string {
   return `${num}${s.phase === 'ready' ? 'ready to run' : 'in preparation'}`
 }
 
+const creating = ref(false)
 async function createSession() {
-  const s = await api.post<Session>('/api/sessions', {})
-  await refresh()
-  selectedId.value = s.id
+  if (creating.value) return // fast repeat clicks would create several sessions
+  creating.value = true
+  try {
+    const s = await api.post<Session>('/api/sessions', {})
+    await refresh()
+    selectedId.value = s.id
+  } finally {
+    creating.value = false
+  }
 }
 
 async function setPhase(s: Session, to: 'ready' | 'prep') {
@@ -109,6 +129,19 @@ async function commitEdit(s: Session) {
 
 watch(() => selected.value?.id, () => { editing.value = false })
 
+// ← / → step through the timeline.
+function onKey(e: KeyboardEvent) {
+  if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return
+  if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return
+  const t = e.target as HTMLElement
+  if (t.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(t.tagName)) return
+  const i = track.value.findIndex(s => s.id === selected.value?.id)
+  const next = track.value[i + (e.key === 'ArrowLeft' ? -1 : 1)]
+  if (next) { selectedId.value = next.id; e.preventDefault() }
+}
+onMounted(() => window.addEventListener('keydown', onKey))
+onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
+
 // --- Reorder queued sessions (ready stays before prep, as the server expects) ---
 async function move(s: Session, delta: -1 | 1) {
   const zone = queued.value.filter(q => q.phase === s.phase)
@@ -136,9 +169,17 @@ const canMove = (s: Session, delta: -1 | 1) => {
       <h1 class="topbar-h1">Sessions</h1>
     </Teleport>
 
-    <!-- shortcut: the track scrolls sideways; group or collapse older sessions once campaigns pass ~10 sessions. -->
     <nav class="track" aria-label="Session timeline">
-      <template v-for="(s, i) in track" :key="s.id">
+      <span v-if="older.length" class="older-label">{{ olderLabel }}</span>
+      <template v-for="({ s, dot }, i) in items" :key="s.id">
+        <button
+          v-if="dot"
+          class="dot"
+          :title="`${displayName(s)} · ${formatDate(s.runStartedAt)}`"
+          :aria-label="`${displayName(s)}, played ${formatDate(s.runStartedAt)}`"
+          @click="selectedId = s.id"
+        />
+        <template v-else>
         <span v-if="i > 0" class="link" :class="{ future: s.phase === 'prep' || s.phase === 'ready' }" />
         <button
           class="node"
@@ -153,9 +194,10 @@ const canMove = (s: Session, delta: -1 | 1) => {
           <span class="node-name">{{ displayName(s) }}</span>
           <span class="node-date">{{ s.runStartedAt ? formatDate(s.runStartedAt) : PHASE_LABEL[s.phase] }}</span>
         </button>
+        </template>
       </template>
       <span v-if="track.length" class="link future" />
-      <button class="node node--new" @click="createSession">
+      <button class="node node--new" :disabled="creating" @click="createSession">
         <span class="cover"><Plus :size="20" /></span>
         <span class="node-name">Next session</span>
         <span class="node-date">Start prep</span>
@@ -254,6 +296,28 @@ const canMove = (s: Session, delta: -1 | 1) => {
   margin-top: 40px;
   background: var(--border-hover);
 }
+.older-label {
+  flex: 0 0 auto;
+  align-self: flex-start;
+  margin: 33px 10px 0 0;
+  font-size: 11px;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+.dot {
+  flex: 0 0 auto;
+  width: 10px;
+  height: 10px;
+  margin: 36px 3px 0;
+  padding: 0;
+  border-radius: 50%;
+  border: 1px solid var(--border-hover);
+  background: var(--bg-tertiary);
+  cursor: pointer;
+  transition: background var(--transition-fast), border-color var(--transition-fast), transform var(--transition-fast);
+}
+.dot:hover, .dot:focus-visible { background: var(--accent); border-color: var(--accent); transform: scale(1.3); }
+.dot + .dot { margin-left: 0; }
 .link.future { background: none; border-top: 1px dashed var(--border-hover); }
 
 .node {
