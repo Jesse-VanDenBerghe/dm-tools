@@ -12,7 +12,7 @@ const api = useApi()
 const entityType = route.params.type as string
 const entityColor = useEntityColor(entityType)
 
-const { images: tokens } = useTokenImages(entityType === 'npc' ? 'npc_token' : 'adversary_token')
+const { images: tokens } = useTokenImages(entityType === 'npc' ? 'npc_token' : entityType === 'pc' ? 'pc_token' : 'adversary_token')
 const { data: entities } = await useAsyncData(`entities-${entityType}`, () =>
   api.get<Array<{ data: Record<string, unknown>; body?: string; slug: string; image?: string | null }>>(`/api/vault/entities?type=${entityType}`)
 )
@@ -133,7 +133,7 @@ const sections = computed(() =>
 const heading = computed(() => {
   const all = entities.value ?? []
   const withArt = all.filter(e => artImage(e)?.url).length
-  const count = `${all.length} ${typeLabels[entityType]?.toLowerCase() ?? 'entries'}`
+  const count = `${all.length} ${entityType === 'pc' ? 'characters' : typeLabels[entityType]?.toLowerCase() ?? 'entries'}`
   const parts = entityType === 'npc'
     ? [`${all.length} people`, `${all.filter(e => e.data.combatRole).length} can fight`, `${withArt} with art`]
     : isArtType ? [count, `${withArt} with art`] : [count]
@@ -163,7 +163,7 @@ function getSubtitle(data: Record<string, unknown>): string {
   return parts.join(' · ')
 }
 
-const isArtType = entityType === 'adversary' || entityType === 'npc' || entityType === 'scene'
+const isArtType = entityType === 'adversary' || entityType === 'npc' || entityType === 'scene' || entityType === 'pc'
 
 const rosterEl = ref<HTMLElement | null>(null)
 const strip = ref({ w: 0, h: 0 })
@@ -202,11 +202,13 @@ function chipStyle(data: Record<string, unknown>) {
 
 function artChip(data: Record<string, unknown>): string {
   if (entityType === 'scene') return data.sceneType ? capitalize(String(data.sceneType)) : ''
+  if (entityType === 'pc') return data.level ? `Level ${data.level}` : ''
   if (entityType === 'adversary') return data.role ? String(data.role) : ''
   return data.combatRole ? `NPC · ${data.combatRole}` : ''
 }
 
 function artMeta(data: Record<string, unknown>): string {
+  if (entityType === 'pc') return [data.class, data.subclass, data.ancestry, data.community].filter(Boolean).join(' · ')
   if (entityType === 'scene') return data.status ? capitalize(String(data.status)) : ''
   const parts = entityType === 'adversary'
     ? [data.tier !== undefined && `Tier ${data.tier}`, data.difficulty !== undefined && `Difficulty ${data.difficulty}`, data.maxHp !== undefined && `${data.maxHp} HP`]
