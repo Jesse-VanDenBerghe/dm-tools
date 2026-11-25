@@ -7,5 +7,5 @@ export default defineEventHandler((event) => {
   if (!TABLE_IMAGE_OWNER_TYPES.includes(ownerType as TableImageOwnerType)) throw createError({ statusCode: 400, statusMessage: 'Invalid ownerType' })
   if (typeof ownerType !== 'string' || typeof ownerRef !== 'string') throw createError({ statusCode: 400, statusMessage: 'ownerType and ownerRef must be strings' })
   if (!ownerRef) throw createError({ statusCode: 400, statusMessage: 'ownerRef is required' })
-  return { filename: db.getTableImage(ownerType as TableImageOwnerType, ownerRef) }
+  return { filename: db.getTableImage(ownerType as TableImageOwnerType, ownerRef), crop: db.getTableImageCrop(ownerType as TableImageOwnerType, ownerRef) }
 })

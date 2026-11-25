@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest'
 import { createDatabase, type Database } from '~/server/utils/db'
-import { tableTokens, tableMap, parsePositionBody } from '~/server/utils/tableTokens'
+import { tableTokens, tableMap, parsePositionBody, parseCropBody, tokenImage, tokenImages } from '~/server/utils/tableTokens'
 import { combatantLabel } from '~/utils/combatLabel'
 
 describe('combatantLabel', () => {
@@ -30,12 +30,12 @@ describe('table map', () => {
     db.setCombatantPosition(g1.id, 0.1, 0.2)
     db.setCombatantPosition(g2.id, 0.3, 0.4)
     db.setCombatantPosition(pc.id, 0.5, 0.6)
-    const tokens = tableTokens(db.getCombatants(sessionId))
+    const tokens = tableTokens(db, db.getCombatants(sessionId))
     expect(tokens).toHaveLength(3)
     expect(tokens).toEqual(expect.arrayContaining([
-      { id: g1.id, label: 'Goblin 1', side: 'adversary', x: 0.1, y: 0.2, down: false },
-      { id: g2.id, label: 'Goblin 2', side: 'adversary', x: 0.3, y: 0.4, down: true },
-      { id: pc.id, label: 'Mira', side: 'pc', x: 0.5, y: 0.6, down: false },
+      { id: g1.id, label: 'Goblin 1', side: 'adversary', x: 0.1, y: 0.2, down: false, image: null },
+      { id: g2.id, label: 'Goblin 2', side: 'adversary', x: 0.3, y: 0.4, down: true, image: null },
+      { id: pc.id, label: 'Mira', side: 'pc', x: 0.5, y: 0.6, down: false, image: null },
     ]))
   })
 
@@ -71,5 +71,71 @@ describe('parsePositionBody', () => {
     [{ x: 0.2, y: null }], [{ x: '0.2', y: 0.1 }], [{ x: NaN, y: 0 }], [{ x: Infinity, y: 0 }], [{ x: 0.5 }], [{}], [null], [undefined],
   ])('rejects %j', (body) => {
     expect(parsePositionBody(body).ok).toBe(false)
+  })
+})
+
+describe('parseCropBody', () => {
+  const ok = { ownerType: 'adversary_token', ownerRef: 'whelp', crop: { x: 0.5, y: 0, zoom: 4, aspect: 1.5 } }
+  it('accepts a valid crop, a pc_token and null', () => {
+    expect(parseCropBody(ok)).toEqual(ok.crop && { ok: true, ...ok })
+    expect(parseCropBody({ ...ok, ownerType: 'pc_token', crop: null })).toEqual({ ok: true, ownerType: 'pc_token', ownerRef: 'whelp', crop: null })
+  })
+  it.each([
+    [{ ownerType: 'scene' }], [{ ownerRef: '' }], [{ ownerRef: 5 }], [{ crop: undefined }], [{ crop: { x: 1.1, y: 0, zoom: 1, aspect: 1 } }],
+    [{ crop: { x: 0, y: -0.1, zoom: 1, aspect: 1 } }], [{ crop: { x: 0, y: 0, zoom: 0.9, aspect: 1 } }], [{ crop: { x: 0, y: 0, zoom: 4.1, aspect: 1 } }],
+    [{ crop: { x: 0, y: 0, zoom: 1, aspect: 0 } }], [{ crop: { x: NaN, y: 0, zoom: 1, aspect: 1 } }], [{ crop: { x: '0', y: 0, zoom: 1, aspect: 1 } }],
+  ])('rejects %j', (patch) => {
+    expect(parseCropBody({ ...ok, ...patch }).ok).toBe(false)
+  })
+  it('accepts the inclusive bounds x=1, y=1, zoom=1', () => {
+    expect(parseCropBody({ ...ok, crop: { x: 1, y: 1, zoom: 1, aspect: 1 } }).ok).toBe(true)
+  })
+  it('rejects non-objects', () => {
+    expect(parseCropBody(null).ok).toBe(false)
+  })
+})
+
+describe('tokenImage', () => {
+  let db: Database
+  let sessionId: number
+  const crop = { x: 0.3, y: 0.7, zoom: 2, aspect: 1 }
+  beforeEach(() => {
+    db = createDatabase(':memory:')
+    sessionId = db.createSession({ vaultSessionSlug: 's1', phase: 'run' }).id
+  })
+  afterEach(() => db.close())
+  const add = (input: Record<string, unknown>) => db.addCombatant(sessionId, { name: 'X', maxHp: 5, currentHp: 5, isPlayer: false, ...input })
+
+  it('adversary by sourceSlug, with crop', () => {
+    db.setTableImage('adversary_token', 'whelp', 'w.png')
+    db.setTableImageCrop('adversary_token', 'whelp', crop)
+    const c = add({ sourceSlug: 'whelp' })
+    expect(tokenImage(db, c)).toEqual({ url: '/api/table/images/w.png', crop })
+    expect(tokenImages(db, [c])).toEqual({ [c.id]: { url: '/api/table/images/w.png', crop } })
+  })
+  it('PC by sourceSlug and by the pcSlug fallback', () => {
+    db.setTableImage('pc_token', 'mira', 'm.png')
+    expect(tokenImage(db, add({ isPlayer: true, sourceSlug: 'mira' }))).toEqual({ url: '/api/table/images/m.png', crop: null })
+    expect(tokenImage(db, add({ isPlayer: true, pcSlug: 'mira' }))?.url).toBe('/api/table/images/m.png')
+  })
+  it('null without a slug or an image; never crosses owner types', () => {
+    db.setTableImage('pc_token', 'whelp', 'p.png')
+    expect(tokenImage(db, add({}))).toBeNull()
+    expect(tokenImage(db, add({ sourceSlug: 'whelp' }))).toBeNull()
+    const c = add({ isPlayer: true, sourceSlug: 'nobody' })
+    expect(tokenImage(db, c)).toBeNull()
+    expect(tokenImages(db, [c])).toEqual({})
+  })
+  it('a TV token with an image has exactly the player-safe keys', () => {
+    db.setTableImage('adversary_token', 'whelp', 'w.png')
+    const c = add({ sourceSlug: 'whelp' })
+    db.setCombatantPosition(c.id, 0.1, 0.1)
+    expect(Object.keys(tableTokens(db, db.getCombatants(sessionId))[0]!).sort()).toEqual(['down', 'id', 'image', 'label', 'side', 'x', 'y'])
+  })
+  it('puts image on the TV token', () => {
+    db.setTableImage('adversary_token', 'whelp', 'w.png')
+    const c = add({ sourceSlug: 'whelp' })
+    db.setCombatantPosition(c.id, 0.1, 0.1)
+    expect(tableTokens(db, db.getCombatants(sessionId))[0]?.image).toEqual({ url: '/api/table/images/w.png', crop: null })
   })
 })

@@ -1,4 +1,5 @@
 import type { Database } from '~/server/utils/db'
+import { tokenImages } from '~/server/utils/tableTokens'
 
 export default defineEventHandler((event) => {
   const db = event.context.db as Database
@@ -15,5 +16,5 @@ export default defineEventHandler((event) => {
   const state = db.getCombatState(id) ?? null
   const combatants = db.getCombatants(id)
 
-  return { state, combatants }
+  return { state, combatants, tokenImages: tokenImages(db, combatants) }
 })

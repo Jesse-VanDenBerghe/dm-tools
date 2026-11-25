@@ -1,4 +1,4 @@
-import type { Combatant, Database } from '~/server/utils/db'
+import type { Combatant, Database, TokenCrop, TableImageOwnerType } from '~/server/utils/db'
 import { combatantLabel } from '~/utils/combatLabel'
 import { isDown } from '~/utils/combatTarget'
 
@@ -9,10 +9,28 @@ export interface TableToken {
   x: number
   y: number
   down: boolean
+  image: TokenImage | null
 }
 
-// Player-safe: position, name and defeated flag only, never HP or Stress.
-export function tableTokens(combatants: Combatant[]): TableToken[] {
+export interface TokenImage { url: string; crop: TokenCrop | null }
+
+// The entity's token picture: adversary_token for adversaries, pc_token for players. Older PCs have only pcSlug.
+export function tokenImage(db: Database, c: Combatant): TokenImage | null {
+  const slug = c.sourceSlug ?? (c.isPlayer ? c.pcSlug : null)
+  if (!slug) return null
+  const type: TableImageOwnerType = c.isPlayer ? 'pc_token' : 'adversary_token'
+  const file = db.getTableImage(type, slug)
+  return file ? { url: `/api/table/images/${file}`, crop: db.getTableImageCrop(type, slug) } : null
+}
+
+export function tokenImages(db: Database, combatants: Combatant[]): Record<number, TokenImage> {
+  const out: Record<number, TokenImage> = {}
+  for (const c of combatants) { const image = tokenImage(db, c); if (image) out[c.id] = image }
+  return out
+}
+
+// Player-safe: position, name, defeated flag and picture only, never HP or Stress.
+export function tableTokens(db: Database, combatants: Combatant[]): TableToken[] {
   return combatants.flatMap(c => c.mapX === null || c.mapY === null ? [] : [{
     id: c.id,
     label: combatantLabel(c, combatants),
@@ -20,6 +38,7 @@ export function tableTokens(combatants: Combatant[]): TableToken[] {
     x: c.mapX,
     y: c.mapY,
     down: isDown(c),
+    image: tokenImage(db, c),
   }])
 }
 
@@ -27,7 +46,7 @@ export function tableTokens(combatants: Combatant[]): TableToken[] {
 export function tableMap(db: Database, sessionId: number): { image: string; tokens: TableToken[] } | null {
   const sceneSlug = db.getActiveSceneSlug(sessionId)
   const file = db.getCombatState(sessionId)?.active && sceneSlug ? db.getTableImage('scene_combat', sceneSlug) : null
-  return file ? { image: `/api/table/images/${file}`, tokens: tableTokens(db.getCombatants(sessionId)) } : null
+  return file ? { image: `/api/table/images/${file}`, tokens: tableTokens(db, db.getCombatants(sessionId)) } : null
 }
 
 // Body of PUT .../position: both finite numbers (clamped later), or both null to clear. Anything else is an error.
@@ -35,5 +54,19 @@ export function parsePositionBody(body: unknown): { ok: true; x: number | null; 
   const { x, y } = (body ?? {}) as { x?: unknown; y?: unknown }
   if (x === null && y === null) return { ok: true, x: null, y: null }
   if (typeof x === 'number' && typeof y === 'number' && Number.isFinite(x) && Number.isFinite(y)) return { ok: true, x, y }
+  return { ok: false }
+}
+
+// Body of PATCH /api/table/images/crop. `crop: null` clears.
+export function parseCropBody(body: unknown):
+  { ok: true; ownerType: 'adversary_token' | 'pc_token'; ownerRef: string; crop: TokenCrop | null } | { ok: false } {
+  const { ownerType, ownerRef, crop } = (body ?? {}) as { ownerType?: unknown; ownerRef?: unknown; crop?: unknown }
+  if ((ownerType !== 'adversary_token' && ownerType !== 'pc_token') || typeof ownerRef !== 'string' || !ownerRef) return { ok: false }
+  if (crop === null) return { ok: true, ownerType, ownerRef, crop: null }
+  const { x, y, zoom, aspect } = (crop ?? {}) as Record<string, unknown>
+  const fin = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v)
+  if (fin(x) && fin(y) && fin(zoom) && fin(aspect) && x >= 0 && x <= 1 && y >= 0 && y <= 1 && zoom >= 1 && zoom <= 4 && aspect > 0) {
+    return { ok: true, ownerType, ownerRef, crop: { x, y, zoom, aspect } }
+  }
   return { ok: false }
 }

@@ -1,20 +1,22 @@
 import type { CombatState, Combatant } from '~/server/utils/db'
+import type { TokenImage } from '~/server/utils/tableTokens'
 
 export function useCombat(sessionId: number) {
   const api = useApi()
   const state = ref<CombatState | null>(null)
   const combatants = ref<Combatant[]>([])
+  const tokenImages = ref<Record<number, TokenImage>>({})
 
   async function refresh() {
-    const data = await api.get<{ state: CombatState | null; combatants: Combatant[] }>(`/api/combat?sessionId=${sessionId}`)
+    const data = await api.get<{ state: CombatState | null; combatants: Combatant[]; tokenImages: typeof tokenImages.value }>(`/api/combat?sessionId=${sessionId}`)
     state.value = data.state
+    tokenImages.value = data.tokenImages
     combatants.value = data.combatants
   }
 
   async function startCombat(input: { sceneSlug?: string; endActiveCombat?: boolean } = {}) {
-    const data = await api.post<{ state: CombatState; combatants: Combatant[] }>('/api/combat', { sessionId, ...input })
-    state.value = data.state
-    combatants.value = data.combatants
+    await api.post('/api/combat', { sessionId, ...input })
+    await refresh()
   }
 
   async function endCombat() {
@@ -30,7 +32,7 @@ export function useCombat(sessionId: number) {
 
   async function addPrepared(referenceId: number) {
     const combatant = await api.post<Combatant>('/api/combat/combatants', { sessionId, referenceId })
-    combatants.value.push(combatant)
+    await refresh()
     return combatant
   }
 
@@ -62,5 +64,5 @@ export function useCombat(sessionId: number) {
     combatants.value = combatants.value.filter(c => c.id !== id)
   }
 
-  return { state, combatants, startCombat, endCombat, addCombatant, addPrepared, updateCombatant, removeCombatant, setPosition, updateTokens, ensureState, refresh }
+  return { state, combatants, tokenImages, startCombat, endCombat, addCombatant, addPrepared, updateCombatant, removeCombatant, setPosition, updateTokens, ensureState, refresh }
 }

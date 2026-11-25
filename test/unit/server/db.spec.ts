@@ -1096,6 +1096,19 @@ describe('Database', () => {
       expect(db.getTableImage('scene', 'a')).toBe('one.png')
     })
 
+    it('reads a corrupt stored crop as null', () => {
+      const file = join(mkdtempSync(join(tmpdir(), 'dm-db-')), 'bad.db')
+      const first = createDatabase(file)
+      first.setTableImage('pc_token', 'mira', 'm.png')
+      first.close()
+      const raw = new BetterSqlite3(file)
+      raw.exec("UPDATE table_images SET crop_json = '{oops'")
+      raw.close()
+      const reopened = createDatabase(file)
+      expect(reopened.getTableImageCrop('pc_token', 'mira')).toBeNull()
+      reopened.close()
+    })
+
     it('moves an old single scene image into the gallery', () => {
       const file = join(mkdtempSync(join(tmpdir(), 'dm-db-')), 'old.db')
       createDatabase(file).close()

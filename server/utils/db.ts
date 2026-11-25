@@ -1628,7 +1628,7 @@ export function createDatabase(dbPath: string): Database {
 
     getTableImageCrop(type, ref) {
       const row = sqlite.prepare('SELECT crop_json FROM table_images WHERE owner_type = ? AND owner_ref = ?').get(type, ref) as { crop_json: string | null } | undefined
-      return row?.crop_json ? JSON.parse(row.crop_json) as TokenCrop : null
+      try { return row?.crop_json ? JSON.parse(row.crop_json) as TokenCrop : null } catch { return null } // a corrupt row must not break table state
     },
 
     setTableImageCrop(type, ref, crop) {
