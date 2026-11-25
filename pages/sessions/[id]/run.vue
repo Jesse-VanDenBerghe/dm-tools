@@ -327,6 +327,7 @@ function pcExperiences(pc: { data: Record<string, unknown> }): string[] {
         </div>
 
         <div v-if="activeTab === 'scene'" class="tab-content">
+          <SceneGallery v-if="activeSceneSlug && sceneData" :slug="activeSceneSlug" mode="run" class="run-gallery" />
           <RunSceneView
             v-if="activeSceneSlug && sceneData"
             :scene-data="sceneData"
@@ -575,4 +576,5 @@ function pcExperiences(pc: { data: Record<string, unknown> }): string[] {
   white-space: nowrap;
 }
 .search-btn { margin-left: 6px; }
+.run-gallery { margin-bottom: 16px; }
 </style>

@@ -980,14 +980,48 @@ describe('Database', () => {
 
   describe('table images', () => {
     it('sets, replaces and clears', () => {
-      expect(db.getTableImage('scene', 'a')).toBeNull()
-      expect(db.setTableImage('scene', 'a', 'one.png')).toBeNull()
-      expect(db.setTableImage('scene', 'a', 'two.png')).toBe('one.png')
+      expect(db.getTableImage('session', 'a')).toBeNull()
+      expect(db.setTableImage('session', 'a', 'one.png')).toBeNull()
+      expect(db.setTableImage('session', 'a', 'two.png')).toBe('one.png')
+      expect(db.getTableImage('session', 'a')).toBe('two.png')
+      expect(db.getTableImage('campaign', 'a')).toBeNull()
+      expect(db.clearTableImage('session', 'a')).toBe('two.png')
+      expect(db.getTableImage('session', 'a')).toBeNull()
+      expect(db.clearTableImage('session', 'a')).toBeNull()
+    })
+
+    it('keeps a gallery per scene: first image by default, picked image when shown', () => {
+      db.setTableImage('scene', 'a', 'one.png')
+      const two = db.addSceneImage('a', 'two.png')
+      expect(db.getTableImage('scene', 'a')).toBe('one.png')
+      db.updateSceneImageOrder('a', [two, db.listSceneImages('a')[0].id])
       expect(db.getTableImage('scene', 'a')).toBe('two.png')
-      expect(db.getTableImage('scene_combat', 'a')).toBeNull()
-      expect(db.clearTableImage('scene', 'a')).toBe('two.png')
-      expect(db.getTableImage('scene', 'a')).toBeNull()
-      expect(db.clearTableImage('scene', 'a')).toBeNull()
+      const one = db.listSceneImages('a')[1].id
+      db.setShownSceneImage('a', one)
+      expect(db.getTableImage('scene', 'a')).toBe('one.png')
+      expect(db.deleteSceneImage('b', one)).toBeNull()
+      expect(db.deleteSceneImage('a', one)).toBe('one.png')
+      expect(db.listSceneImages('a').map(i => i.filename)).toEqual(['two.png'])
+    })
+
+    it('resets the shown image when the scene starts', () => {
+      const s = db.createSession()
+      db.addSceneImage('a', 'one.png')
+      db.setShownSceneImage('a', db.addSceneImage('a', 'two.png'))
+      db.setActiveSceneSlug(s.id, 'a')
+      expect(db.getTableImage('scene', 'a')).toBe('one.png')
+    })
+
+    it('moves an old single scene image into the gallery', () => {
+      const file = join(mkdtempSync(join(tmpdir(), 'dm-db-')), 'old.db')
+      createDatabase(file).close()
+      const raw = new BetterSqlite3(file)
+      raw.exec("DROP TABLE scene_images; INSERT INTO table_images VALUES ('scene', 'a', 'old.png')")
+      raw.close()
+      const migrated = createDatabase(file)
+      expect(migrated.listSceneImages('a').map(i => i.filename)).toEqual(['old.png'])
+      expect(migrated.getTableImage('scene', 'a')).toBe('old.png')
+      migrated.close()
     })
   })
 

@@ -169,6 +169,7 @@ export interface ThreadScene {
 }
 
 export type TableImageOwnerType = 'scene' | 'scene_combat' | 'session' | 'campaign'
+export interface SceneImage { id: number; filename: string; position: number; shown: boolean }
 
 export interface Database {
   close(): void
@@ -226,6 +227,12 @@ export interface Database {
   setTableImage(type: TableImageOwnerType, ref: string, filename: string): string | null
   /** Returns the cleared filename (or null) so the caller can delete the file. */
   clearTableImage(type: TableImageOwnerType, ref: string): string | null
+  listSceneImages(sceneSlug: string): SceneImage[]
+  addSceneImage(sceneSlug: string, filename: string): number
+  /** Returns the deleted filename (or null) so the caller can delete the file. */
+  deleteSceneImage(sceneSlug: string, id: number): string | null
+  updateSceneImageOrder(sceneSlug: string, ids: number[]): void
+  setShownSceneImage(sceneSlug: string, id: number | null): void
 
   addSpotlight(sessionId: number, input: { actorType: SpotlightActorType; actorRef?: string | null; actorName: string }): SpotlightEntry
   listSpotlight(sessionId: number, limit?: number): SpotlightEntry[]
@@ -546,6 +553,14 @@ export function createDatabase(dbPath: string): Database {
       PRIMARY KEY (owner_type, owner_ref)
     );
 
+    CREATE TABLE IF NOT EXISTS scene_images (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      scene_slug TEXT NOT NULL,
+      filename TEXT NOT NULL,
+      position INTEGER NOT NULL DEFAULT 0,
+      shown INTEGER NOT NULL DEFAULT 0
+    );
+
     CREATE TABLE IF NOT EXISTS spotlight_history (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       session_id INTEGER NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
@@ -600,6 +615,12 @@ export function createDatabase(dbPath: string): Database {
   if (!combatStateCols.some(c => c.name === 'hope')) {
     sqlite.exec('ALTER TABLE combat_state ADD COLUMN hope INTEGER NOT NULL DEFAULT 0')
   }
+
+  // Scenes moved from one table_images slot to a gallery; carry the old image over as the first one.
+  sqlite.transaction(() => {
+    sqlite.exec("INSERT INTO scene_images (scene_slug, filename) SELECT owner_ref, filename FROM table_images WHERE owner_type = 'scene'")
+    sqlite.exec("DELETE FROM table_images WHERE owner_type = 'scene'")
+  })()
 
   const sessionCols = sqlite.prepare('PRAGMA table_info(sessions)').all() as Array<{ name: string }>
   if (!sessionCols.some(c => c.name === 'active_scene_slug')) {
@@ -1319,11 +1340,17 @@ export function createDatabase(dbPath: string): Database {
     },
 
     getTableImage(type, ref) {
+      // A scene shows its picked gallery image, else the first one.
+      if (type === 'scene') {
+        const images = db.listSceneImages(ref)
+        return (images.find(i => i.shown) ?? images[0])?.filename ?? null
+      }
       const row = sqlite.prepare('SELECT filename FROM table_images WHERE owner_type = ? AND owner_ref = ?').get(type, ref) as { filename: string } | undefined
       return row?.filename ?? null
     },
 
     setTableImage(type, ref, filename) {
+      if (type === 'scene') { db.addSceneImage(ref, filename); return null }
       const previous = db.getTableImage(type, ref)
       sqlite.prepare('INSERT OR REPLACE INTO table_images (owner_type, owner_ref, filename) VALUES (?, ?, ?)').run(type, ref, filename)
       return previous
@@ -1333,6 +1360,32 @@ export function createDatabase(dbPath: string): Database {
       const previous = db.getTableImage(type, ref)
       sqlite.prepare('DELETE FROM table_images WHERE owner_type = ? AND owner_ref = ?').run(type, ref)
       return previous
+    },
+
+    listSceneImages(sceneSlug) {
+      return (sqlite.prepare('SELECT id, filename, position, shown FROM scene_images WHERE scene_slug = ? ORDER BY position, id').all(sceneSlug) as Array<Omit<SceneImage, 'shown'> & { shown: number }>)
+        .map(r => ({ ...r, shown: !!r.shown }))
+    },
+
+    addSceneImage(sceneSlug, filename) {
+      const { next } = sqlite.prepare('SELECT COALESCE(MAX(position), -1) + 1 AS next FROM scene_images WHERE scene_slug = ?').get(sceneSlug) as { next: number }
+      return Number(sqlite.prepare('INSERT INTO scene_images (scene_slug, filename, position) VALUES (?, ?, ?)').run(sceneSlug, filename, next).lastInsertRowid)
+    },
+
+    deleteSceneImage(sceneSlug, id) {
+      const row = sqlite.prepare('SELECT filename FROM scene_images WHERE id = ? AND scene_slug = ?').get(id, sceneSlug) as { filename: string } | undefined
+      if (!row) return null
+      sqlite.prepare('DELETE FROM scene_images WHERE id = ?').run(id)
+      return row.filename
+    },
+
+    updateSceneImageOrder(sceneSlug, ids) {
+      const stmt = sqlite.prepare('UPDATE scene_images SET position = ? WHERE id = ? AND scene_slug = ?')
+      sqlite.transaction(() => ids.forEach((id, i) => stmt.run(i, id, sceneSlug)))()
+    },
+
+    setShownSceneImage(sceneSlug, id) {
+      sqlite.prepare('UPDATE scene_images SET shown = (id = ?) WHERE scene_slug = ?').run(id ?? -1, sceneSlug)
     },
 
     addSpotlight(sessionId, { actorType, actorRef, actorName }) {
@@ -1629,6 +1682,8 @@ export function createDatabase(dbPath: string): Database {
 
     setActiveSceneSlug(sessionId, slug) {
       sqlite.prepare('UPDATE sessions SET active_scene_slug = ? WHERE id = ?').run(slug, sessionId)
+      // Each time a scene starts, the table opens on its first image again.
+      if (slug) db.setShownSceneImage(slug, null)
     },
 
     getSessionRecap(sessionId) {

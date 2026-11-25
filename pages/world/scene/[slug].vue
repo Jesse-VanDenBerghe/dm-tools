@@ -233,7 +233,7 @@ async function confirmDelete() {
       </div>
 
       <div class="table-images">
-        <TableImageDrop owner-type="scene" :owner-ref="slug" label="Table image" />
+        <SceneGallery :slug="slug" mode="edit" />
         <TableImageDrop owner-type="scene_combat" :owner-ref="slug" label="Combat image" />
       </div>
 
