@@ -59,6 +59,7 @@ export default defineEventHandler(async (event) => {
   }
 
   db.finishSession(id)
+  db.clearTableReveal(id) // pings the TV so the art overlay goes away
 
   return { ok: true }
 })

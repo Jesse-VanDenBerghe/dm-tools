@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest'
 import { createDatabase, type Database } from '~/server/utils/db'
-import { tableTokens, tableMap, parsePositionBody, parseCropBody, tokenImage, tokenImages } from '~/server/utils/tableTokens'
+import { tableTokens, tableMap, parsePositionBody, parseCropBody, tokenImage, tokenImages, tableReveal, parseRevealBody, revealLabel } from '~/server/utils/tableTokens'
 import { combatantLabel } from '~/utils/combatLabel'
 
 describe('combatantLabel', () => {
@@ -137,5 +137,65 @@ describe('tokenImage', () => {
     const c = add({ sourceSlug: 'whelp' })
     db.setCombatantPosition(c.id, 0.1, 0.1)
     expect(tableTokens(db, db.getCombatants(sessionId))[0]?.image).toEqual({ url: '/api/table/images/w.png', crop: null })
+  })
+})
+
+describe('parseRevealBody', () => {
+  it('accepts the two token owner types with a non-empty ref', () => {
+    expect(parseRevealBody({ ownerType: 'pc_token', ownerRef: 'mira' })).toEqual({ ok: true, ownerType: 'pc_token', ownerRef: 'mira' })
+    expect(parseRevealBody({ ownerType: 'adversary_token', ownerRef: 'x' }).ok).toBe(true)
+  })
+  it.each([[{ ownerType: 'scene', ownerRef: 'x' }], [{ ownerType: 'pc_token', ownerRef: '' }], [{ ownerType: 'pc_token', ownerRef: 3 }], [{}], [null]])('rejects %j', (body) => {
+    expect(parseRevealBody(body).ok).toBe(false)
+  })
+})
+
+describe('table reveal', () => {
+  let db: Database
+  let sessionId: number
+  beforeEach(() => {
+    db = createDatabase(':memory:')
+    sessionId = db.createSession({ vaultSessionSlug: 's1', phase: 'run' }).id
+  })
+  afterEach(() => db.close())
+
+  it('sets, replaces and clears', () => {
+    expect(db.getTableReveal(sessionId)).toBeNull()
+    db.setTableReveal(sessionId, { ownerType: 'adversary_token', ownerRef: 'a', label: 'A' })
+    db.setTableReveal(sessionId, { ownerType: 'pc_token', ownerRef: 'b', label: 'B' })
+    expect(db.getTableReveal(sessionId)).toEqual({ ownerType: 'pc_token', ownerRef: 'b', label: 'B' })
+    db.clearTableReveal(sessionId)
+    expect(db.getTableReveal(sessionId)).toBeNull()
+  })
+  it('removing an entity\'s art clears its reveal, so new art is not shown unasked', () => {
+    db.setTableImage('adversary_token', 'a', 'a.png')
+    db.setTableReveal(sessionId, { ownerType: 'adversary_token', ownerRef: 'a', label: 'A' })
+    db.clearTableImage('adversary_token', 'a')
+    expect(db.getTableReveal(sessionId)).toBeNull()
+    db.setTableImage('adversary_token', 'a', 'b.png')
+    expect(tableReveal(db, sessionId)).toBeNull()
+  })
+  it('deleting the session removes its reveal', () => {
+    db.setTableReveal(sessionId, { ownerType: 'pc_token', ownerRef: 'b', label: 'B' })
+    db.deleteSession(sessionId)
+    expect(db.getTableReveal(sessionId)).toBeNull()
+  })
+  it('state reveal has only url, label and owner, and is null once the art is gone', () => {
+    db.setTableImage('adversary_token', 'a', 'a.png')
+    db.setTableReveal(sessionId, { ownerType: 'adversary_token', ownerRef: 'a', label: 'Howe-Dead' })
+    const reveal = tableReveal(db, sessionId)
+    expect(reveal).toEqual({ url: '/api/table/images/a.png', label: 'Howe-Dead', ownerType: 'adversary_token', ownerRef: 'a' })
+    expect(Object.keys(reveal!).sort()).toEqual(['label', 'ownerRef', 'ownerType', 'url'])
+    db.clearTableImage('adversary_token', 'a')
+    expect(tableReveal(db, sessionId)).toBeNull()
+  })
+})
+
+describe('revealLabel', () => {
+  it('uses the entity name, else the slug', () => {
+    expect(revealLabel({ data: { name: 'Howe-Dead' } }, 'howe-dead')).toBe('Howe-Dead')
+    expect(revealLabel({ data: { name: '' } }, 'howe-dead')).toBe('howe-dead')
+    expect(revealLabel({ data: {} }, 'howe-dead')).toBe('howe-dead')
+    expect(revealLabel(null, 'howe-dead')).toBe('howe-dead')
   })
 })

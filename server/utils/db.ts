@@ -197,6 +197,7 @@ export interface ThreadScene {
 export type TableImageOwnerType = 'scene' | 'scene_combat' | 'session' | 'campaign' | 'adversary_token' | 'pc_token'
 /** Token picture crop: centre as image fractions, zoom 1..4, aspect = width / height. */
 export interface TokenCrop { x: number; y: number; zoom: number; aspect: number }
+export interface TableReveal { ownerType: 'adversary_token' | 'pc_token'; ownerRef: string; label: string }
 export interface SceneImage { id: number; filename: string; position: number; shown: boolean }
 
 export interface Database {
@@ -267,6 +268,9 @@ export interface Database {
   setTableImage(type: TableImageOwnerType, ref: string, filename: string): string | null
   /** Returns the cleared filename (or null) so the caller can delete the file. */
   clearTableImage(type: TableImageOwnerType, ref: string): string | null
+  getTableReveal(sessionId: number): TableReveal | null
+  setTableReveal(sessionId: number, reveal: TableReveal): void
+  clearTableReveal(sessionId: number): void
   getTableImageCrop(type: TableImageOwnerType, ref: string): TokenCrop | null
   setTableImageCrop(type: TableImageOwnerType, ref: string, crop: TokenCrop | null): void
   listSceneImages(sceneSlug: string): SceneImage[]
@@ -618,6 +622,13 @@ export function createDatabase(dbPath: string): Database {
       owner_ref TEXT NOT NULL,
       filename TEXT NOT NULL,
       PRIMARY KEY (owner_type, owner_ref)
+    );
+
+    CREATE TABLE IF NOT EXISTS table_reveals (
+      session_id INTEGER PRIMARY KEY REFERENCES sessions(id) ON DELETE CASCADE,
+      owner_type TEXT NOT NULL,
+      owner_ref TEXT NOT NULL,
+      label TEXT NOT NULL
     );
 
     CREATE TABLE IF NOT EXISTS scene_images (
@@ -1623,7 +1634,22 @@ export function createDatabase(dbPath: string): Database {
     clearTableImage(type, ref) {
       const previous = db.getTableImage(type, ref)
       sqlite.prepare('DELETE FROM table_images WHERE owner_type = ? AND owner_ref = ?').run(type, ref)
+      // Removed art must not reappear on the TV when new art is uploaded later.
+      sqlite.prepare('DELETE FROM table_reveals WHERE owner_type = ? AND owner_ref = ?').run(type, ref)
       return previous
+    },
+
+    getTableReveal(sessionId) {
+      const row = sqlite.prepare('SELECT owner_type, owner_ref, label FROM table_reveals WHERE session_id = ?').get(sessionId) as { owner_type: TableReveal['ownerType']; owner_ref: string; label: string } | undefined
+      return row ? { ownerType: row.owner_type, ownerRef: row.owner_ref, label: row.label } : null
+    },
+
+    setTableReveal(sessionId, { ownerType, ownerRef, label }) {
+      sqlite.prepare('INSERT OR REPLACE INTO table_reveals (session_id, owner_type, owner_ref, label) VALUES (?, ?, ?, ?)').run(sessionId, ownerType, ownerRef, label)
+    },
+
+    clearTableReveal(sessionId) {
+      sqlite.prepare('DELETE FROM table_reveals WHERE session_id = ?').run(sessionId)
     },
 
     getTableImageCrop(type, ref) {

@@ -70,3 +70,23 @@ export function parseCropBody(body: unknown):
   }
   return { ok: false }
 }
+
+// The art overlay: resolved on each request, so removed art reads as no reveal.
+export function tableReveal(db: Database, sessionId: number): { url: string; label: string; ownerType: TableImageOwnerType; ownerRef: string } | null {
+  const reveal = db.getTableReveal(sessionId)
+  const file = reveal ? db.getTableImage(reveal.ownerType, reveal.ownerRef) : null
+  return reveal && file ? { url: `/api/table/images/${file}`, label: reveal.label, ownerType: reveal.ownerType, ownerRef: reveal.ownerRef } : null
+}
+
+// Body of POST .../reveal.
+export function parseRevealBody(body: unknown): { ok: true; ownerType: 'adversary_token' | 'pc_token'; ownerRef: string } | { ok: false } {
+  const { ownerType, ownerRef } = (body ?? {}) as { ownerType?: unknown; ownerRef?: unknown }
+  if ((ownerType !== 'adversary_token' && ownerType !== 'pc_token') || typeof ownerRef !== 'string' || !ownerRef) return { ok: false }
+  return { ok: true, ownerType, ownerRef }
+}
+
+// Caption for a reveal: the vault entity's name, else the slug.
+export function revealLabel(entity: { data?: Record<string, unknown> } | null | undefined, ref: string): string {
+  const name = entity?.data?.name
+  return typeof name === 'string' && name ? name : ref
+}
