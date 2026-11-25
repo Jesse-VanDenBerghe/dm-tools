@@ -1,10 +1,13 @@
 <script setup lang="ts">
+import type { TableToken } from '~/server/utils/tableTokens'
+
 definePageMeta({ layout: false })
 
 const id = useRoute().params.id
 const { data, refresh } = await useFetch<{
   fear: number
   image: string | null
+  map: { image: string; tokens: TableToken[] } | null
   countdowns: { id: number; label: string | null; current: number; max: number; visibility: 'mystery' | 'shown' }[]
 }>(`/api/table/${id}/state`)
 
@@ -26,6 +29,17 @@ watch(() => data.value?.image ?? null, (url) => {
   img.onload = img.onerror = show
   img.src = url
 })
+// Map aspect ratio comes from the loaded image; tokens wait for it so they never sit on a wrong-shaped box.
+const ratio = ref(0)
+const mapFailed = ref(false)
+const mapImg = ref<HTMLImageElement | null>(null)
+const readRatio = () => {
+  const i = mapImg.value
+  if (i?.complete && i.naturalHeight) ratio.value = i.naturalWidth / i.naturalHeight
+}
+// An already-cached/hydrated image never fires @load, so check `complete` after each image change.
+watch(() => data.value?.map?.image, async () => { ratio.value = 0; mapFailed.value = false; await nextTick(); readRatio() })
+onMounted(readRatio)
 let es: EventSource | undefined
 let timer: ReturnType<typeof setTimeout> | undefined
 onMounted(() => {
@@ -42,6 +56,21 @@ onBeforeUnmount(() => { es?.close(); clearTimeout(timer) })
   <div v-if="data" class="table">
     <div v-for="n in 2" :key="n" class="layer" :class="{ show: front === n - 1 }"
       :style="{ backgroundImage: layers[n - 1] ? `url(${layers[n - 1]})` : 'none' }" />
+    <Transition name="map">
+      <div v-if="data.map && !mapFailed" class="stage">
+        <!-- Box = largest box of the image's aspect ratio that fits the viewport (CSS only, no JS geometry). -->
+        <div class="mapbox" :style="{ '--ratio': ratio || 1, opacity: ratio ? 1 : 0 }">
+          <img ref="mapImg" :src="data.map.image" alt="" @load="readRatio" @error="mapFailed = true">
+          <template v-if="ratio">
+            <span v-for="t in data.map.tokens" :key="t.id" class="token" :class="[t.side, { down: t.down }]"
+              :style="{ left: `${t.x * 100}%`, top: `${t.y * 100}%` }">
+              <span class="disc">{{ tokenInitials(t.label) }}</span>
+              <span class="name">{{ t.label }}</span>
+            </span>
+          </template>
+        </div>
+      </div>
+    </Transition>
     <div class="vignette" :style="{ opacity: data.fear / 12 }" />
     <div class="pips fear">
       <span v-for="i in 12" :key="i" class="pip" :class="{ on: i <= data.fear }" />
@@ -74,5 +103,18 @@ onBeforeUnmount(() => { es?.close(); clearTimeout(timer) })
 .countdowns { z-index: 2; position: absolute; left: 0; bottom: 0; padding: 6vw 4vw 3vw 3vw;
   background: radial-gradient(ellipse at bottom left, rgba(0, 0, 0, .65), transparent 70%); }
 .row { display: flex; align-items: center; gap: 1.5vw; font-size: 2vw; padding: .6vw 0; color: #c9a15a; text-shadow: 0 0 .8vw #000, 0 0 .3vw #000; }
-@media (prefers-reduced-motion: reduce) { .layer, .layer.show, .vignette, .pip { transition: none; } }
+.stage { z-index: 1; position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(13, 13, 18, .85); }
+.mapbox { position: relative; aspect-ratio: var(--ratio); width: min(100vw, calc(100vh * var(--ratio))); transition: opacity .3s; }
+.mapbox img { display: block; width: 100%; height: 100%; object-fit: contain; }
+.map-enter-active, .map-leave-active { transition: opacity 1s; }
+.map-enter-from, .map-leave-to { opacity: 0; }
+.token { position: absolute; transform: translate(-50%, -50%); width: 4vw; height: 4vw; transition: left .4s ease, top .4s ease; }
+.disc { position: absolute; inset: 0; border-radius: 50%; display: flex; align-items: center; justify-content: center;
+  font-size: 1.5vw; font-weight: 700; line-height: 1; color: #0d0d12; border: .2vw solid #0d0d12; box-shadow: 0 0 1vw rgba(0, 0, 0, .7); transition: filter .4s; }
+.name { position: absolute; top: 100%; left: 50%; transform: translateX(-50%); margin-top: .2vw; white-space: nowrap; font-size: 1.2vw; color: #e8e4dc; text-shadow: 0 0 .5vw #000, 0 0 .2vw #000; }
+.token.pc .disc { background: #c9a15a; }
+.token.adversary .disc { background: #c85060; color: #fff; }
+.token.down .disc { filter: grayscale(1) brightness(.6); }
+.token.down::after { content: '✕'; position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 3.4vw; font-weight: 700; color: #fff; text-shadow: 0 0 .5vw #000, 0 0 .2vw #000; }
+@media (prefers-reduced-motion: reduce) { .layer, .layer.show, .vignette, .pip, .token, .disc, .mapbox, .map-enter-active, .map-leave-active { transition: none; } }
 </style>
