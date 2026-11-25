@@ -1,7 +1,8 @@
-import { unlinkSync, existsSync } from 'fs'
+import { unlinkSync, existsSync, rmSync } from 'fs'
 import { join } from 'path'
 import { appDb } from '~/server/utils/appDbInstance'
 import { closeCampaignDb } from '~/server/utils/campaignDbManager'
+import { tableImagesDir } from '~/server/utils/tableImages'
 
 export default defineEventHandler((event) => {
   const id = Number(getRouterParam(event, 'id'))
@@ -21,6 +22,8 @@ export default defineEventHandler((event) => {
 
   const shmFile = dbFile + '-shm'
   if (existsSync(shmFile)) unlinkSync(shmFile)
+
+  rmSync(tableImagesDir(campaign.slug), { recursive: true, force: true })
 
   appDb.deleteCampaign(id)
 
