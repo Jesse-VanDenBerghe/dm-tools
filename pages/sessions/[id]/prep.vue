@@ -241,6 +241,8 @@ function createSceneForThread(threadId: number) {
         <SessionFlowBuilder :session-id="sessionId" />
       </section>
 
+      <TableImageDrop owner-type="session" :owner-ref="String(sessionId)" label="Session table image" />
+
       <!-- Session Entities panel -->
       <section v-if="resolvedEntities.length > 0" class="entities-section">
         <div class="section-header">

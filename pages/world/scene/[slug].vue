@@ -232,6 +232,11 @@ async function confirmDelete() {
         </div>
       </div>
 
+      <div class="table-images">
+        <TableImageDrop owner-type="scene" :owner-ref="slug" label="Table image" />
+        <TableImageDrop owner-type="scene_combat" :owner-ref="slug" label="Combat image" />
+      </div>
+
       <!-- Transition divider -->
       <div class="body-divider" />
 
@@ -871,4 +876,5 @@ async function confirmDelete() {
 .attachment-name {
   font-size: 12px; color: var(--text-muted); margin-top: 6px; display: block;
 }
+.table-images { display: flex; flex-direction: column; gap: 8px; margin: 12px 0; }
 </style>
