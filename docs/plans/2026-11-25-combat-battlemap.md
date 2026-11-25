@@ -19,7 +19,7 @@
 | Who moves tokens | The DM only (in-person group). No player devices. |
 | Live updates | Positions are saved on drop, not while dragging, so the TV moves once per drop. |
 | Input | Pointer events (mouse and touch), not HTML5 drag and drop. |
-| Map vs list | A toggle in the combat tab: Map / List. The list stays as it is. |
+| Map vs list | A toggle in the combat tab: Map / List. Map mode shows the map above the unchanged list (the list holds End combat, add combatant and the reference panel); List mode shows the list only. |
 
 **Out of scope:** grid, range bands or measuring, fog of war, token images, lighting, player-controlled tokens, environment tokens, multiple maps per scene.
 

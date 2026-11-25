@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Clapperboard, Swords, Clock, Wrench, Plus } from '@lucide/vue'
+import { Clapperboard, Swords, Clock, Wrench, Plus, List, Map as MapIcon } from '@lucide/vue'
 import type { QuickNoteKind, DeathMoveType, SessionReference } from '~/types/daggerheart'
 import type { Session } from '~/server/utils/db'
 import type { CombatAttackRecord, CombatProfile } from '~/types/combat'
@@ -28,7 +28,7 @@ const inspectedAction = ref<EncounterActionRecord | null>(null)
 let profileLoadId = 0
 
 const { events, addEvent, refresh: refreshTimeline } = useTimeline(sessionId, { notify: true })
-const { state: combatState, combatants, startCombat, endCombat, addCombatant, addPrepared, updateCombatant, removeCombatant, refresh: refreshCombat, ensureState, updateTokens } = useCombat(sessionId)
+const { state: combatState, combatants, startCombat, endCombat, addCombatant, addPrepared, updateCombatant, removeCombatant, refresh: refreshCombat, ensureState, updateTokens, setPosition } = useCombat(sessionId)
 const { activeSceneSlug, sceneData, linkedEntities, activateScene, deactivateScene, refresh: refreshScene } = useActiveScene(sessionId)
 const attackAttacker = computed(() => combatants.value.find(c => c.id === attackPair.value?.attackerId))
 const attackTarget = computed(() => combatants.value.find(c => c.id === attackPair.value?.targetId))
@@ -37,6 +37,31 @@ const outcomeTarget = computed(() => damageTarget.value ?? (
   !inspectedAttack.value && attackAttacker.value?.isPlayer && !attackTarget.value?.isPlayer
     ? attackTarget.value : undefined
 ))
+
+const combatImage = ref<string | null>(null)
+const combatView = ref<'map' | 'list'>('list')
+onMounted(() => { try { if (localStorage.getItem('combatView') === 'map') combatView.value = 'map' } catch { /* storage unavailable */ } })
+function setCombatView(view: 'map' | 'list') {
+  combatView.value = view
+  try { localStorage.setItem('combatView', view) } catch { /* storage unavailable */ }
+}
+async function moveToken(id: number, x: number | null, y: number | null) {
+  runError.value = ''
+  try { await setPosition(id, x, y) }
+  catch (cause) { runError.value = cause instanceof Error ? cause.message : 'Could not move the token.' }
+}
+// The map is the active scene's combat image (same lookup the table state uses).
+let combatImageLoadId = 0
+watch([activeSceneSlug, activeTab, () => !!combatState.value?.active], async () => {
+  const slug = activeSceneSlug.value
+  const id = ++combatImageLoadId
+  if (!slug) { combatImage.value = null; return }
+  if (activeTab.value !== 'combat') return
+  try {
+    const { filename } = await api.get<{ filename: string | null }>(`/api/table/images?ownerType=scene_combat&ownerRef=${encodeURIComponent(slug)}`)
+    if (id === combatImageLoadId) combatImage.value = filename ? `/api/table/images/${filename}` : null
+  } catch { if (id === combatImageLoadId) combatImage.value = null }
+}, { immediate: true })
 
 function combatantLabel(id: number): string {
   const c = combatants.value.find(item => item.id === id)
@@ -567,6 +592,19 @@ function pcExperiences(pc: { data: Record<string, unknown> }): string[] {
             <h3>Encounter environments</h3>
             <EncounterReferenceList :references="combatEnvironments" :combat-active="!!combatState?.active" :fear="combatState?.fear ?? 0" @use-action="handleEnvironmentAction" />
           </div>
+          <div v-if="combatState?.active" class="combat-view-toggle">
+            <button type="button" class="tab-btn" :class="{ active: combatView === 'list' }" @click="setCombatView('list')"><List :size="14" /> List</button>
+            <button v-if="combatImage" type="button" class="tab-btn" :class="{ active: combatView === 'map' }" @click="setCombatView('map')"><MapIcon :size="14" /> Map</button>
+            <NuxtLink v-else-if="activeSceneSlug" :to="`/world/scene/${activeSceneSlug}`" class="map-hint">Add a combat image on the scene</NuxtLink>
+            <span v-else class="map-hint muted">Activate a scene with a combat image to use the map</span>
+          </div>
+          <CombatMap
+            v-if="combatState?.active && combatImage && combatView === 'map'"
+            :image="combatImage"
+            :combatants="combatants"
+            @move="(id: number, x: number, y: number) => moveToken(id, x, y)"
+            @unplace="(id: number) => moveToken(id, null, null)"
+          />
           <RunCombatTracker
             :state="combatState"
             :combatants="combatants"
@@ -748,6 +786,9 @@ function pcExperiences(pc: { data: Record<string, unknown> }): string[] {
   gap: 6px;
   transition: color var(--transition-fast), border-color var(--transition-fast);
 }
+.combat-view-toggle { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+.map-hint { font-size: 12px; color: var(--accent); }
+.map-hint.muted { color: var(--text-muted); }
 .tab-btn:hover { color: var(--text-secondary); }
 .tab-btn.active { color: var(--accent); border-bottom-color: var(--accent); }
 

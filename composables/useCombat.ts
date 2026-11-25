@@ -52,10 +52,15 @@ export function useCombat(sessionId: number) {
     state.value = result
   }
 
+  async function setPosition(id: number, x: number | null, y: number | null) {
+    const updated = await api.put<Combatant>(`/api/combat/combatants/${id}/position`, { x, y })
+    combatants.value = combatants.value.map(c => c.id === id ? updated : c)
+  }
+
   async function removeCombatant(id: number) {
     await api.del(`/api/combat/combatants/${id}`)
     combatants.value = combatants.value.filter(c => c.id !== id)
   }
 
-  return { state, combatants, startCombat, endCombat, addCombatant, addPrepared, updateCombatant, removeCombatant, updateTokens, ensureState, refresh }
+  return { state, combatants, startCombat, endCombat, addCombatant, addPrepared, updateCombatant, removeCombatant, setPosition, updateTokens, ensureState, refresh }
 }
