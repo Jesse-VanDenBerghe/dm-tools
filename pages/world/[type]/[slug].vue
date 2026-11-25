@@ -11,6 +11,18 @@ const slug = route.params.slug as string
 const entityColor = useEntityColor(entityType)
 const tokenOwner = entityType === 'adversary' ? 'adversary_token' : entityType === 'pc' ? 'pc_token' : null
 const tokenImageKey = ref(0) // bumping it remounts the crop control after an upload/remove
+const artUrl = ref<string | null>(null)
+const artFailed = ref(false)
+async function loadArt() {
+  if (!tokenOwner) return
+  artFailed.value = false
+  try {
+    const r = await api.get<{ filename: string | null }>(`/api/table/images?ownerType=${tokenOwner}&ownerRef=${encodeURIComponent(slug)}`)
+    artUrl.value = r.filename ? `/api/table/images/${r.filename}` : null
+  } catch { artUrl.value = null }
+}
+onMounted(loadArt)
+function onArtChange() { tokenImageKey.value++; loadArt() }
 
 const { data: entity, refresh: refreshEntity, error: entityError } = await useAsyncData(`entity-${entityType}-${slug}`, () =>
   api.get<{ data: Record<string, unknown>; body: string; slug: string; obsidianUri?: string }>(`/api/vault/${entityType}/${slug}`)
@@ -199,9 +211,13 @@ async function confirmDelete() {
       <EncounterStatBlock v-if="encounterType" :entity-type="encounterType" :data="entity.data" />
 
       <div v-if="tokenOwner" class="token-image">
-        <div class="section-header">Token image</div>
-        <TableImageDrop :owner-type="tokenOwner" :owner-ref="slug" label="Token" @change="tokenImageKey++" />
-        <TokenImageCrop :key="tokenImageKey" :owner-type="tokenOwner" :owner-ref="slug" />
+        <div class="section-header">Art</div>
+        <img v-if="artUrl && !artFailed" :src="artUrl" class="art-full" alt="" @error="artFailed = true" />
+        <TableImageDrop :owner-type="tokenOwner" :owner-ref="slug" label="Art" :thumb="false" @change="onArtChange" />
+        <template v-if="artUrl">
+          <div class="token-subheading">Token</div>
+          <TokenImageCrop :key="tokenImageKey" :owner-type="tokenOwner" :owner-ref="slug" />
+        </template>
       </div>
 
       <!-- Linked entities -->
@@ -245,6 +261,8 @@ async function confirmDelete() {
 </template>
 
 <style scoped>
+.art-full { width: 100%; height: 360px; object-fit: contain; object-position: left; }
+.token-subheading { margin-top: 8px; font-size: 12px; color: var(--text-secondary); text-transform: uppercase; letter-spacing: 0.3px; }
 .token-image { display: flex; flex-direction: column; gap: 12px; margin: 16px 0; }
 .entity-detail { padding: 28px 32px; }
 .template-error { color: var(--red); margin-top: 12px; font-size: 12px; }

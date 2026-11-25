@@ -1,0 +1,8 @@
+export type RevealOwnerType = 'adversary_token' | 'pc_token'
+export interface RevealOwner { ownerType: RevealOwnerType; ownerRef: string }
+
+/** Which art a combatant shows: PCs use their pc_token, everything else its adversary_token, keyed by entity slug. */
+export function revealOwner(c: { isPlayer: boolean; sourceSlug: string | null; pcSlug: string | null }): RevealOwner | null {
+  const ownerRef = c.sourceSlug ?? (c.isPlayer ? c.pcSlug : null)
+  return ownerRef ? { ownerType: c.isPlayer ? 'pc_token' : 'adversary_token', ownerRef } : null
+}

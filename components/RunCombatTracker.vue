@@ -5,6 +5,7 @@ import { combatantLabel } from '~/utils/combatLabel'
 import { canTarget as canTargetPair } from '~/utils/combatTarget'
 import type { AdversaryInput, DeathMoveType, SessionReference } from '~/types/daggerheart'
 import type { CombatProfile } from '~/types/combat'
+import { revealOwner } from '~/utils/revealOwner'
 import type { EncounterAction } from '~/types/encounterActions'
 
 const props = defineProps<{
@@ -12,6 +13,7 @@ const props = defineProps<{
   combatants: Combatant[]
   preparedAdversaries?: SessionReference[]
   profiles?: CombatProfile[]
+  tokenImages?: Record<number, { url: string }>
 }>()
 const emit = defineEmits<{
   'start-combat': []
@@ -146,6 +148,7 @@ watch(() => targeting.value?.currentHp, hp => {
             <div class="reference-heading">
               <span class="reference-kind">{{ selected.isPlayer ? 'Player character' : 'Adversary' }}</span>
               <h2>{{ label(selected) }}</h2>
+              <RevealToggle :owner="revealOwner(selected)" :name="label(selected)" :art-url="tokenImages?.[selected.id]?.url" />
               <button class="primary-action" :disabled="selected.currentHp <= 0" @click="beginTargeting(selected)">Act against... <ArrowRight :size="15" /></button>
               <button v-if="selected.pcSlug" class="character-link" @click="emit('open-pc', selected.pcSlug)">Open character sheet</button>
             </div>

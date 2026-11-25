@@ -22,6 +22,7 @@ const pending = ref(false)
 const error = ref('')
 const referenceError = ref('')
 const names = ref<Record<string, string>>({})
+const artUrls = ref<Record<string, string>>({})
 let loadId = 0
 
 const attachmentState = computed(() => {
@@ -52,6 +53,26 @@ watch(links, async (value) => {
     if (id === loadId) referenceError.value = cause instanceof Error ? cause.message : 'Could not load the attached encounter entries.'
   }
 }, { immediate: true })
+
+// One lookup per distinct adversary slug; lists are short. Only on the Run screen, where the art controls exist.
+const artReveal = inject('artReveal', null)
+let artLoadId = 0
+async function loadArt() {
+  if (!artReveal) return
+  const id = ++artLoadId
+  const slugs = [...new Set(links.value?.adversaries.map(a => a.slug) ?? [])]
+  const found = await Promise.all(slugs.map(async (slug) => {
+    try {
+      const r = await api.get<{ filename: string | null }>(`/api/table/images?ownerType=adversary_token&ownerRef=${encodeURIComponent(slug)}`)
+      return [slug, r.filename ? `/api/table/images/${r.filename}` : ''] as const
+    } catch { return [slug, ''] as const }
+  }))
+  if (id === artLoadId) artUrls.value = Object.fromEntries(found.filter(([, url]) => url))
+}
+const onVisible = () => { if (document.visibilityState !== 'hidden') loadArt() }
+watch(() => links.value?.adversaries.map(a => a.slug).join('|'), loadArt, { immediate: true })
+onMounted(() => document.addEventListener('visibilitychange', onVisible))
+onUnmounted(() => document.removeEventListener('visibilitychange', onVisible))
 
 async function save(next: SceneEncounterLinks) {
   if (pending.value) return false
@@ -128,6 +149,7 @@ async function remove(type: 'adversary' | 'environment', slug: string) {
         <button class="reference-name" type="button" @click="open('adversary', entry.slug)">{{ names[`adversary:${entry.slug}`] ?? entry.slug }}</button>
         <input v-if="editable" type="number" min="1" max="100" :value="entry.count" :disabled="pending" :aria-label="`Count for ${names[`adversary:${entry.slug}`] ?? entry.slug}`" @change="changeCount(entry.slug, $event)" />
         <span v-else class="count">&times; {{ entry.count }}</span>
+        <RevealToggle :owner="{ ownerType: 'adversary_token', ownerRef: entry.slug }" :art-url="artUrls[entry.slug]" :name="names[`adversary:${entry.slug}`]" />
         <button v-if="editable" type="button" class="remove-btn" :disabled="pending" :aria-label="`Detach ${entry.slug}`" @click="remove('adversary', entry.slug)"><Trash2 :size="12" /></button>
       </div>
       <div v-for="slug in links.environments" :key="`environment:${slug}`" class="attached-row">

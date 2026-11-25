@@ -15,6 +15,7 @@ import * as tokenInitials from '~/utils/tokenInitials'
 import * as combatTarget from '~/utils/combatTarget'
 import * as mapPoint from '~/utils/mapPoint'
 import * as tokenCrop from '~/utils/tokenCrop'
+import * as revealOwner from '~/utils/revealOwner'
 
 export function compileComponent(path: string, bindings: Record<string, unknown>): Vue.Component {
   const { descriptor } = parse(readFileSync(path, 'utf8'))
@@ -44,6 +45,7 @@ export function compileComponent(path: string, bindings: Record<string, unknown>
     '~/utils/combatTarget': combatTarget,
     '~/utils/mapPoint': mapPoint,
     '~/utils/tokenCrop': tokenCrop,
+    '~/utils/revealOwner': revealOwner,
   }
   const load = (name: string) => {
     if (name === '~/components/DamageSeverityPicker.vue') return compileComponent('components/DamageSeverityPicker.vue', {})

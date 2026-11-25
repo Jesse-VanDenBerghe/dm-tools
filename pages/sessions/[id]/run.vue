@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Clapperboard, Swords, Clock, Wrench, Plus, List, Map as MapIcon } from '@lucide/vue'
+import { Clapperboard, Swords, Clock, Wrench, Plus, List, Map as MapIcon, Eye } from '@lucide/vue'
 import type { QuickNoteKind, DeathMoveType, SessionReference } from '~/types/daggerheart'
 import type { Session } from '~/server/utils/db'
 import type { CombatAttackRecord, CombatProfile } from '~/types/combat'
@@ -17,6 +17,8 @@ const slideOver = useSlideOver()
 const activeTab = ref<'scene' | 'combat' | 'tools'>('scene')
 const restDialogOpen = ref(false)
 const runError = ref('')
+const art = useArtReveal(sessionId, (message) => { runError.value = message })
+provide('artReveal', art)
 const combatStarting = ref(false)
 const timelineExpanded = ref(true)
 const combatProfiles = ref<CombatProfile[]>([])
@@ -248,6 +250,9 @@ let clockInterval: ReturnType<typeof setInterval> | null = null
 let timelineRefreshInterval: ReturnType<typeof setInterval> | null = null
 let timelineRefreshing = false
 
+// Not behind the timeline's in-flight guard, so a slow refresh can't leave the chip stale.
+const refreshArtOnVisible = () => { if (document.visibilityState !== 'hidden') art.refresh() }
+
 async function refreshLiveTimeline(e?: Event) {
   if (timelineRefreshing || document.visibilityState === 'hidden') return
   timelineRefreshing = true
@@ -284,6 +289,7 @@ function updateClock() {
 onMounted(async () => {
   await ensureState(sessionId)
   await Promise.all([
+    art.refresh(),
     refreshTimeline(),
     refreshCombat(),
     refreshScene(),
@@ -299,12 +305,14 @@ onMounted(async () => {
   startClock()
   timelineRefreshInterval = setInterval(refreshLiveTimeline, 5000)
   document.addEventListener('visibilitychange', refreshLiveTimeline)
+  document.addEventListener('visibilitychange', refreshArtOnVisible)
 })
 
 onUnmounted(() => {
   if (clockInterval) clearInterval(clockInterval)
   if (timelineRefreshInterval) clearInterval(timelineRefreshInterval)
   document.removeEventListener('visibilitychange', refreshLiveTimeline)
+  document.removeEventListener('visibilitychange', refreshArtOnVisible)
 })
 
 async function loadFlowSceneData() {
@@ -484,6 +492,7 @@ function pcExperiences(pc: { data: Record<string, unknown> }): string[] {
       <div class="topbar-center">
         <span class="topbar-eyebrow">Session</span>
         <h1 class="topbar-h1">{{ session?.vaultSessionSlug ?? 'Untitled' }}</h1>
+        <span aria-live="polite"><button v-if="art.reveal.value" type="button" class="art-chip" @click="art.hide()"><Eye :size="12" /> Showing: {{ art.reveal.value.label }} &middot; Hide</button></span>
       </div>
     </Teleport>
 
@@ -617,6 +626,7 @@ function pcExperiences(pc: { data: Record<string, unknown> }): string[] {
             :combatants="combatants"
             :prepared-adversaries="preparedAdversaries"
             :profiles="combatProfiles"
+            :token-images="tokenImages"
             @start-combat="handleStartCombat"
             @end-combat="handleEndCombat"
             @add-combatant="addCombatant"
@@ -709,6 +719,8 @@ function pcExperiences(pc: { data: Record<string, unknown> }): string[] {
 </template>
 
 <style scoped>
+.art-chip { display: inline-flex; align-items: center; gap: 5px; margin-left: 12px; padding: 0; background: none; border: none; color: var(--accent); font-size: 11px; cursor: pointer; }
+.art-chip:hover { text-decoration: underline; }
 .run-encounter-roster { padding: 16px 24px 0; }
 .combat-environments { margin-bottom: 16px; }
 .combat-environments h3 { font-family: var(--font-display); color: var(--entity-environment); font-weight: 400; font-size: 17px; }

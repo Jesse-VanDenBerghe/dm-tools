@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ImagePlus, X } from '@lucide/vue'
 
-const props = defineProps<{ ownerType: string; ownerRef: string; label: string }>()
+const props = withDefaults(defineProps<{ ownerType: string; ownerRef: string; label: string; thumb?: boolean }>(), { thumb: true })
 const emit = defineEmits<{ change: [] }>()
 
 const filename = ref<string | null>(null)
@@ -66,8 +66,8 @@ function onDrop(e: DragEvent) {
       @click="input?.click()" @keydown.enter="input?.click()" @keydown.space.prevent="input?.click()"
       @dragover.prevent="over = true" @dragleave="over = false" @drop.prevent="onDrop"
     >
-      <img v-if="filename" :src="`/api/table/images/${filename}`" class="tid-thumb" alt="" />
-      <ImagePlus v-else :size="16" />
+      <img v-if="filename && thumb" :src="`/api/table/images/${filename}`" class="tid-thumb" alt="" />
+      <ImagePlus v-else-if="!filename" :size="16" />
       <span>{{ busy ? 'Uploading...' : filename ? 'Replace' : 'Drop or click to upload' }}</span>
       <input ref="input" type="file" accept="image/png,image/jpeg,image/webp" hidden @change="onPick" />
     </div>

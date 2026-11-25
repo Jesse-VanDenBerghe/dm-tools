@@ -97,6 +97,8 @@ describe('starting scene combat during Run', () => {
       useSessionFlow: () => ({ blocks: ref([]), refresh: vi.fn() }),
       usePartyRoster: () => ({ pcs: ref([]), refresh: vi.fn() }),
       useState: () => ref(0),
+      useArtReveal: () => ({ reveal: ref(null), refresh: vi.fn(), show: vi.fn(), hide: vi.fn() }),
+      provide: vi.fn(),
     }
     const page = compileComponent('pages/sessions/[id]/run.vue', bindings)
     const panel = compileComponent('components/SceneEncounterPanel.vue', bindings)
