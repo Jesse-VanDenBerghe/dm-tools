@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { applyPill, groupByLocation } from '~/utils/entityList'
+import { applyPill, distinctStatuses, groupByLocation, tagCounts } from '~/utils/entityList'
 
 const e = (name: string, data: Record<string, unknown> = {}) => ({ name, data })
 
@@ -17,5 +17,17 @@ describe('entityList', () => {
     expect(groups.map(g => g.label)).toEqual(['baldur', 'Waterdeep', 'No location'])
     expect(groups[1]!.items).toEqual(['a', 'd'])
     expect(groups[2]!.items).toEqual(['b', 'e'])
+  })
+})
+
+describe('entityList tags and statuses', () => {
+  it('counts tags sorted and lists distinct statuses', () => {
+    const items = [
+      { data: { tags: ['b', 'a'], status: 'alive' } },
+      { data: { tags: ['b', 'b'], status: 'dead' } },
+      { data: { status: 'alive' } },
+    ]
+    expect(tagCounts(items)).toEqual([{ tag: 'a', count: 1 }, { tag: 'b', count: 2 }])
+    expect(distinctStatuses(items)).toEqual(['alive', 'dead'])
   })
 })

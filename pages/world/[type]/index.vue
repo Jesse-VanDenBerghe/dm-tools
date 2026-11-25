@@ -1,10 +1,10 @@
 <script setup lang="ts">
-import { Plus, Search } from '@lucide/vue'
+import { CalendarClock, Plus, Search } from '@lucide/vue'
 import { isEncounterEntityType } from '~/utils/encounter'
 import { SCENE_TYPE_COLORS } from '~/types/entities'
 import type { TokenCrop } from '~/server/utils/db'
 import { stripBackground } from '~/utils/tokenCrop'
-import { applyPill, groupByLocation, type ListPill } from '~/utils/entityList'
+import { applyPill, distinctStatuses, groupByLocation, tagCounts, type ListPill } from '~/utils/entityList'
 import { tokenInitials } from '~/utils/tokenInitials'
 
 const route = useRoute()
@@ -69,6 +69,38 @@ watch(pill, v => { try { localStorage.setItem(pillKey, v) } catch { /* storage u
 watch(groupMode, v => { try { localStorage.setItem(groupKey, v) } catch { /* storage unavailable */ } })
 
 // only types with art get pills; "All" alone would be noise
+const tagFilter = ref('')
+const statusFilter = ref('')
+const nextOnly = ref(false)
+const filtersKey = `dm-list-filters-${entityType}`
+type NextEntities = { label: string; scenes: string[]; adversaries: string[]; environments: string[]; npcs: string[] }
+const nextSession = ref<NextEntities | null>(null)
+const nextSlugs = computed(() => {
+  const n = nextSession.value
+  const list = n && ({ scene: n.scenes, adversary: n.adversaries, environment: n.environments, npc: n.npcs } as Record<string, string[]>)[entityType]
+  return list ? new Set(list) : null
+})
+onMounted(async () => {
+  try {
+    const f = JSON.parse(localStorage.getItem(filtersKey) ?? '{}')
+    tagFilter.value = typeof f.tag === 'string' ? f.tag : ''
+    statusFilter.value = typeof f.status === 'string' ? f.status : ''
+    nextOnly.value = f.next === true
+  } catch { /* storage unavailable or corrupt */ }
+  try {
+    if (['scene', 'adversary', 'environment', 'npc'].includes(entityType)) nextSession.value = await api.get<NextEntities | null>('/api/sessions/next/entities')
+  } catch { /* no next session */ }
+})
+watch([tagFilter, statusFilter, nextOnly], () => {
+  try { localStorage.setItem(filtersKey, JSON.stringify({ tag: tagFilter.value, status: statusFilter.value, next: nextOnly.value })) } catch { /* storage unavailable */ }
+})
+const tags = computed(() => tagCounts(entities.value ?? []))
+const statuses = computed(() => { const s = distinctStatuses(entities.value ?? []); return s.length > 1 ? s : [] })
+// a stored value that no longer exists counts as Any
+const activeTag = computed(() => tags.value.some(t => t.tag === tagFilter.value) ? tagFilter.value : '')
+const activeStatus = computed(() => statuses.value.includes(statusFilter.value) ? statusFilter.value : '')
+const nextActive = computed(() => nextOnly.value && !!nextSlugs.value)
+
 const pills = computed<Array<{ id: ListPill; label: string }>>(() => !isArtType ? [] : [
   { id: 'all', label: 'All' },
   ...(entityType === 'npc' ? [{ id: 'fight' as const, label: 'Can fight' }] : []),
@@ -80,7 +112,12 @@ const filteredEntities = computed(() => {
   const matched = (entities.value ?? []).filter(entity =>
     !query || `${String(entity.data.name ?? entity.slug)} ${getSubtitle(entity.data)} ${entityType === 'npc' ? `${entity.data.location ?? ''} ${entity.data.disposition ?? ''}` : ''} ${entity.body ?? ''}`.toLowerCase().includes(query),
   )
-  return isArtType ? applyPill(matched, pill.value, e => !!artImage(e)?.url) : matched
+  const piled = isArtType ? applyPill(matched, pill.value, e => !!artImage(e)?.url) : matched
+  return piled.filter(e =>
+    (!activeTag.value || (Array.isArray(e.data.tags) && e.data.tags.map(String).includes(activeTag.value)))
+    && (!activeStatus.value || String(e.data.status) === activeStatus.value)
+    && (!nextActive.value || nextSlugs.value!.has(e.slug)),
+  )
 })
 
 function npcLocation(data: Record<string, unknown>): string {
@@ -224,9 +261,25 @@ function getExcerpt(body?: string): string {
               :placeholder="entityType === 'npc' ? 'Search name, place, trait…' : 'Search name or description…'"
             />
           </div>
-          <div v-if="pills.length" class="list-pills">
+          <div v-if="pills.length || nextSlugs" class="list-pills">
             <button v-for="p in pills" :key="p.id" type="button" class="list-pill" :class="{ active: pill === p.id }" @click="pill = p.id">{{ p.label }}</button>
+            <button
+              v-if="nextSlugs" type="button" class="list-pill" :class="{ active: nextOnly }"
+              :aria-pressed="nextOnly" :title="`In ${nextSession?.label}`" :aria-label="`Next session: ${nextSession?.label}`"
+              @click="nextOnly = !nextOnly"
+            ><CalendarClock :size="12" /> Next session</button>
           </div>
+          <div v-if="statuses.length" class="list-pills" role="group" aria-label="Status">
+            <button type="button" class="list-pill" :class="{ active: !activeStatus }" @click="statusFilter = ''">Any</button>
+            <button v-for="st in statuses" :key="st" type="button" class="list-pill" :class="{ active: activeStatus === st }" @click="statusFilter = st">{{ capitalize(st) }}</button>
+          </div>
+          <label v-if="tags.length" class="list-group">
+            Tag:
+            <select v-model="tagFilter" class="list-group-select">
+              <option value="">Any</option>
+              <option v-for="t in tags" :key="t.tag" :value="t.tag">{{ t.tag }} ({{ t.count }})</option>
+            </select>
+          </label>
           <label v-if="entityType === 'npc'" class="list-group">
             Group:
             <select v-model="groupMode" class="list-group-select">
@@ -322,6 +375,7 @@ function getExcerpt(body?: string): string {
   padding: 3px 12px; font-size: 12px; background: none; cursor: pointer;
   color: var(--text-secondary); border: 1px solid var(--border); border-radius: 999px;
 }
+.list-pill { display: inline-flex; align-items: center; gap: 5px; }
 .list-pill:hover { color: var(--text-primary); }
 .list-pill.active { color: var(--accent); border-color: var(--accent); }
 .list-group { font-size: 12px; color: var(--text-secondary); display: inline-flex; align-items: center; gap: 6px; }
