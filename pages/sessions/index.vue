@@ -272,6 +272,7 @@ const canMove = (s: Session, delta: -1 | 1) => {
           </p>
         </div>
         <div>
+          <TableImageDrop :key="selected.id" owner-type="session" :owner-ref="String(selected.id)" label="Cover image" @change="refresh()" />
           <h3 class="col-label">Scenes</h3>
           <ul v-if="selected.scenes.length" class="plain">
             <li v-for="sc in selected.scenes" :key="sc.slug" :class="{ active: sc.active }">
@@ -492,6 +493,7 @@ const canMove = (s: Session, delta: -1 | 1) => {
   margin: 0 0 8px;
 }
 .col-label:not(:first-child) { margin-top: 20px; }
+.columns :deep(.tid) { margin-bottom: 20px; }
 .recap { font-size: 15px; line-height: 1.7; color: var(--text-primary); margin: 0; white-space: pre-line; }
 .events { margin: 0; padding-left: 16px; font-size: 14px; line-height: 1.8; color: var(--text-primary); }
 .plain { list-style: none; margin: 0; padding: 0; font-size: 14px; line-height: 1.9; color: var(--text-primary); }

@@ -2,6 +2,7 @@
 import { ImagePlus, X } from '@lucide/vue'
 
 const props = defineProps<{ ownerType: string; ownerRef: string; label: string }>()
+const emit = defineEmits<{ change: [] }>()
 
 const filename = ref<string | null>(null)
 const over = ref(false)
@@ -27,6 +28,7 @@ async function upload(file?: File) {
     body.append('ownerRef', props.ownerRef)
     body.append('file', file)
     filename.value = (await $fetch<{ filename: string }>('/api/table/images', { method: 'POST', body })).filename
+    emit('change')
   } catch (e: unknown) {
     const err = e as { data?: { statusMessage?: string }; statusCode?: number; message?: string }
     error.value = err.data?.statusMessage ?? (err.statusCode ? `Upload failed (${err.statusCode})` : err.message ?? 'Upload failed')
@@ -40,6 +42,7 @@ async function remove() {
   try {
     await $fetch('/api/table/images', { method: 'DELETE', query: query() })
     filename.value = null
+    emit('change')
   } catch { error.value = 'Remove failed' }
 }
 
