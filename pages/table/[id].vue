@@ -8,6 +8,24 @@ const { data, refresh } = await useFetch<{
   countdowns: { id: number; label: string | null; current: number; max: number; visibility: 'mystery' | 'shown' }[]
 }>(`/api/table/${id}/state`)
 
+// Two stacked layers; `front` is the visible one. New image preloads into the hidden layer, then we flip.
+const layers = ref<(string | null)[]>([data.value?.image ?? null, null])
+const front = ref(0)
+let target = data.value?.image ?? null
+watch(() => data.value?.image ?? null, (url) => {
+  if (url === target) return
+  target = url
+  if (!url) { front.value = -1; return } // both layers hidden: fades to the dark background
+  const show = () => {
+    if (target !== url) return // superseded by a newer change
+    const next = front.value === 0 ? 1 : 0
+    layers.value[next] = url
+    front.value = next
+  }
+  const img = new Image()
+  img.onload = img.onerror = show
+  img.src = url
+})
 let es: EventSource | undefined
 let timer: ReturnType<typeof setTimeout> | undefined
 onMounted(() => {
@@ -22,31 +40,38 @@ onBeforeUnmount(() => es?.close())
 
 <template>
   <div v-if="data" class="table">
-    <section>
-      <h1>Fear</h1>
-      <div class="pips">
-        <span v-for="i in 12" :key="i" class="pip" :class="{ on: i <= data.fear }" />
-      </div>
-    </section>
-    <section v-if="data.countdowns.length">
-      <h2>Countdowns</h2>
+    <div v-for="n in 2" :key="n" class="layer" :class="{ show: front === n - 1 }"
+      :style="{ backgroundImage: layers[n - 1] ? `url(${layers[n - 1]})` : 'none' }" />
+    <div class="vignette" :style="{ opacity: data.fear / 12 }" />
+    <div class="pips fear">
+      <span v-for="i in 12" :key="i" class="pip" :class="{ on: i <= data.fear }" />
+    </div>
+    <div v-if="data.countdowns.length" class="countdowns">
       <div v-for="c in data.countdowns" :key="c.id" class="row">
-        <span>{{ c.label ?? '???' }}</span>
-        <span class="pips"><span v-for="i in c.max" :key="i" class="pip sm" :class="{ on: i <= c.current }" /></span>
+        <span>{{ c.visibility === 'mystery' ? '?' : (c.label ?? '???') }}</span>
+        <span class="pips sm">
+          <span v-for="i in c.max" :key="i" class="pip sm" :class="{ on: c.visibility !== 'mystery' && i <= c.current }" />
+        </span>
       </div>
-    </section>
+    </div>
   </div>
 </template>
 
 <style scoped>
-.table { min-height: 100vh; padding: 4vw; background: #0d0d12; color: #e8e4dc; font-family: var(--font-body, sans-serif); }
-h1 { font-size: 3vw; letter-spacing: .3em; text-transform: uppercase; margin: 0 0 2vw; }
-h2 { font-size: 1.4vw; letter-spacing: .2em; text-transform: uppercase; opacity: .6; margin: 3vw 0 1vw; }
-.pips { display: flex; gap: 1.2vw; }
-.pip { width: 5vw; height: 5vw; border-radius: 50%; border: 2px solid #c85060; opacity: .3; transition: all .4s; }
-.pip.on { background: #c85060; opacity: 1; box-shadow: 0 0 2vw #c85060; }
-.pip.sm { width: 1.6vw; height: 1.6vw; border-color: #c9a15a; }
-.pip.sm.on { background: #c9a15a; box-shadow: none; }
-.pips:has(.sm) { gap: .5vw; }
-.row { display: flex; justify-content: space-between; align-items: center; font-size: 2vw; padding: .6vw 0; }
+.table { position: fixed; inset: 0; overflow: hidden; background: #0d0d12; color: #e8e4dc; font-family: var(--font-body, sans-serif); }
+.layer { position: absolute; inset: 0; background-size: cover; background-position: center; opacity: 0; transition: opacity 1s; }
+.layer.show { opacity: 1; }
+.vignette { position: absolute; inset: 0; pointer-events: none; transition: opacity 1s;
+  background: radial-gradient(ellipse at center, transparent 40%, rgba(200, 80, 96, .85) 130%); }
+.pips { display: flex; }
+.fear { position: absolute; top: 2vw; left: 0; right: 0; justify-content: center; gap: 1.2vw; }
+.pip { width: 3vw; height: 3vw; border-radius: 50%; border: 2px solid #c85060; background: rgba(0, 0, 0, .35); transition: all .4s; }
+.pip.on { background: #c85060; box-shadow: 0 0 2vw #c85060; }
+.pip.sm { width: 1.6vw; height: 1.6vw; border-color: #c9a15a; box-shadow: none; }
+.pip.sm.on { background: #c9a15a; }
+.pips.sm { gap: .5vw; }
+.countdowns { position: absolute; left: 0; bottom: 0; padding: 6vw 4vw 3vw 3vw;
+  background: radial-gradient(ellipse at bottom left, rgba(0, 0, 0, .65), transparent 70%); }
+.row { display: flex; align-items: center; gap: 1.5vw; font-size: 2vw; padding: .6vw 0; color: #c9a15a; text-shadow: 0 0 .8vw #000, 0 0 .3vw #000; }
+@media (prefers-reduced-motion: reduce) { .layer, .vignette, .pip { transition: none; } }
 </style>
