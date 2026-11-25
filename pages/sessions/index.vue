@@ -104,6 +104,13 @@ async function createSession() {
 }
 
 const confirmingDelete = ref(false)
+const DELETE_WARNING: Record<Session['phase'], string> = {
+  prep: 'Delete this session and its prep?',
+  ready: 'Delete this session and its prep?',
+  run: 'Delete the running session, its timeline and combat? This cannot be undone.',
+  recap: 'Delete this session, its timeline and recap draft? This cannot be undone.',
+  finished: 'Delete this session, its timeline and recap? The vault note stays. This cannot be undone.',
+}
 async function deleteSession(s: Session) {
   await api.del(`/api/sessions/${s.id}`)
   confirmingDelete.value = false
@@ -243,14 +250,14 @@ const canMove = (s: Session, delta: -1 | 1) => {
         <template v-if="selected.phase === 'prep' || selected.phase === 'ready'">
           <button class="link-btn" :disabled="!canMove(selected, -1)" aria-label="Move earlier" @click="move(selected, -1)"><ArrowLeft :size="12" /> Earlier</button>
           <button class="link-btn" :disabled="!canMove(selected, 1)" aria-label="Move later" @click="move(selected, 1)">Later <ArrowRight :size="12" /></button>
-          <span class="spacer" />
-          <template v-if="confirmingDelete">
-            <span class="confirm-text">Delete this session and its prep?</span>
-            <button class="link-btn danger" @click="deleteSession(selected)">Delete</button>
-            <button class="link-btn" @click="confirmingDelete = false">Cancel</button>
-          </template>
-          <button v-else class="link-btn" @click="confirmingDelete = true"><Trash2 :size="12" /> Delete</button>
         </template>
+        <span class="spacer" />
+        <template v-if="confirmingDelete">
+          <span class="confirm-text">{{ DELETE_WARNING[selected.phase] }}</span>
+          <button class="link-btn danger" @click="deleteSession(selected)">Delete</button>
+          <button class="link-btn" @click="confirmingDelete = false">Cancel</button>
+        </template>
+        <button v-else class="link-btn" @click="confirmingDelete = true"><Trash2 :size="12" /> Delete</button>
       </div>
 
       <div class="columns">
