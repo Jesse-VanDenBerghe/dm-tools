@@ -59,7 +59,7 @@ function onDrop(e: DragEvent) {
     <span class="tid-label">{{ label }}</span>
     <div
       class="tid-zone" :class="{ over }" role="button" tabindex="0"
-      @click="input?.click()" @keydown.enter="input?.click()"
+      @click="input?.click()" @keydown.enter="input?.click()" @keydown.space.prevent="input?.click()"
       @dragover.prevent="over = true" @dragleave="over = false" @drop.prevent="onDrop"
     >
       <img v-if="filename" :src="`/api/table/images/${filename}`" class="tid-thumb" alt="" />
