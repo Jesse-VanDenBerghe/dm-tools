@@ -13,3 +13,15 @@ export function resolveTableImage(opts: {
     ?? lookup('session', String(sessionId))
     ?? lookup('campaign', 'default')
 }
+
+// Session cover: its own image -> first flow scene with an image -> campaign default.
+export function resolveSessionCover(opts: {
+  sessionId: number
+  sceneSlugs: string[]
+  lookup: (type: TableImageOwnerType, ref: string) => string | null
+}): string | null {
+  const { sessionId, sceneSlugs, lookup } = opts
+  return lookup('session', String(sessionId))
+    ?? sceneSlugs.map(s => lookup('scene', s)).find(Boolean)
+    ?? lookup('campaign', 'default')
+}

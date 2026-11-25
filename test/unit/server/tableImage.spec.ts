@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { resolveTableImage } from '~/server/utils/tableImage'
+import { resolveTableImage, resolveSessionCover } from '~/server/utils/tableImage'
 
 const mk = (rows: Record<string, string>) => (t: string, r: string) => rows[`${t}:${r}`] ?? null
 const base = { combatActive: false, sceneSlug: 'tavern' as string | null, sessionId: 7 }
@@ -26,5 +26,19 @@ describe('resolveTableImage', () => {
   })
   it('null when nothing set', () => {
     expect(resolveTableImage({ ...base, lookup: mk({}) })).toBeNull()
+  })
+})
+
+describe('resolveSessionCover', () => {
+  const opts = { sessionId: 7, sceneSlugs: ['road', 'tavern'] }
+  it('session image wins', () => {
+    expect(resolveSessionCover({ ...opts, lookup: mk(all) })).toBe('se.png')
+  })
+  it('first flow scene that has an image', () => {
+    expect(resolveSessionCover({ ...opts, lookup: mk({ 'scene:tavern': 's.png', 'campaign:default': 'c.png' }) })).toBe('s.png')
+  })
+  it('campaign default, then null', () => {
+    expect(resolveSessionCover({ ...opts, lookup: mk({ 'campaign:default': 'c.png' }) })).toBe('c.png')
+    expect(resolveSessionCover({ ...opts, lookup: mk({}) })).toBeNull()
   })
 })
