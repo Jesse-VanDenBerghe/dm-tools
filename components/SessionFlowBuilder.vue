@@ -16,7 +16,6 @@ const showPickerAt = ref<number | null>(null)
 const editingNoteId = ref<number | null>(null)
 const editNoteText = ref('')
 const browserVisible = ref(false)
-const addingBlockType = ref<'scene' | 'backup'>('scene')
 const addingAtIndex = ref(0)
 
 const sceneDataMap = ref<Record<string, VaultScene>>({})
@@ -81,19 +80,27 @@ async function addNoteBlock(index: number) {
   if (block) startEditNote(block)
 }
 
-function openSceneBrowser(index: number, type: 'scene' | 'backup') {
-  addingBlockType.value = type
+function openSceneBrowser(index: number, _type: 'scene' | 'backup') {
   addingAtIndex.value = index
   browserVisible.value = true
   showPickerAt.value = null
 }
 
-async function pullScene(slug: string) {
-  const added = await addBlock({ blockType: addingBlockType.value, sceneSlug: slug, sortOrder: addingAtIndex.value })
-  const ids = blocks.value.filter(b => b.id !== added.id).map(b => b.id)
-  ids.splice(addingAtIndex.value, 0, added.id)
-  await reorder(ids)
-  browserVisible.value = false
+// The browser stays open so several scenes can be added in a row; each lands after the previous pick.
+const pulling = new Set<string>()
+async function pullScene(slug: string, role: 'target' | 'backup') {
+  if (pulling.has(slug)) return
+  pulling.add(slug)
+  try {
+    const at = addingAtIndex.value
+    const added = await addBlock({ blockType: role === 'backup' ? 'backup' : 'scene', sceneSlug: slug, sortOrder: at })
+    const ids = blocks.value.filter(b => b.id !== added.id).map(b => b.id)
+    ids.splice(at, 0, added.id)
+    await reorder(ids)
+    addingAtIndex.value = at + 1
+  } finally {
+    pulling.delete(slug)
+  }
 }
 
 function startEditNote(block: SessionFlowBlock) {
@@ -282,7 +289,7 @@ function onDragEnd() {
       :session-id="sessionId"
       :existing-slugs="new Set(blocks.filter(b => b.sceneSlug).map(b => b.sceneSlug!))"
       @close="browserVisible = false"
-      @pull="(slug: string) => pullScene(slug)"
+      @pull="pullScene"
     />
   </div>
 </template>

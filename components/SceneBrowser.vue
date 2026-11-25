@@ -121,7 +121,7 @@ onUnmounted(() => {
         <div class="modal-panel" role="dialog" aria-modal="true">
           <!-- Modal header -->
           <div class="modal-header">
-            <span class="modal-title">Pull Scene</span>
+            <span class="modal-title">Add scenes</span>
             <button class="close-btn" @click="emit('close')"><X :size="16" /></button>
           </div>
 
@@ -223,6 +223,10 @@ onUnmounted(() => {
                 </div>
               </div>
             </template>
+          </div>
+          <div class="modal-footer">
+            <span class="footer-hint">Added scenes drop off the list.</span>
+            <button class="done-btn" @click="emit('close')">Done</button>
           </div>
         </div>
       </div>
@@ -463,6 +467,24 @@ onUnmounted(() => {
 
 .modal-enter-active, .modal-leave-active { transition: opacity 0.15s; }
 .modal-enter-from, .modal-leave-to { opacity: 0; }
+.modal-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 16px;
+  border-top: 1px solid var(--border);
+}
+.footer-hint { font-size: 12px; color: var(--text-muted); }
+.done-btn {
+  font-size: 13px;
+  color: var(--accent);
+  background: none;
+  border: 1px solid var(--accent-border);
+  border-radius: var(--radius-md);
+  padding: 5px 14px;
+  cursor: pointer;
+}
+.done-btn:hover { border-color: var(--accent); background: var(--accent-bg); }
 .modal-enter-active .modal-panel, .modal-leave-active .modal-panel { transition: transform 0.15s; }
 .modal-enter-from .modal-panel, .modal-leave-to .modal-panel { transform: scale(0.97); }
 </style>
