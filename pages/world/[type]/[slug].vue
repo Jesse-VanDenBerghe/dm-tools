@@ -223,7 +223,6 @@ async function confirmDelete() {
         @updated="onPcUpdated"
       />
       <EncounterStatBlock v-if="encounterType" :entity-type="encounterType" :data="entity.data" />
-      <EncounterStatBlock v-if="npcStats" entity-type="adversary" :data="npcStats" />
 
       <div v-if="tokenOwner" class="token-image">
         <div class="section-header">Art</div>
@@ -261,6 +260,8 @@ async function confirmDelete() {
       <div v-if="entity.body" class="body-content">
         <WikilinkBody :text="entity.body" />
       </div>
+
+      <EncounterStatBlock v-if="npcStats" class="npc-stat-block" entity-type="adversary" :data="npcStats" />
 
       <!-- Attachments -->
       <div v-if="entity.data.image" class="attachments">
@@ -405,6 +406,8 @@ async function confirmDelete() {
   height: 1px; margin-bottom: 24px;
   background: linear-gradient(90deg, rgba(208, 152, 92, 0.3), transparent 70%);
 }
+
+.npc-stat-block { margin-top: 32px; }
 
 /* Body content */
 .body-content {
