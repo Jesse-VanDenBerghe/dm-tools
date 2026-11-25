@@ -9,7 +9,7 @@ const entityType = route.params.type as string
 const encounterType = computed(() => isEncounterEntityType(entityType) ? entityType : null)
 const slug = route.params.slug as string
 const entityColor = useEntityColor(entityType)
-const tokenOwner = entityType === 'adversary' ? 'adversary_token' : entityType === 'pc' ? 'pc_token' : null
+const tokenOwner = entityType === 'adversary' ? 'adversary_token' : entityType === 'pc' ? 'pc_token' : entityType === 'npc' ? 'npc_token' : null
 const tokenImageKey = ref(0) // bumping it remounts the crop control after an upload/remove
 const artUrl = ref<string | null>(null)
 const artFailed = ref(false)

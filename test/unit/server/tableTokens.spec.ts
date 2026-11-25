@@ -76,9 +76,10 @@ describe('parsePositionBody', () => {
 
 describe('parseCropBody', () => {
   const ok = { ownerType: 'adversary_token', ownerRef: 'whelp', crop: { x: 0.5, y: 0, zoom: 4, aspect: 1.5 } }
-  it('accepts a valid crop, a pc_token and null', () => {
+  it('accepts a valid crop, a pc_token, an npc_token and null', () => {
     expect(parseCropBody(ok)).toEqual(ok.crop && { ok: true, ...ok })
     expect(parseCropBody({ ...ok, ownerType: 'pc_token', crop: null })).toEqual({ ok: true, ownerType: 'pc_token', ownerRef: 'whelp', crop: null })
+    expect(parseCropBody({ ...ok, ownerType: 'npc_token', crop: null })).toEqual({ ok: true, ownerType: 'npc_token', ownerRef: 'whelp', crop: null })
   })
   it.each([
     [{ ownerType: 'scene' }], [{ ownerRef: '' }], [{ ownerRef: 5 }], [{ crop: undefined }], [{ crop: { x: 1.1, y: 0, zoom: 1, aspect: 1 } }],
@@ -141,9 +142,10 @@ describe('tokenImage', () => {
 })
 
 describe('parseRevealBody', () => {
-  it('accepts the two token owner types with a non-empty ref', () => {
+  it('accepts the three token owner types with a non-empty ref', () => {
     expect(parseRevealBody({ ownerType: 'pc_token', ownerRef: 'mira' })).toEqual({ ok: true, ownerType: 'pc_token', ownerRef: 'mira' })
     expect(parseRevealBody({ ownerType: 'adversary_token', ownerRef: 'x' }).ok).toBe(true)
+    expect(parseRevealBody({ ownerType: 'npc_token', ownerRef: 'kolbeinn' }).ok).toBe(true)
   })
   it.each([[{ ownerType: 'scene', ownerRef: 'x' }], [{ ownerType: 'pc_token', ownerRef: '' }], [{ ownerType: 'pc_token', ownerRef: 3 }], [{}], [null]])('rejects %j', (body) => {
     expect(parseRevealBody(body).ok).toBe(false)

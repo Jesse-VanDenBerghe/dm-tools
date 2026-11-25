@@ -45,9 +45,10 @@ describe('resolveSessionCover', () => {
 
 import { tokenOwnerType } from "~/server/utils/tableImages"
 describe("tokenOwnerType", () => {
-  it("accepts only the two token owner types", () => {
+  it("accepts only the three token owner types", () => {
     expect(tokenOwnerType("pc_token")).toBe("pc_token")
     expect(tokenOwnerType("adversary_token")).toBe("adversary_token")
+    expect(tokenOwnerType("npc_token")).toBe("npc_token")
     for (const v of ["scene", "", undefined, ["pc_token"]]) expect(tokenOwnerType(v)).toBeNull()
   })
 })

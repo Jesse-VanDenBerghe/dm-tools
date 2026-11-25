@@ -194,10 +194,10 @@ export interface ThreadScene {
   sceneSlug: string
 }
 
-export type TableImageOwnerType = 'scene' | 'scene_combat' | 'session' | 'campaign' | 'adversary_token' | 'pc_token'
+export type TableImageOwnerType = 'scene' | 'scene_combat' | 'session' | 'campaign' | 'adversary_token' | 'pc_token' | 'npc_token'
 /** Token picture crop: centre as image fractions, zoom 1..4, aspect = width / height. */
 export interface TokenCrop { x: number; y: number; zoom: number; aspect: number }
-export interface TableReveal { ownerType: 'adversary_token' | 'pc_token'; ownerRef: string; label: string }
+export interface TableReveal { ownerType: 'adversary_token' | 'pc_token' | 'npc_token'; ownerRef: string; label: string }
 export interface SceneImage { id: number; filename: string; position: number; shown: boolean }
 
 export interface Database {
@@ -272,7 +272,7 @@ export interface Database {
   setTableReveal(sessionId: number, reveal: TableReveal): void
   clearTableReveal(sessionId: number): void
   getTableImageCrop(type: TableImageOwnerType, ref: string): TokenCrop | null
-  listTokenImages(type: 'pc_token' | 'adversary_token'): Array<{ ref: string; filename: string; crop: TokenCrop | null }>
+  listTokenImages(type: 'pc_token' | 'adversary_token' | 'npc_token'): Array<{ ref: string; filename: string; crop: TokenCrop | null }>
   setTableImageCrop(type: TableImageOwnerType, ref: string, crop: TokenCrop | null): void
   listSceneImages(sceneSlug: string): SceneImage[]
   addSceneImage(sceneSlug: string, filename: string): number

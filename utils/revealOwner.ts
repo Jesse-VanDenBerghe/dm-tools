@@ -1,4 +1,4 @@
-export type RevealOwnerType = 'adversary_token' | 'pc_token'
+export type RevealOwnerType = 'adversary_token' | 'pc_token' | 'npc_token'
 export interface RevealOwner { ownerType: RevealOwnerType; ownerRef: string }
 
 /** Which art a combatant shows: PCs use their pc_token, everything else its adversary_token, keyed by entity slug. */

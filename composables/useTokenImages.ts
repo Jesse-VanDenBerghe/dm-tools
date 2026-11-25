@@ -1,7 +1,7 @@
 import type { TokenImage } from '~/server/utils/tableTokens'
 
 /** Token pictures of one owner type keyed by entity slug; refetched when the tab becomes visible again. */
-export function useTokenImages(ownerType: 'pc_token' | 'adversary_token') {
+export function useTokenImages(ownerType: 'pc_token' | 'adversary_token' | 'npc_token') {
   const api = useApi()
   const images = ref<Record<string, TokenImage>>({})
 

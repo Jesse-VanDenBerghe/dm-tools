@@ -7,7 +7,7 @@ const api = useApi()
 const entityType = route.params.type as string
 const entityColor = useEntityColor(entityType)
 
-const { images: tokens } = useTokenImages('adversary_token')
+const { images: tokens } = useTokenImages(entityType === 'npc' ? 'npc_token' : 'adversary_token')
 const { data: entities } = await useAsyncData(`entities-${entityType}`, () =>
   api.get<Array<{ data: Record<string, unknown>; body?: string; slug: string; image?: string | null }>>(`/api/vault/entities?type=${entityType}`)
 )
@@ -121,12 +121,12 @@ function getExcerpt(body?: string): string {
         :key="e.slug"
         :to="`/world/${entityType}/${e.slug}`"
         class="roster-entry"
-        :class="{ 'has-thumb': entityType === 'scene' || entityType === 'adversary' }"
+        :class="{ 'has-thumb': entityType === 'scene' || entityType === 'adversary' || entityType === 'npc' }"
       >
         <div v-if="entityType === 'scene'" class="roster-thumb">
           <img v-if="e.image" :src="e.image" alt="" loading="lazy" />
         </div>
-        <TokenAvatar v-if="entityType === 'adversary'" :image="tokens[e.slug]" :size="44" side="adversary"><span class="token-spacer" /></TokenAvatar>
+        <TokenAvatar v-if="entityType === 'adversary' || entityType === 'npc'" :image="tokens[e.slug]" :size="44" side="adversary"><span class="token-spacer" /></TokenAvatar>
         <div class="roster-body">
         <div class="roster-top">
           <span class="roster-name">{{ e.data.name }}</span>

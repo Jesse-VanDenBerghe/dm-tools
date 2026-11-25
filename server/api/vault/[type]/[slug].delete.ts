@@ -18,8 +18,8 @@ export default defineEventHandler(async (event) => {
   const db = event.context.db as Database
   if (type === 'scene') {
     for (const owner of ['scene', 'scene_combat'] as const) removeTableImage(db, event.context.campaign.slug, owner, slug)
-  } else if (type === 'adversary' || type === 'pc') {
-    removeTableImage(db, event.context.campaign.slug, type === 'pc' ? 'pc_token' : 'adversary_token', slug)
+  } else if (type === 'adversary' || type === 'pc' || type === 'npc') {
+    removeTableImage(db, event.context.campaign.slug, type === 'pc' ? 'pc_token' : type === 'npc' ? 'npc_token' : 'adversary_token', slug)
   }
   return { success: true }
 })
