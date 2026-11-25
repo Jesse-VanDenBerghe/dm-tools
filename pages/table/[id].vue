@@ -8,6 +8,7 @@ const { data, refresh } = await useFetch<{
   fear: number
   image: string | null
   map: { image: string; tokens: TableToken[] } | null
+  reveal: { url: string; label: string; ownerType: string; ownerRef: string } | null
   countdowns: { id: number; label: string | null; current: number; max: number; visibility: 'mystery' | 'shown' }[]
 }>(`/api/table/${id}/state`)
 
@@ -71,6 +72,7 @@ onBeforeUnmount(() => { es?.close(); clearTimeout(timer) })
         </div>
       </div>
     </Transition>
+    <TableReveal :reveal="data.reveal" />
     <div class="vignette" :style="{ opacity: data.fear / 12 }" />
     <div class="pips fear">
       <span v-for="i in 12" :key="i" class="pip" :class="{ on: i <= data.fear }" />
@@ -119,5 +121,6 @@ onBeforeUnmount(() => { es?.close(); clearTimeout(timer) })
 .token.adversary .disc.pic { border-color: #c85060; }
 .token.down .disc { filter: grayscale(1) brightness(.6); }
 .token.down::after { content: '✕'; position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 3.4vw; font-weight: 700; color: #fff; text-shadow: 0 0 .5vw #000, 0 0 .2vw #000; }
+/* Above the map and atmosphere (DOM order, z 1), below pips and countdowns (z 2). */
 @media (prefers-reduced-motion: reduce) { .layer, .layer.show, .vignette, .pip, .token, .disc, .mapbox, .map-enter-active, .map-leave-active { transition: none; } }
 </style>
