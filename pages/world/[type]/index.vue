@@ -12,7 +12,7 @@ const api = useApi()
 const entityType = route.params.type as string
 const entityColor = useEntityColor(entityType)
 
-const { images: tokens } = useTokenImages(entityType === 'npc' ? 'npc_token' : entityType === 'pc' ? 'pc_token' : 'adversary_token')
+const { images: tokens } = useTokenImages(artOwnerType(entityType) ?? 'adversary_token')
 const { data: entities } = await useAsyncData(`entities-${entityType}`, () =>
   api.get<Array<{ data: Record<string, unknown>; body?: string; slug: string; image?: string | null }>>(`/api/vault/entities?type=${entityType}`)
 )
@@ -163,7 +163,7 @@ function getSubtitle(data: Record<string, unknown>): string {
   return parts.join(' · ')
 }
 
-const isArtType = entityType === 'adversary' || entityType === 'npc' || entityType === 'scene' || entityType === 'pc'
+const isArtType = entityType === 'scene' || !!artOwnerType(entityType)
 
 const rosterEl = ref<HTMLElement | null>(null)
 const strip = ref({ w: 0, h: 0 })
@@ -200,16 +200,31 @@ function chipStyle(data: Record<string, unknown>) {
   return c ? { color: c, borderColor: `color-mix(in srgb, ${c} 40%, transparent)` } : {}
 }
 
+// chip and meta frontmatter fields for the types that have no bespoke row logic
+const CHIP_FIELD: Record<string, string> = { location: 'type', faction: 'type', item: 'rarity', lore: 'category', environment: 'environmentType' }
+const META_FIELDS: Record<string, string[]> = { location: ['parent'], faction: ['status'], item: ['type', 'owner'], lore: ['type'] }
+
+// a value that just repeats the entity type (e.g. type: location) says nothing
+function shown(v: unknown): string {
+  const t = v ? stripWikilinks(String(v)) : ''
+  return t.toLowerCase() === entityType ? '' : t
+}
+
 function artChip(data: Record<string, unknown>): string {
   if (entityType === 'scene') return data.sceneType ? capitalize(String(data.sceneType)) : ''
   if (entityType === 'pc') return data.level ? `Level ${data.level}` : ''
   if (entityType === 'adversary') return data.role ? String(data.role) : ''
+  const chipField = CHIP_FIELD[entityType]
+  if (chipField) return shown(data[chipField])
   return data.combatRole ? `NPC · ${data.combatRole}` : ''
 }
 
 function artMeta(data: Record<string, unknown>): string {
   if (entityType === 'pc') return [data.class, data.subclass, data.ancestry, data.community].filter(Boolean).join(' · ')
   if (entityType === 'scene') return data.status ? capitalize(String(data.status)) : ''
+  const metaFields = META_FIELDS[entityType]
+  if (metaFields) return metaFields.map(f => shown(data[f])).filter(Boolean).join(' · ')
+  if (entityType === 'environment') return [data.tier !== undefined && `Tier ${data.tier}`, data.difficulty !== undefined && `Difficulty ${data.difficulty}`].filter(Boolean).join(' · ')
   const parts = entityType === 'adversary'
     ? [data.tier !== undefined && `Tier ${data.tier}`, data.difficulty !== undefined && `Difficulty ${data.difficulty}`, data.maxHp !== undefined && `${data.maxHp} HP`]
     : [data.location ? stripWikilinks(String(data.location)) : '', data.disposition]
@@ -299,10 +314,8 @@ function getExcerpt(body?: string): string {
         v-for="e in sec.items"
         :key="e.slug"
         :to="`/world/${entityType}/${e.slug}`"
-        class="roster-entry"
-        :class="{ 'art-entry': isArtType }"
+        class="roster-entry art-entry"
       >
-        <template v-if="isArtType">
           <div class="art-strip" :class="{ 'no-art': !artImage(e)?.url }" :style="artStyle(e)">
             <span v-if="!artImage(e)?.url" class="art-initials">{{ tokenInitials(String(e.data.name ?? e.slug)) }}</span>
           </div>
@@ -314,18 +327,6 @@ function getExcerpt(body?: string): string {
             <div v-if="artMeta(e.data)" class="art-meta">{{ artMeta(e.data) }}</div>
             <div v-if="getExcerpt(e.body)" class="art-excerpt">{{ getExcerpt(e.body) }}</div>
           </div>
-        </template>
-        <div v-else class="roster-body">
-        <div class="roster-top">
-          <span class="roster-name">{{ e.data.name }}</span>
-          <span v-if="e.data.status" class="roster-status" :class="`status-${e.data.status}`">{{ e.data.status }}</span>
-        </div>
-        <div v-if="getSubtitle(e.data)" class="roster-subtitle">{{ getSubtitle(e.data) }}</div>
-        <div v-if="getExcerpt(e.body)" class="roster-excerpt">{{ getExcerpt(e.body) }}</div>
-        <div v-if="e.data.tags && (e.data.tags as string[]).length" class="roster-tags">
-          {{ (e.data.tags as string[]).join(', ') }}
-        </div>
-        </div>
       </NuxtLink>
       </section>
     </div>
@@ -426,34 +427,6 @@ function getExcerpt(body?: string): string {
 }
 .art-meta { font-size: 12px; color: var(--accent); }
 .art-excerpt { font-size: 12px; color: var(--text-secondary); display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-.roster-body { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-
-.roster-top {
-  display: flex; align-items: baseline; gap: 10px;
-}
-.roster-name {
-  font-family: var(--font-display); font-size: 17px; font-weight: 400;
-  color: var(--text-primary);
-}
-.roster-status {
-  font-size: 9px; text-transform: uppercase;
-  letter-spacing: 1px; flex-shrink: 0;
-}
-.status-alive, .status-active { color: var(--green); }
-.status-dead, .status-disbanded, .status-ruined { color: var(--red); }
-.status-missing, .status-unknown, .status-hidden { color: var(--purple); }
-.status-contested, .status-secret, .status-rising { color: var(--blue); }
-.roster-subtitle {
-  font-size: 12px; color: var(--accent); opacity: 0.7;
-}
-.roster-excerpt {
-  font-size: 12px; color: var(--text-muted); line-height: 1.5;
-  margin-top: 4px;
-}
-.roster-tags {
-  font-size: 10px; color: var(--text-muted); margin-top: 4px; opacity: 0.5;
-}
-
 .search-field {
   position: relative; width: 280px;
 }

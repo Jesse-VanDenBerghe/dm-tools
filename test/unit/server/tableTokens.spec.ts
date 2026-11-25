@@ -80,6 +80,7 @@ describe('parseCropBody', () => {
     expect(parseCropBody(ok)).toEqual(ok.crop && { ok: true, ...ok })
     expect(parseCropBody({ ...ok, ownerType: 'pc_token', crop: null })).toEqual({ ok: true, ownerType: 'pc_token', ownerRef: 'whelp', crop: null })
     expect(parseCropBody({ ...ok, ownerType: 'npc_token', crop: null })).toEqual({ ok: true, ownerType: 'npc_token', ownerRef: 'whelp', crop: null })
+    for (const t of ['location', 'faction', 'item', 'lore', 'environment']) expect(parseCropBody({ ...ok, ownerType: `${t}_token` }).ok).toBe(true)
   })
   it.each([
     [{ ownerType: 'scene' }], [{ ownerRef: '' }], [{ ownerRef: 5 }], [{ crop: undefined }], [{ crop: { x: 1.1, y: 0, zoom: 1, aspect: 1 } }],
@@ -146,6 +147,7 @@ describe('parseRevealBody', () => {
     expect(parseRevealBody({ ownerType: 'pc_token', ownerRef: 'mira' })).toEqual({ ok: true, ownerType: 'pc_token', ownerRef: 'mira' })
     expect(parseRevealBody({ ownerType: 'adversary_token', ownerRef: 'x' }).ok).toBe(true)
     expect(parseRevealBody({ ownerType: 'npc_token', ownerRef: 'kolbeinn' }).ok).toBe(true)
+    for (const t of ['location', 'faction', 'item', 'lore', 'environment']) expect(parseRevealBody({ ownerType: `${t}_token`, ownerRef: 'x' }).ok).toBe(true)
   })
   it.each([[{ ownerType: 'scene', ownerRef: 'x' }], [{ ownerType: 'pc_token', ownerRef: '' }], [{ ownerType: 'pc_token', ownerRef: 3 }], [{}], [null]])('rejects %j', (body) => {
     expect(parseRevealBody(body).ok).toBe(false)

@@ -1,5 +1,6 @@
 import type { VaultService } from '~/server/utils/vault'
 import type { Database } from '~/server/utils/db'
+import { artOwnerType } from '~/utils/artOwner'
 import { removeTableImage } from '~/server/utils/tableImages'
 
 export default defineEventHandler(async (event) => {
@@ -18,8 +19,9 @@ export default defineEventHandler(async (event) => {
   const db = event.context.db as Database
   if (type === 'scene') {
     for (const owner of ['scene', 'scene_combat'] as const) removeTableImage(db, event.context.campaign.slug, owner, slug)
-  } else if (type === 'adversary' || type === 'pc' || type === 'npc') {
-    removeTableImage(db, event.context.campaign.slug, type === 'pc' ? 'pc_token' : type === 'npc' ? 'npc_token' : 'adversary_token', slug)
+  } else {
+    const owner = artOwnerType(type)
+    if (owner) removeTableImage(db, event.context.campaign.slug, owner, slug)
   }
   return { success: true }
 })

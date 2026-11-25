@@ -1,3 +1,5 @@
+import { type ArtOwnerType, artOwnerType } from '~/utils/artOwner'
+import { tokenOwnerType } from '~/server/utils/tableImages'
 import type { Combatant, Database, TokenCrop, TableImageOwnerType } from '~/server/utils/db'
 import { combatantLabel } from '~/utils/combatLabel'
 import { isDown } from '~/utils/combatTarget'
@@ -18,7 +20,7 @@ export interface TokenImage { url: string; crop: TokenCrop | null }
 export function tokenImage(db: Database, c: Combatant): TokenImage | null {
   const slug = c.sourceSlug ?? (c.isPlayer ? c.pcSlug : null)
   if (!slug) return null
-  const type: TableImageOwnerType = c.isPlayer ? 'pc_token' : c.sourceType === 'npc' ? 'npc_token' : 'adversary_token'
+  const type: TableImageOwnerType = artOwnerType(c.isPlayer ? 'pc' : c.sourceType === 'npc' ? 'npc' : 'adversary')!
   const file = db.getTableImage(type, slug)
   return file ? { url: `/api/table/images/${file}`, crop: db.getTableImageCrop(type, slug) } : null
 }
@@ -59,9 +61,10 @@ export function parsePositionBody(body: unknown): { ok: true; x: number | null; 
 
 // Body of PATCH /api/table/images/crop. `crop: null` clears.
 export function parseCropBody(body: unknown):
-  { ok: true; ownerType: 'adversary_token' | 'pc_token' | 'npc_token'; ownerRef: string; crop: TokenCrop | null } | { ok: false } {
-  const { ownerType, ownerRef, crop } = (body ?? {}) as { ownerType?: unknown; ownerRef?: unknown; crop?: unknown }
-  if ((ownerType !== 'adversary_token' && ownerType !== 'pc_token' && ownerType !== 'npc_token') || typeof ownerRef !== 'string' || !ownerRef) return { ok: false }
+  { ok: true; ownerType: ArtOwnerType; ownerRef: string; crop: TokenCrop | null } | { ok: false } {
+  const { ownerType: rawOwner, ownerRef, crop } = (body ?? {}) as { ownerType?: unknown; ownerRef?: unknown; crop?: unknown }
+  const ownerType = tokenOwnerType(rawOwner)
+  if (!ownerType || typeof ownerRef !== 'string' || !ownerRef) return { ok: false }
   if (crop === null) return { ok: true, ownerType, ownerRef, crop: null }
   const { x, y, zoom, aspect } = (crop ?? {}) as Record<string, unknown>
   const fin = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v)
@@ -79,9 +82,10 @@ export function tableReveal(db: Database, sessionId: number): { url: string; lab
 }
 
 // Body of POST .../reveal.
-export function parseRevealBody(body: unknown): { ok: true; ownerType: 'adversary_token' | 'pc_token' | 'npc_token'; ownerRef: string } | { ok: false } {
-  const { ownerType, ownerRef } = (body ?? {}) as { ownerType?: unknown; ownerRef?: unknown }
-  if ((ownerType !== 'adversary_token' && ownerType !== 'pc_token' && ownerType !== 'npc_token') || typeof ownerRef !== 'string' || !ownerRef) return { ok: false }
+export function parseRevealBody(body: unknown): { ok: true; ownerType: ArtOwnerType; ownerRef: string } | { ok: false } {
+  const { ownerType: rawOwner, ownerRef } = (body ?? {}) as { ownerType?: unknown; ownerRef?: unknown }
+  const ownerType = tokenOwnerType(rawOwner)
+  if (!ownerType || typeof ownerRef !== 'string' || !ownerRef) return { ok: false }
   return { ok: true, ownerType, ownerRef }
 }
 

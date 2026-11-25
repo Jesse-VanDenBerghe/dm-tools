@@ -1,8 +1,9 @@
 import { unlinkSync } from 'fs'
 import { join } from 'path'
+import { ART_OWNER_TYPES, type ArtOwnerType } from '~/utils/artOwner'
 import type { Database, TableImageOwnerType } from './db'
 
-export const TABLE_IMAGE_OWNER_TYPES = ['scene', 'scene_combat', 'session', 'campaign', 'adversary_token', 'pc_token', 'npc_token'] as const
+export const TABLE_IMAGE_OWNER_TYPES = ['scene', 'scene_combat', 'session', 'campaign', ...ART_OWNER_TYPES] as const
 
 export function tableImagesDir(slug: string): string {
   return join(process.env.DATA_DIR || join(process.cwd(), 'data'), 'images', slug)
@@ -26,6 +27,6 @@ export function removeSceneImage(db: Database, campaignSlug: string, sceneSlug: 
   return deleted
 }
 
-export function tokenOwnerType(v: unknown): 'pc_token' | 'adversary_token' | 'npc_token' | null {
-  return v === 'pc_token' || v === 'adversary_token' || v === 'npc_token' ? v : null
+export function tokenOwnerType(v: unknown): ArtOwnerType | null {
+  return ART_OWNER_TYPES.find(t => t === v) ?? null
 }

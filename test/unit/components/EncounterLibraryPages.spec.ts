@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { computed, defineComponent, h, ref, shallowRef, Suspense } from 'vue'
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { compileComponent } from '../../utils/component'
+import { artOwnerType } from '../../../utils/artOwner'
 
 const Form = defineComponent({
   name: 'EncounterTemplateForm',
@@ -37,6 +38,7 @@ describe('encounter library pages', () => {
       useApi: () => api,
       useCampaignRegistry: () => ({ request: { data: ref({ settings: {}, campaigns: [] }) } }),
       useTokenImages: () => ({ images: ref({}), refresh: vi.fn() }),
+      artOwnerType,
       useRoute: () => ({ params: { type, slug: 'raider' }, query: {} }),
       useRouter: () => ({ push }),
       useEntityColor: () => computed(() => ({ color: 'red', bg: 'navy' })),
