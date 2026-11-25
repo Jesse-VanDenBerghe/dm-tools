@@ -7,7 +7,7 @@ const entityType = route.params.type as string
 const entityColor = useEntityColor(entityType)
 
 const { data: entities } = await useAsyncData(`entities-${entityType}`, () =>
-  api.get<Array<{ data: Record<string, unknown>; body?: string; slug: string }>>(`/api/vault/entities?type=${entityType}`)
+  api.get<Array<{ data: Record<string, unknown>; body?: string; slug: string; image?: string | null }>>(`/api/vault/entities?type=${entityType}`)
 )
 
 const typeLabels: Record<string, string> = {
@@ -96,7 +96,12 @@ function getExcerpt(body?: string): string {
         :key="e.slug"
         :to="`/world/${entityType}/${e.slug}`"
         class="roster-entry"
+        :class="{ 'has-thumb': entityType === 'scene' }"
       >
+        <div v-if="entityType === 'scene'" class="roster-thumb">
+          <img v-if="e.image" :src="e.image" alt="" loading="lazy" />
+        </div>
+        <div class="roster-body">
         <div class="roster-top">
           <span class="roster-name">{{ e.data.name }}</span>
           <span v-if="e.data.status" class="roster-status" :class="`status-${e.data.status}`">{{ e.data.status }}</span>
@@ -105,6 +110,7 @@ function getExcerpt(body?: string): string {
         <div v-if="getExcerpt(e.body)" class="roster-excerpt">{{ getExcerpt(e.body) }}</div>
         <div v-if="e.data.tags && (e.data.tags as string[]).length" class="roster-tags">
           {{ (e.data.tags as string[]).join(', ') }}
+        </div>
         </div>
       </NuxtLink>
     </div>
@@ -137,6 +143,14 @@ function getExcerpt(body?: string): string {
   background: linear-gradient(90deg, rgba(208, 152, 92, 0.2), transparent 80%);
 }
 .roster-entry:hover { background: var(--accent-bg); text-decoration: none; }
+.roster-body { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.roster-entry.has-thumb { flex-direction: row; align-items: center; gap: 16px; }
+.roster-thumb {
+  flex: 0 0 clamp(96px, 12vw, 160px); aspect-ratio: 16 / 9;
+  border-radius: var(--radius-sm, 4px); overflow: hidden;
+  background: linear-gradient(135deg, rgba(208, 152, 92, 0.12), transparent);
+}
+.roster-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
 
 .roster-top {
   display: flex; align-items: baseline; gap: 10px;

@@ -1,4 +1,5 @@
 import type { VaultService } from '~/server/utils/vault'
+import type { Database } from '~/server/utils/db'
 import { ENTITY_TYPES } from '~/server/utils/entityTypes'
 
 export default defineEventHandler(async (event) => {
@@ -7,7 +8,12 @@ export default defineEventHandler(async (event) => {
 
   if (type) {
     const entities = await vault.listEntities(type as string)
-    return entities.map((e) => ({ ...e, entityType: type }))
+    if (type !== 'scene') return entities.map((e) => ({ ...e, entityType: type }))
+    const db = event.context.db as Database
+    return entities.map((e) => {
+      const image = db.getTableImage('scene', e.slug)
+      return { ...e, entityType: type, image: image ? `/api/table/images/${image}` : null }
+    })
   }
 
   const results = []
