@@ -13,6 +13,7 @@ type TimelineSession = Session & {
 
 const api = useApi()
 const router = useRouter()
+const returningSession = ref<Session | null>(null)
 
 const { data: sessions, refresh } = await useAsyncData('sessions', () =>
   api.get<TimelineSession[]>('/api/sessions')
@@ -247,6 +248,7 @@ const canMove = (s: Session, delta: -1 | 1) => {
       <div class="hero-actions">
         <button v-if="selected.phase === 'prep'" class="link-btn" @click="setPhase(selected, 'ready')">Mark ready</button>
         <button v-if="selected.phase === 'ready'" class="link-btn" @click="setPhase(selected, 'prep')">Back to prep</button>
+        <button v-if="selected.phase === 'run'" class="link-btn" @click="returningSession = selected">Back to prep</button>
         <template v-if="selected.phase === 'prep' || selected.phase === 'ready'">
           <button class="link-btn" :disabled="!canMove(selected, -1)" aria-label="Move earlier" @click="move(selected, -1)"><ArrowLeft :size="12" /> Earlier</button>
           <button class="link-btn" :disabled="!canMove(selected, 1)" aria-label="Move later" @click="move(selected, 1)">Later <ArrowRight :size="12" /></button>
@@ -290,6 +292,7 @@ const canMove = (s: Session, delta: -1 | 1) => {
     </section>
 
     <p v-else class="muted empty">Start your first session with the tile above.</p>
+    <ReturnToPrepDialog v-if="returningSession" :session-id="returningSession.id" @cancel="returningSession = null" @returned="returningSession = null; refresh()" />
   </div>
 </template>
 

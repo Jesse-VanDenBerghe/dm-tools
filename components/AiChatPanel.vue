@@ -1,11 +1,13 @@
 <script setup lang="ts">
 import { Feather, Plus, ChevronDown, Send, Trash2, Paperclip, X, Link, FileText, FileSpreadsheet } from '@lucide/vue'
-import { marked } from 'marked'
+import { Marked } from 'marked'
+import { markdownTableRenderer } from '~/utils/markdown'
+import type { EntitySearchResult } from '~/types/entities'
 
-marked.setOptions({ breaks: true, gfm: true })
+const md = new Marked({ breaks: true, gfm: true, renderer: markdownTableRenderer })
 
 function renderMarkdown(text: string): string {
-  return marked.parse(text) as string
+  return md.parse(text) as string
 }
 
 const {
@@ -109,17 +111,7 @@ function confirmDeleteConversation(id: number, label: string) {
 
 const attachingImageId = ref<string | null>(null)
 const attachingImageFilename = ref<string | null>(null)
-const entitySearchQuery = ref('')
-const entitySearchResults = ref<Array<{ entityType: string; slug: string; data: { name: string } }>>([])
 const showEntityPicker = ref(false)
-
-async function searchEntities(query: string) {
-  if (!query.trim()) {
-    entitySearchResults.value = []
-    return
-  }
-  entitySearchResults.value = await $fetch('/api/vault/search', { params: { q: query } })
-}
 
 async function attachImageToEntity(imageId: string, entityType: string, slug: string, originalFilename: string) {
   const ext = originalFilename.includes('.') ? originalFilename.split('.').pop() : 'png'
@@ -130,8 +122,16 @@ async function attachImageToEntity(imageId: string, entityType: string, slug: st
   showEntityPicker.value = false
   attachingImageId.value = null
   attachingImageFilename.value = null
-  entitySearchQuery.value = ''
-  entitySearchResults.value = []
+}
+
+function selectImageEntity(entity: EntitySearchResult) {
+  if (!attachingImageId.value || !attachingImageFilename.value) return
+  return attachImageToEntity(
+    attachingImageId.value,
+    entity.entityType,
+    entity.slug,
+    attachingImageFilename.value,
+  )
 }
 
 function openEntityPicker(imageId: string, filename: string) {
@@ -305,26 +305,12 @@ function openEntityPicker(imageId: string, filename: string) {
   <div v-if="showEntityPicker" class="entity-picker-overlay" @click.self="showEntityPicker = false">
     <div class="entity-picker">
       <h4>Attach image to entity</h4>
-      <input
-        v-model="entitySearchQuery"
-        class="entity-search-input"
-        placeholder="Search entities..."
-        @input="searchEntities(entitySearchQuery)"
+      <EntitySearch
+        placeholder="Search or browse entities…"
+        selection-hint="attach"
+        @select="selectImageEntity"
+        @close="showEntityPicker = false"
       />
-      <div class="entity-search-results">
-        <button
-          v-for="entity in entitySearchResults"
-          :key="`${entity.entityType}-${entity.slug}`"
-          class="entity-result"
-          @click="attachImageToEntity(attachingImageId!, entity.entityType, entity.slug, attachingImageFilename!)"
-        >
-          <span class="entity-type-badge">{{ entity.entityType }}</span>
-          {{ entity.data.name }}
-        </button>
-        <div v-if="entitySearchQuery && !entitySearchResults.length" class="no-results">
-          No entities found
-        </div>
-      </div>
     </div>
   </div>
 </template>
@@ -681,61 +667,15 @@ function openEntityPicker(imageId: string, filename: string) {
   background: var(--bg-primary);
   border: 1px solid var(--border);
   border-radius: 8px;
-  padding: 16px;
-  width: 340px;
-  max-height: 400px;
+  padding: 16px 0 0;
+  width: min(520px, 92vw);
+  height: min(520px, 82vh);
   display: flex;
   flex-direction: column;
 }
 .entity-picker h4 {
-  margin: 0 0 12px;
+  margin: 0 16px 12px;
   color: var(--text-primary);
 }
-.entity-search-input {
-  width: 100%;
-  padding: 8px 12px;
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  background: var(--bg-secondary);
-  color: var(--text-primary);
-  font-size: 0.9em;
-  margin-bottom: 8px;
-  box-sizing: border-box;
-}
-.entity-search-results {
-  overflow-y: auto;
-  flex: 1;
-}
-.entity-result {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  width: 100%;
-  padding: 8px 10px;
-  background: none;
-  border: none;
-  border-radius: 4px;
-  color: var(--text-primary);
-  cursor: pointer;
-  text-align: left;
-  font-size: 0.9em;
-}
-.entity-result:hover {
-  background: var(--bg-tertiary);
-}
-.entity-type-badge {
-  font-size: 0.75em;
-  padding: 2px 6px;
-  border-radius: 4px;
-  background: var(--accent-bg);
-  color: var(--accent);
-  text-transform: uppercase;
-  font-weight: 600;
-}
-.no-results {
-  padding: 12px;
-  color: var(--text-muted);
-  text-align: center;
-  font-size: 0.85em;
-}
+.entity-picker > .entity-search { flex: 1; min-height: 0; }
 </style>

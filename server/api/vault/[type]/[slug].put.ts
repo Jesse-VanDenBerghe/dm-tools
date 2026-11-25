@@ -7,7 +7,7 @@ export default defineEventHandler(async (event) => {
   const body = await readBody(event)
   const { data, content } = body
 
-  await vault.writeEntity(type, slug, data ?? {}, content ?? '')
+  await vault.writeEntity(type, slug, data ?? {}, content)
   const entity = await vault.readEntity(type, slug)
   return { ...entity, entityType: type }
 })

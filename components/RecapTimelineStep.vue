@@ -1,12 +1,101 @@
 <script setup lang="ts">
-import { Play, Square, Swords, CheckCircle, MessageSquare, Zap, Pencil, Trash2, Undo2, Link, X } from '@lucide/vue'
-import type { TimelineEventEntity } from '~/server/utils/db'
+import { Play, Square, Swords, CheckCircle, MessageSquare, Zap, Pencil, Trash2, Undo2, Link, X, Plus, GripVertical } from '@lucide/vue'
+import type { TimelineEvent, TimelineEventEntity } from '~/server/utils/db'
 
 const props = defineProps<{ sessionId: number }>()
 
-const { events, eventEntities, refresh, editEvent, softDelete, restoreEvent, setEventEntities, editedCount, deletedCount } = useRecapTimeline(props.sessionId)
+const { events, eventEntities, refresh, addEvent, reorderEvents, editEvent, softDelete, restoreEvent, setEventEntities, editedCount, deletedCount } = useRecapTimeline(props.sessionId)
 
 onMounted(() => refresh())
+
+const newEventContent = ref('')
+const addingBelowEventId = ref<number | null>(null)
+const addingEvent = ref(false)
+const addEventError = ref('')
+const draggedEventId = ref<number | null>(null)
+const dragOverEventId = ref<number | null>(null)
+const dragInsertPosition = ref<'before' | 'after' | null>(null)
+const reorderError = ref('')
+
+async function submitNewEvent(insertAfterEventId: number | null = null) {
+  const content = newEventContent.value.trim()
+  if (!content || addingEvent.value) return
+
+  addingEvent.value = true
+  addEventError.value = ''
+  try {
+    const eventIndex = insertAfterEventId === null ? -1 : events.value.findIndex(event => event.id === insertAfterEventId)
+    const insertBeforeEventId = eventIndex >= 0 ? events.value[eventIndex + 1]?.id ?? null : null
+    await addEvent(content, insertBeforeEventId)
+    newEventContent.value = ''
+    addingBelowEventId.value = null
+  } catch (error) {
+    addEventError.value = error instanceof Error ? error.message : 'Could not add the timeline event.'
+  } finally {
+    addingEvent.value = false
+  }
+}
+
+function openAddBelow(eventId: number) {
+  addingBelowEventId.value = eventId
+  newEventContent.value = ''
+  addEventError.value = ''
+}
+
+function cancelAddBelow() {
+  addingBelowEventId.value = null
+  newEventContent.value = ''
+  addEventError.value = ''
+}
+
+function startDragging(event: TimelineEvent, drag: DragEvent) {
+  if (!drag.dataTransfer) return
+  draggedEventId.value = event.id
+  drag.dataTransfer.effectAllowed = 'move'
+  drag.dataTransfer.setData('text/plain', String(event.id))
+}
+
+function dragOver(event: TimelineEvent, drag: DragEvent) {
+  if (draggedEventId.value === null || draggedEventId.value === event.id) return
+  drag.preventDefault()
+  if (drag.dataTransfer) drag.dataTransfer.dropEffect = 'move'
+  dragOverEventId.value = event.id
+  const bounds = (drag.currentTarget as HTMLElement).getBoundingClientRect()
+  dragInsertPosition.value = drag.clientY < bounds.top + bounds.height / 2 ? 'before' : 'after'
+}
+
+async function dropOnEvent(event: TimelineEvent, drag: DragEvent) {
+  drag.preventDefault()
+  const draggedId = draggedEventId.value
+  const insertPosition = dragInsertPosition.value
+  draggedEventId.value = null
+  dragOverEventId.value = null
+  dragInsertPosition.value = null
+  if (draggedId === null || draggedId === event.id) return
+
+  const nextOrder = [...events.value]
+  const from = nextOrder.findIndex(item => item.id === draggedId)
+  if (from < 0) return
+
+  const [moved] = nextOrder.splice(from, 1)
+  const target = nextOrder.findIndex(item => item.id === event.id)
+  const targetBounds = (drag.currentTarget as HTMLElement).getBoundingClientRect()
+  const position = insertPosition ?? (drag.clientY < targetBounds.top + targetBounds.height / 2 ? 'before' : 'after')
+  const insertAt = position === 'after' ? target + 1 : target
+  nextOrder.splice(insertAt, 0, moved!)
+  reorderError.value = ''
+  try {
+    await reorderEvents(nextOrder.map(item => item.id))
+  } catch (error) {
+    reorderError.value = error instanceof Error ? error.message : 'Could not reorder the timeline.'
+  }
+}
+
+function endDragging() {
+  draggedEventId.value = null
+  dragOverEventId.value = null
+  dragInsertPosition.value = null
+}
 
 // ---- event type styling ----
 const EVENT_STYLES: Record<string, { icon: unknown; colorClass: string }> = {
@@ -96,15 +185,32 @@ async function removeEntity(eventId: number, entity: TimelineEventEntity) {
         No timeline events captured for this session.
       </div>
 
-      <div
-        v-for="event in events"
-        :key="event.id"
-        class="event-row"
-        :class="[
-          getStyle(event.eventType).colorClass,
-          { 'is-deleted': event.deleted, 'is-editing': editingId === event.id }
-        ]"
-      >
+      <template v-for="event in events" :key="event.id">
+        <div
+          class="event-row"
+          draggable="true"
+          :class="[
+            getStyle(event.eventType).colorClass,
+            {
+              'is-deleted': event.deleted,
+              'is-editing': editingId === event.id,
+              'is-dragging': draggedEventId === event.id,
+              'is-drop-before': dragOverEventId === event.id && dragInsertPosition === 'before',
+              'is-drop-after': dragOverEventId === event.id && dragInsertPosition === 'after'
+            }
+          ]"
+          @dragstart="startDragging(event, $event)"
+          @dragover="dragOver(event, $event)"
+          @drop="dropOnEvent(event, $event)"
+          @dragend="endDragging"
+        >
+        <span
+          class="drag-handle"
+          title="Drag to reorder"
+        >
+          <GripVertical :size="13" />
+        </span>
+        <span v-if="dragOverEventId === event.id" class="drop-indicator" aria-hidden="true" />
         <!-- timestamp + icon -->
         <span class="event-time">{{ formatTime(event.createdAt) }}</span>
         <component :is="getStyle(event.eventType).icon" :size="13" class="event-icon" />
@@ -150,6 +256,9 @@ async function removeEntity(eventId: number, entity: TimelineEventEntity) {
 
         <!-- action buttons (hover) -->
         <div class="event-actions" v-if="editingId !== event.id">
+          <button class="action-btn add-below-btn" title="Add a timeline event below" :aria-label="`Add a timeline event below ${event.content}`" @click="openAddBelow(event.id)">
+            <Plus :size="12" />
+          </button>
           <template v-if="event.deleted">
             <button class="action-btn undo-btn" title="Restore" @click="restoreEvent(event.id)">
               <Undo2 :size="12" />
@@ -167,7 +276,51 @@ async function removeEntity(eventId: number, entity: TimelineEventEntity) {
             </button>
           </template>
         </div>
+        </div>
+
+        <div v-if="addingBelowEventId === event.id" class="add-event-form add-below-form">
+          <label :for="`recap-new-event-${event.id}`">Add a missed moment below this event</label>
+          <div class="add-event-controls">
+            <textarea
+              :id="`recap-new-event-${event.id}`"
+              v-model="newEventContent"
+              rows="2"
+              placeholder="What happened next?"
+              :disabled="addingEvent"
+              @keydown.meta.enter="submitNewEvent(event.id)"
+              @keydown.ctrl.enter="submitNewEvent(event.id)"
+            />
+            <div class="add-event-buttons">
+              <button :disabled="!newEventContent.trim() || addingEvent" @click="submitNewEvent(event.id)">
+                {{ addingEvent ? 'Adding…' : 'Add below' }}
+              </button>
+              <button class="add-event-cancel" :disabled="addingEvent" @click="cancelAddBelow">Cancel</button>
+            </div>
+          </div>
+          <p v-if="addEventError" class="add-event-error" role="alert">{{ addEventError }}</p>
+        </div>
+      </template>
+    </div>
+
+    <p v-if="reorderError" class="add-event-error" role="alert">{{ reorderError }}</p>
+
+    <div v-if="addingBelowEventId === null" class="add-event-form add-event-end">
+      <label for="recap-new-event">Add a missed moment</label>
+      <div class="add-event-controls">
+        <textarea
+          id="recap-new-event"
+          v-model="newEventContent"
+          rows="2"
+          placeholder="What happened next?"
+          :disabled="addingEvent"
+          @keydown.meta.enter="submitNewEvent"
+          @keydown.ctrl.enter="submitNewEvent"
+        />
+        <button :disabled="!newEventContent.trim() || addingEvent" @click="submitNewEvent">
+          {{ addingEvent ? 'Adding…' : 'Add to timeline' }}
+        </button>
       </div>
+      <p v-if="addEventError" class="add-event-error" role="alert">{{ addEventError }}</p>
     </div>
 
     <!-- status footer -->
@@ -193,6 +346,82 @@ async function removeEntity(eventId: number, entity: TimelineEventEntity) {
   gap: 0;
 }
 
+.add-event-form {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 16px 0 0;
+}
+.add-event-end {
+  border-top: 1px solid var(--border);
+}
+.add-event-form label {
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+.add-event-controls {
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+}
+.add-event-controls textarea {
+  flex: 1;
+  min-width: 0;
+  resize: vertical;
+  background: var(--bg-tertiary);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 12px;
+  padding: 7px 9px;
+}
+.add-event-controls textarea:focus {
+  border-color: var(--accent);
+  outline: none;
+}
+.add-event-controls button {
+  align-self: flex-end;
+  white-space: nowrap;
+  padding: 7px 10px;
+  border: 1px solid var(--accent-border);
+  border-radius: var(--radius-sm);
+  background: var(--accent-bg);
+  color: var(--accent);
+  font-size: 11px;
+  cursor: pointer;
+}
+.add-event-controls button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.add-event-buttons {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  align-items: stretch;
+  gap: 4px;
+}
+.add-event-controls .add-event-cancel {
+  border-color: transparent;
+  background: transparent;
+  color: var(--text-muted);
+}
+.add-event-controls .add-event-cancel:hover {
+  color: var(--text-secondary);
+}
+.add-below-form {
+  margin: 0 0 8px 50px;
+  padding: 8px 10px;
+  border-left: 2px solid var(--accent-border);
+  background: var(--bg-secondary);
+}
+.add-event-error {
+  margin: 0;
+  color: var(--red);
+  font-size: 11px;
+}
+
 .timeline-list {
   display: flex;
   flex-direction: column;
@@ -215,12 +444,39 @@ async function removeEntity(eventId: number, entity: TimelineEventEntity) {
   border-bottom: 1px solid transparent;
   transition: background var(--transition-fast);
   border-radius: var(--radius-sm);
+  cursor: grab;
 }
+.event-row:active { cursor: grabbing; }
 .event-row:hover {
   background: rgba(208, 152, 92, 0.04);
 }
+.event-row { position: relative; }
+.event-row.is-dragging {
+  opacity: 0.4;
+}
+.drop-indicator {
+  position: absolute;
+  left: 50px;
+  right: 0;
+  height: 2px;
+  border-radius: 2px;
+  background: linear-gradient(90deg, var(--accent), color-mix(in srgb, var(--accent) 45%, transparent) 72%, transparent);
+  box-shadow: 0 0 7px color-mix(in srgb, var(--accent) 45%, transparent);
+  pointer-events: none;
+  z-index: 2;
+}
+.event-row.is-drop-before .drop-indicator { top: -2px; }
+.event-row.is-drop-after .drop-indicator { bottom: -2px; }
 .event-row:hover .event-actions {
   opacity: 1;
+}
+.event-row:focus-within .event-actions {
+  opacity: 1;
+}
+@media (hover: none) {
+  .event-actions {
+    opacity: 1;
+  }
 }
 
 /* deleted state */
@@ -242,6 +498,18 @@ async function removeEntity(eventId: number, entity: TimelineEventEntity) {
 .event-icon {
   flex-shrink: 0;
   margin-top: 1px;
+}
+.drag-handle {
+  display: inline-flex;
+  flex-shrink: 0;
+  margin: 0 -5px 0 -3px;
+  padding-top: 1px;
+  color: var(--text-muted);
+  pointer-events: none;
+}
+.drag-handle:hover,
+.drag-handle:focus-visible {
+  color: var(--accent);
 }
 
 .event-body {
@@ -392,6 +660,7 @@ async function removeEntity(eventId: number, entity: TimelineEventEntity) {
 .undo-btn:hover { color: var(--accent); }
 .edit-btn:hover { color: var(--accent); }
 .link-btn:hover { color: var(--entity-npc); }
+.add-below-btn:hover { color: var(--accent); }
 
 /* status footer */
 .status-footer {

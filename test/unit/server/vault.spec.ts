@@ -130,6 +130,14 @@ describe('VaultService', () => {
     expect(results).toHaveLength(2)
   })
 
+  it('searches entity metadata and body content', async () => {
+    await vault.writeEntity('npc', 'ash-captain', { name: 'Ash Captain', role: 'Moon Guard' }, 'Carries a moonwort seal.')
+    await vault.writeEntity('location', 'blue-marsh', { name: 'Blue Marsh', region: 'Moon Coast' }, 'Reeds and still water.')
+
+    expect((await vault.search('moonwort')).map(result => result.slug)).toEqual(['ash-captain'])
+    expect((await vault.search('moon coast')).map(result => result.slug)).toEqual(['blue-marsh'])
+  })
+
   it('attaches an image to an entity using name-based path', async () => {
     await vault.writeEntity('location', 'test-cave', { type: 'location', name: 'Test Cave', tags: [] }, 'A dark cave.')
 

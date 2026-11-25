@@ -3,6 +3,7 @@ import { existsSync, copyFileSync } from 'fs'
 import { join } from 'path'
 import { parseFrontmatter, serializeFrontmatter, type ParsedEntity } from './frontmatter'
 import { DEFAULT_ENTITY_PATHS, ENTITY_TYPES } from './entityTypes'
+import { validateEncounterTemplate, validateSceneAttachments } from './encounterValidation'
 
 export class VaultService {
   private typeDirs: Record<string, string>
@@ -72,8 +73,16 @@ export class VaultService {
     return { ...parsed, slug }
   }
 
-  async writeEntity(type: string, slug: string, data: Record<string, unknown>, body: string): Promise<void> {
+  async writeEntity(type: string, slug: string, data: Record<string, unknown>, body?: string): Promise<void> {
+    if (type === 'scene') await validateSceneAttachments(this, data)
+    const existing = await this.findBySlug(type, slug)
+    if (existing) {
+      const previous = await this.readEntity(type, slug)
+      data = { ...previous.data, ...data }
+      body ??= previous.body
+    }
     data.slug = slug
+    validateEncounterTemplate(type, data)
     const name = data.name as string
     if (!name) throw new Error('Entity data must include a name')
 
@@ -84,7 +93,6 @@ export class VaultService {
     }
 
     // Check if an existing file with this slug has a different name
-    const existing = await this.findBySlug(type, slug)
     if (existing && existing.name !== name) {
       // Delete the old file
       await unlink(existing.filePath)
@@ -97,7 +105,7 @@ export class VaultService {
       }
     }
 
-    const content = serializeFrontmatter(data, body)
+    const content = serializeFrontmatter(data, body ?? '')
     await writeFile(filePath, content, 'utf-8')
   }
 
@@ -177,8 +185,13 @@ export class VaultService {
       const entities = await this.listEntities(type)
       for (const entity of entities) {
         const name = String(entity.data.name ?? '').toLowerCase()
+        const slug = entity.slug.toLowerCase()
         const tags = (entity.data.tags as string[] ?? []).map(t => t.toLowerCase())
-        if (name.includes(q) || tags.some(t => t.includes(q))) {
+        const metadata = Object.values(entity.data)
+          .filter(value => typeof value === 'string' || typeof value === 'number')
+          .map(value => String(value).toLowerCase())
+        const body = entity.body.toLowerCase()
+        if (name.includes(q) || slug.includes(q) || tags.some(t => t.includes(q)) || metadata.some(value => value.includes(q)) || body.includes(q)) {
           results.push({ ...entity, entityType: type })
         }
       }

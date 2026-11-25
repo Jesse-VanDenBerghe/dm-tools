@@ -11,8 +11,8 @@ export function useCombat(sessionId: number) {
     combatants.value = data.combatants
   }
 
-  async function startCombat() {
-    const data = await api.post<{ state: CombatState; combatants: Combatant[] }>('/api/combat', { sessionId })
+  async function startCombat(input: { sceneSlug?: string; endActiveCombat?: boolean } = {}) {
+    const data = await api.post<{ state: CombatState; combatants: Combatant[] }>('/api/combat', { sessionId, ...input })
     state.value = data.state
     combatants.value = data.combatants
   }
@@ -22,8 +22,14 @@ export function useCombat(sessionId: number) {
     state.value = null
   }
 
-  async function addCombatant(input: { name: string; maxHp: number; currentHp: number; maxStress: number; currentStress: number; armorSlots: number; armorSlotsUsed: number; isPlayer: boolean; evasion?: number; thresholdMajor?: number; thresholdSevere?: number }) {
+  async function addCombatant(input: { name: string; maxHp: number; currentHp: number; maxStress: number; currentStress: number; armorSlots: number; armorSlotsUsed: number; notes?: string; isPlayer: boolean; evasion?: number; thresholdMajor?: number; thresholdSevere?: number }) {
     const combatant = await api.post<Combatant>('/api/combat/combatants', { sessionId, ...input })
+    combatants.value.push(combatant)
+    return combatant
+  }
+
+  async function addPrepared(referenceId: number) {
+    const combatant = await api.post<Combatant>('/api/combat/combatants', { sessionId, referenceId })
     combatants.value.push(combatant)
     return combatant
   }
@@ -51,5 +57,5 @@ export function useCombat(sessionId: number) {
     combatants.value = combatants.value.filter(c => c.id !== id)
   }
 
-  return { state, combatants, startCombat, endCombat, addCombatant, updateCombatant, removeCombatant, updateTokens, ensureState, refresh }
+  return { state, combatants, startCombat, endCombat, addCombatant, addPrepared, updateCombatant, removeCombatant, updateTokens, ensureState, refresh }
 }

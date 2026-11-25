@@ -14,6 +14,10 @@ const { data: entity } = await useAsyncData(`scene-${slug}`, () =>
 
 const { groupedEntities, entityLinkColor, openEntity } = useWikilinks(entity)
 
+function updateEncounter(data: Record<string, unknown>) {
+  if (entity.value) entity.value = { ...entity.value, data }
+}
+
 const {
   beats, beatOutcomes, sceneOutcomes,
   createBeat, updateBeat, deleteBeat,
@@ -164,7 +168,7 @@ function getSubtitle(): string {
   return capitalize(String(entity.value.data.sceneType))
 }
 
-const hiddenFields = new Set(['name', 'slug', 'status', 'tags', 'sceneType'])
+const hiddenFields = new Set(['name', 'slug', 'status', 'tags', 'sceneType', 'adversaries', 'environments'])
 
 function hasWikilink(value: unknown): boolean {
   const str = String(Array.isArray(value) ? value.join(', ') : value ?? '')
@@ -212,6 +216,7 @@ async function confirmDelete() {
         <div v-if="entity.data.tags && (entity.data.tags as string[]).length" class="hero-tags">{{ (entity.data.tags as string[]).join(' · ') }}</div>
         <div class="hero-divider" />
       </div>
+      <SceneEncounterPanel :scene-slug="slug" :scene-data="entity.data" editable @updated="updateEncounter" />
 
       <!-- Linked entities -->
       <div v-if="groupedEntities.length" class="linked-entities">

@@ -1,8 +1,10 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import { z } from 'zod'
+import { ENTITY_TYPES } from '../server/utils/entityTypes'
 
 const BASE_URL = process.env.NUXT_BASE_URL || 'http://localhost:3000'
+const entityTypeSchema = z.enum(ENTITY_TYPES)
 
 async function apiGet(path: string) {
   const res = await fetch(`${BASE_URL}${path}`)
@@ -45,7 +47,7 @@ server.tool(
   'read_entity',
   'Read a single entity from the vault (frontmatter + body)',
   {
-    entityType: z.enum(['npc', 'location', 'faction', 'item', 'lore', 'scene', 'pc']),
+    entityType: entityTypeSchema,
     slug: z.string().describe('The entity slug (URL-safe identifier from frontmatter, not the filename)'),
   },
   async ({ entityType, slug }) => {
@@ -70,7 +72,7 @@ server.tool(
   'list_entities',
   'List all entities, optionally filtered by type',
   {
-    entityType: z.enum(['npc', 'location', 'faction', 'item', 'lore', 'scene', 'pc']).optional()
+    entityType: entityTypeSchema.optional()
       .describe('Filter by entity type. Omit to list all types.'),
   },
   async ({ entityType }) => {
@@ -84,7 +86,7 @@ server.tool(
   'propose_entity_update',
   'Propose changes to an entity for the DM to review. For new entities, set all old values to null. Use attachImage to associate an uploaded image with the entity.',
   {
-    entityType: z.enum(['npc', 'location', 'faction', 'item', 'lore', 'scene', 'pc']),
+    entityType: entityTypeSchema,
     slug: z.string().describe('Entity slug (URL-safe identifier, e.g. "goblin-king" for an entity named "Goblin King")'),
     changes: z.array(z.object({
       field: z.string().describe('Frontmatter field name, or "body" for the markdown body'),
@@ -272,6 +274,132 @@ server.tool(
   async ({ sessionId }) => {
     const suggestions = await apiGet(`/api/sessions/${sessionId}/suggestions`)
     return { content: [{ type: 'text' as const, text: JSON.stringify(suggestions, null, 2) }] }
+  },
+)
+
+// ---- Scene beat and outcome tools ----
+
+const sceneSlugSchema = z.string().trim().min(1).describe('Existing vault scene slug')
+const recordIdSchema = z.number().int().positive()
+const descriptionSchema = z.string().trim().min(1)
+const sortOrderSchema = z.number().int().nonnegative().optional().describe('Display order. Omit to append after existing entries.')
+
+async function nextSortOrder(path: string, sortOrder?: number): Promise<number> {
+  if (sortOrder !== undefined) return sortOrder
+  const entries: Array<{ sortOrder: number }> = await apiGet(path)
+  return entries.reduce((next, entry) => Math.max(next, entry.sortOrder + 1), 0)
+}
+
+async function requireSceneBeat(sceneSlug: string, beatId: number) {
+  const beats: Array<{ id: number }> = await apiGet(`/api/scenes/${encodeURIComponent(sceneSlug)}/beats`)
+  if (!beats.some(beat => beat.id === beatId)) throw new Error(`Beat ${beatId} does not belong to scene "${sceneSlug}".`)
+}
+
+server.tool(
+  'list_scene_beats',
+  'List the prepared beats of a scene with IDs, descriptions, anchor headers, and display order. Use the IDs to add beat outcomes or record what happened during play.',
+  { sceneSlug: sceneSlugSchema },
+  async ({ sceneSlug }) => {
+    const beats = await apiGet(`/api/scenes/${encodeURIComponent(sceneSlug)}/beats`)
+    return { content: [{ type: 'text' as const, text: JSON.stringify(beats, null, 2) }] }
+  },
+)
+
+server.tool(
+  'create_scene_beat',
+  'Add a prepared beat or improvised moment to an existing scene. Saves directly to the active campaign, not through a vault proposal.',
+  {
+    sceneSlug: sceneSlugSchema,
+    description: descriptionSchema.describe('What might happen or the moment to capture. Wikilinks are supported.'),
+    anchorHeader: z.string().trim().min(1).nullable().optional().describe('Scene markdown heading to attach the beat to, without ##. Omit for an unanchored beat.'),
+    sortOrder: sortOrderSchema,
+  },
+  async ({ sceneSlug, description, anchorHeader, sortOrder }) => {
+    await apiGet(`/api/vault/scene/${encodeURIComponent(sceneSlug)}`)
+    const path = `/api/scenes/${encodeURIComponent(sceneSlug)}/beats`
+    const beat = await apiPost(path, { description, anchorHeader: anchorHeader ?? null, sortOrder: await nextSortOrder(path, sortOrder) })
+    return { content: [{ type: 'text' as const, text: JSON.stringify(beat, null, 2) }] }
+  },
+)
+
+server.tool(
+  'list_beat_outcomes',
+  'List the possible outcomes for a scene beat, including outcome IDs for recording the selected result during play.',
+  { sceneSlug: sceneSlugSchema, beatId: recordIdSchema.describe('Scene beat ID') },
+  async ({ sceneSlug, beatId }) => {
+    await requireSceneBeat(sceneSlug, beatId)
+    const outcomes = await apiGet(`/api/scenes/${encodeURIComponent(sceneSlug)}/beats/${beatId}/outcomes`)
+    return { content: [{ type: 'text' as const, text: JSON.stringify(outcomes, null, 2) }] }
+  },
+)
+
+server.tool(
+  'create_beat_outcome',
+  'Add a possible outcome to a scene beat for prep. This does not record that it happened; use mark_beat_used for an actual session result.',
+  {
+    sceneSlug: sceneSlugSchema,
+    beatId: recordIdSchema.describe('Scene beat ID'),
+    description: descriptionSchema.describe('Possible result of this beat'),
+    sortOrder: sortOrderSchema,
+  },
+  async ({ sceneSlug, beatId, description, sortOrder }) => {
+    await requireSceneBeat(sceneSlug, beatId)
+    const path = `/api/scenes/${encodeURIComponent(sceneSlug)}/beats/${beatId}/outcomes`
+    const outcome = await apiPost(path, { description, sortOrder: await nextSortOrder(path, sortOrder) })
+    return { content: [{ type: 'text' as const, text: JSON.stringify(outcome, null, 2) }] }
+  },
+)
+
+server.tool(
+  'list_scene_outcomes',
+  'List the prepared resolution paths for an entire scene, distinct from individual beat outcomes.',
+  { sceneSlug: sceneSlugSchema },
+  async ({ sceneSlug }) => {
+    const outcomes = await apiGet(`/api/scenes/${encodeURIComponent(sceneSlug)}/outcomes`)
+    return { content: [{ type: 'text' as const, text: JSON.stringify(outcomes, null, 2) }] }
+  },
+)
+
+server.tool(
+  'create_scene_outcome',
+  'Add a possible scene-level resolution for prep. This does not end the active scene or record that the resolution happened.',
+  {
+    sceneSlug: sceneSlugSchema,
+    title: descriptionSchema.describe('Short name for the resolution'),
+    description: descriptionSchema.optional().describe('Details or consequences of this resolution'),
+    sortOrder: sortOrderSchema,
+  },
+  async ({ sceneSlug, title, description, sortOrder }) => {
+    await apiGet(`/api/vault/scene/${encodeURIComponent(sceneSlug)}`)
+    const path = `/api/scenes/${encodeURIComponent(sceneSlug)}/outcomes`
+    const outcome = await apiPost(path, { title, description, sortOrder: await nextSortOrder(path, sortOrder) })
+    return { content: [{ type: 'text' as const, text: JSON.stringify(outcome, null, 2) }] }
+  },
+)
+
+server.tool(
+  'list_session_beat_usage',
+  'Read which beats happened in a session and their recorded outcomes. Use before recording notes to avoid duplicates.',
+  { sessionId: recordIdSchema.describe('Session ID') },
+  async ({ sessionId }) => {
+    const usage = await apiGet(`/api/sessions/${sessionId}/beat-usage`)
+    return { content: [{ type: 'text' as const, text: JSON.stringify(usage, null, 2) }] }
+  },
+)
+
+server.tool(
+  'mark_beat_used',
+  'Record that a beat happened in a session and add it to the timeline. Choose a prepared outcomeId OR provide a customOutcome note; omit both to record only the beat.',
+  {
+    sessionId: recordIdSchema.describe('Session ID'),
+    beatId: recordIdSchema.describe('Scene beat ID from list_scene_beats'),
+    outcomeId: recordIdSchema.optional().describe('Prepared outcome ID belonging to this beat'),
+    customOutcome: descriptionSchema.optional().describe('What actually happened, if no prepared outcome fits'),
+  },
+  async ({ sessionId, beatId, outcomeId, customOutcome }) => {
+    if (outcomeId !== undefined && customOutcome !== undefined) throw new Error('Choose outcomeId or customOutcome, not both.')
+    const usage = await apiPost(`/api/sessions/${sessionId}/beat-usage`, { beatId, outcomeId, customOutcome })
+    return { content: [{ type: 'text' as const, text: JSON.stringify(usage, null, 2) }] }
   },
 )
 

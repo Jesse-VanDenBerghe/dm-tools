@@ -3,6 +3,7 @@ import { ArrowLeft, Save, RotateCcw } from '@lucide/vue'
 
 const route = useRoute()
 const api = useApi()
+const { request: campaignRegistry, refresh: refreshRegistry } = useCampaignRegistry()
 const id = Number(route.params.id)
 
 interface CampaignDetail {
@@ -18,10 +19,8 @@ const { data: campaign, refresh } = await useAsyncData(`campaign-${id}`, () =>
   api.get<CampaignDetail>(`/api/campaigns/${id}`)
 )
 
-const { data: settings } = await useAsyncData('campaign-active', () =>
-  api.get<{ active_campaign_id?: string }>('/api/settings')
-)
-const isActive = computed(() => settings.value?.active_campaign_id === String(id))
+const { data: registry } = campaignRegistry
+const isActive = computed(() => registry.value?.settings.active_campaign_id === String(id))
 
 const name = ref('')
 const vaultSubPath = ref('')
@@ -37,6 +36,8 @@ const ENTITY_LABELS: Record<string, string> = {
   item: 'Items',
   lore: 'Lore',
   scene: 'Scenes',
+  adversary: 'Adversaries',
+  environment: 'Environments',
   session: 'Sessions',
 }
 
@@ -72,7 +73,7 @@ async function save() {
       vaultSubPath: vaultSubPath.value.trim(),
       entityPaths: entityPaths.value,
     })
-    await refresh()
+    await Promise.all([refresh(), refreshRegistry()])
     saved.value = true
   } catch (e: unknown) {
     const err = e as { data?: { statusMessage?: string } }

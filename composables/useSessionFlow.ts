@@ -43,5 +43,42 @@ export function useSessionFlow(sessionId: number) {
     blocks.value.sort((a, b) => a.sortOrder - b.sortOrder)
   }
 
-  return { blocks, addBlock, insertBlockAfter, updateBlock, deleteBlock, reorder, refresh }
+  async function moveScene(sceneSlug: string, destination: 'unused' | 'scene' | 'backup', beforeBlockId?: number) {
+    let block = blocks.value.find(b => b.sceneSlug === sceneSlug && b.blockType !== 'note')
+    if (destination === 'unused') {
+      if (block) await deleteBlock(block.id)
+      return
+    }
+    if (block && block.id === beforeBlockId) return
+
+    if (beforeBlockId !== undefined && !blocks.value.some(b => b.id === beforeBlockId && b.blockType === destination)) {
+      throw new Error('The destination scene is no longer in this column. Refresh the board and try again.')
+    }
+
+    if (block) {
+      if (block.blockType !== destination) {
+        await updateBlock(block.id, { blockType: destination })
+      }
+    } else {
+      block = await addBlock({
+        blockType: destination,
+        sceneSlug,
+        sortOrder: Math.max(-1, ...blocks.value.map(b => b.sortOrder)) + 1,
+      })
+    }
+
+    const movedBlockId = block.id
+    const remaining = blocks.value.filter(b => b.id !== movedBlockId)
+    let insertAt = beforeBlockId === undefined
+      ? remaining.findLastIndex(b => b.blockType === destination) + 1
+      : remaining.findIndex(b => b.id === beforeBlockId)
+    if (beforeBlockId === undefined && insertAt === 0) insertAt = remaining.length
+    const ids = remaining.map(b => b.id)
+    ids.splice(insertAt, 0, movedBlockId)
+    if (ids.some((id, index) => id !== blocks.value[index]?.id)) {
+      await reorder(ids)
+    }
+  }
+
+  return { blocks, addBlock, insertBlockAfter, updateBlock, deleteBlock, reorder, moveScene, refresh }
 }

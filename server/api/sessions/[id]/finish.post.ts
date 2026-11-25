@@ -16,6 +16,10 @@ export default defineEventHandler(async (event) => {
   }
 
   const recap = db.getSessionRecap(id)
+  const requiredSteps = ['timeline', 'followups', 'summary', 'threads', 'world']
+  if (!recap || !requiredSteps.every(step => recap.completedSteps.includes(step))) {
+    throw createError({ statusCode: 409, statusMessage: 'Complete every recap step before finishing the session' })
+  }
   const timeline = db.getTimelineEvents(id)
   const activeEvents = timeline.filter(e => !e.deleted)
 

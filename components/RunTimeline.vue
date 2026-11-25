@@ -1,17 +1,21 @@
 <script setup lang="ts">
-import { Play, Square, Swords, CheckCircle, MessageSquare, Zap, Clock, Trash2, Flag, Link, Check, Gauge, HeartPulse } from '@lucide/vue'
+import { Play, Square, Swords, CheckCircle, MessageSquare, Zap, Clock, Trash2, Flag, Search, Check, Gauge, HeartPulse } from '@lucide/vue'
 import type { TimelineEvent } from '~/server/utils/db'
 import { QUICK_NOTE_KINDS, type FollowUp, type QuickNoteKind } from '~/types/daggerheart'
 
 const props = defineProps<{
   events: TimelineEvent[]
   followUps?: FollowUp[]
+  collapsed?: boolean
 }>()
 
 const emit = defineEmits<{
   'add-note': [input: { content: string; noteKind: QuickNoteKind; followUp: boolean; entities: Array<{ entityType: string; entitySlug: string }> }]
   'delete-event': [eventId: number]
   'resolve-follow-up': [followUpId: number]
+  'inspect-attack': [attackId: number]
+  'inspect-action': [actionId: number]
+  toggle: []
 }>()
 
 const noteInput = ref('')
@@ -46,6 +50,8 @@ const EVENT_STYLES: Record<string, { icon: unknown; colorClass: string }> = {
   free_note: { icon: MessageSquare, colorClass: 'event-note' },
   combat_started: { icon: Swords, colorClass: 'event-combat-start' },
   combat_ended: { icon: CheckCircle, colorClass: 'event-combat-end' },
+  combat_attack: { icon: Swords, colorClass: 'event-attack' },
+  combat_action: { icon: Zap, colorClass: 'event-attack' },
   combatant_down: { icon: Swords, colorClass: 'event-combat-down' },
   combatant_changed: { icon: HeartPulse, colorClass: 'event-mechanical' },
   condition_changed: { icon: HeartPulse, colorClass: 'event-mechanical' },
@@ -64,6 +70,16 @@ function formatTime(dateStr: string): string {
 
 function getStyle(eventType: string) {
   return EVENT_STYLES[eventType] ?? { icon: MessageSquare, colorClass: 'event-default' }
+}
+
+function attackId(event: TimelineEvent): number | null {
+  const id = event.metadata?.attackId
+  return event.eventType === 'combat_attack' && typeof id === 'number' && Number.isInteger(id) ? id : null
+}
+
+function actionId(event: TimelineEvent): number | null {
+  const id = event.metadata?.actionId
+  return event.eventType === 'combat_action' && typeof id === 'number' && Number.isSafeInteger(id) && id > 0 ? id : null
 }
 
 function submitNote() {
@@ -112,14 +128,15 @@ onMounted(() => {
 </script>
 
 <template>
-  <div class="timeline-container">
-    <div class="timeline-header">
+  <div class="timeline-container" :class="{ 'is-collapsed': collapsed }">
+    <button class="timeline-header" :aria-expanded="!collapsed" aria-controls="run-timeline-events" @click="emit('toggle')">
       <Clock :size="14" />
       <span>Timeline</span>
       <span class="event-count">{{ events.length }}</span>
-    </div>
+      <span class="timeline-toggle">{{ collapsed ? 'Show' : 'Hide' }}</span>
+    </button>
 
-    <div class="timeline-list">
+    <div v-if="!collapsed" id="run-timeline-events" class="timeline-list">
       <div v-if="events.length === 0" class="timeline-empty">
         No events yet. Activate a scene or add a note to start.
       </div>
@@ -133,7 +150,9 @@ onMounted(() => {
         <component :is="getStyle(event.eventType).icon" :size="13" class="event-icon" />
         <span class="event-content">
           <span v-if="event.noteKind && event.noteKind !== 'note'" class="kind-label">{{ event.noteKind }}</span>
-          {{ event.content }}
+          <button v-if="attackId(event) !== null" class="attack-link" @click="emit('inspect-attack', attackId(event)!)">{{ event.content }}<span>View attack</span></button>
+          <button v-else-if="actionId(event) !== null" class="attack-link" @click="emit('inspect-action', actionId(event)!)">{{ event.content }}<span>View action</span></button>
+          <template v-else>{{ event.content }}</template>
           <span v-if="event.sceneSlug" class="scene-context">{{ event.sceneSlug }}</span>
         </span>
         <button
@@ -164,14 +183,13 @@ onMounted(() => {
     </Teleport>
 
     <div class="capture-dock">
-      <div class="kind-presets">
-        <button
-          v-for="kind in QUICK_NOTE_KINDS"
-          :key="kind"
-          class="kind-btn"
-          :class="{ active: noteKind === kind }"
-          @click="noteKind = kind"
-        >{{ kind }}</button>
+      <div class="capture-meta">
+        <select v-model="noteKind" class="kind-select" aria-label="Note type">
+          <option v-for="kind in QUICK_NOTE_KINDS" :key="kind" :value="kind">{{ kind }}</option>
+        </select>
+        <button class="follow-toggle" :class="{ active: followUp }" @click="followUp = !followUp">
+          <Flag :size="11" /> Follow up
+        </button>
       </div>
       <div v-if="linkedEntities.length" class="capture-entities">
         <button
@@ -182,8 +200,9 @@ onMounted(() => {
         >@{{ entity.name }} ×</button>
       </div>
       <div class="timeline-input">
-        <button class="capture-toggle" :class="{ active: pickerVisible }" title="Link entity (@)" @click="pickerVisible = true">
-          <Link :size="12" />
+        <button class="capture-toggle" :class="{ active: pickerVisible }" title="Search and link an entity" @click="pickerVisible = true">
+          <Search :size="13" :stroke-width="2.25" aria-hidden="true" />
+          <span>Link entity</span>
         </button>
         <input
           v-model="noteInput"
@@ -191,9 +210,6 @@ onMounted(() => {
           placeholder="Capture what changed…  @ links an entity"
           @keydown="handleKeydown"
         />
-        <button class="capture-toggle follow-toggle" :class="{ active: followUp }" title="Needs follow-up" @click="followUp = !followUp">
-          <Flag :size="12" />
-        </button>
         <button class="note-submit" :disabled="!noteInput.trim()" @click="submitNote">Add</button>
       </div>
     </div>
@@ -212,8 +228,22 @@ onMounted(() => {
   flex-direction: column;
   height: 100%;
 }
+.timeline-container.is-collapsed { height: auto; display: grid; grid-template-columns: 150px minmax(0, 1fr); }
+.timeline-container.is-collapsed .timeline-header { align-self: center; padding: 12px 16px; }
+.timeline-container.is-collapsed .capture-dock { border-top: none; }
+.timeline-container.is-collapsed .timeline-header::after { display: none; }
+.timeline-toggle { margin-left: auto; font-family: var(--font-body); font-size: 11px; color: var(--text-secondary); }
+.attack-link { padding: 0; border: none; background: none; text-align: left; color: var(--text-primary); font: inherit; line-height: 1.5; }
+.attack-link > span { display: block; font-size: 11px; color: var(--accent); margin-top: 3px; }
+.event-attack .event-icon { color: var(--accent); }
+@media (max-width: 750px) { .timeline-container.is-collapsed { grid-template-columns: minmax(0, 1fr); } }
 
 .timeline-header {
+  width: 100%;
+  text-align: left;
+  background: none;
+  border: none;
+  border-radius: 0;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -329,26 +359,18 @@ onMounted(() => {
   height: 1px;
   background: linear-gradient(90deg, rgba(208, 152, 92, 0.35), transparent 80%);
 }
-.kind-presets {
-  display: flex;
-  gap: 3px;
-  overflow-x: auto;
-  padding-bottom: 6px;
+.capture-meta { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-bottom: 6px; }
+.kind-select {
+  width: auto; min-width: 90px; padding: 3px 24px 3px 7px;
+  border-color: var(--accent-border); background: var(--accent-bg);
+  color: var(--accent); font-size: 9px; text-transform: capitalize;
 }
-.kind-btn {
-  border: 1px solid transparent;
-  background: none;
-  color: var(--text-muted);
-  border-radius: 999px;
-  padding: 2px 6px;
-  font-size: 9px;
-  text-transform: capitalize;
-  cursor: pointer;
+.follow-toggle {
+  display: inline-flex; align-items: center; gap: 4px; padding: 3px 6px;
+  border: 1px solid transparent; background: none; color: var(--text-muted); font-size: 9px;
 }
-.kind-btn:hover, .kind-btn.active {
-  color: var(--accent);
-  border-color: rgba(208, 152, 92, 0.35);
-  background: rgba(208, 152, 92, 0.07);
+.follow-toggle:hover, .follow-toggle.active {
+  color: var(--accent); border-color: var(--accent-border); background: var(--accent-bg);
 }
 .capture-entities { display: flex; flex-wrap: wrap; gap: 4px; padding-bottom: 5px; }
 .capture-entity {
@@ -378,18 +400,21 @@ onMounted(() => {
 }
 .note-input:focus { border-color: var(--accent); }
 .capture-toggle {
-  width: 28px;
+  min-width: 82px;
+  padding: 0 8px;
+  gap: 5px;
   border: 1px solid var(--border);
   background: var(--bg-tertiary);
-  color: var(--text-muted);
+  color: var(--text-secondary);
   border-radius: var(--radius-sm);
   display: inline-flex;
   align-items: center;
   justify-content: center;
   cursor: pointer;
 }
-.capture-toggle.active { color: var(--accent); border-color: var(--accent); }
-.follow-toggle.active { color: var(--red); border-color: rgba(200, 80, 96, 0.5); }
+.capture-toggle span { font-size: 9px; white-space: nowrap; }
+.capture-toggle :deep(svg) { display: block; flex-shrink: 0; }
+.capture-toggle:hover, .capture-toggle.active { color: var(--accent); border-color: var(--accent); }
 
 .note-submit {
   background: none;

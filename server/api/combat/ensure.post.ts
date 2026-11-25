@@ -1,5 +1,6 @@
 import type { Database } from '~/server/utils/db'
 import type { VaultService } from '~/server/utils/vault'
+import { syncSessionPcCombatants } from '~/server/utils/combatRoster'
 
 export default defineEventHandler(async (event) => {
   const db = event.context.db as Database
@@ -16,6 +17,7 @@ export default defineEventHandler(async (event) => {
 
   const pcs = await vault.listEntities('pc')
   db.ensureCombatState(Number(sessionId), pcs.length)
+  await syncSessionPcCombatants(db, vault, Number(sessionId))
 
   return db.getCombatState(Number(sessionId))
 })

@@ -1,716 +1,212 @@
 <script setup lang="ts">
-import { Plus, MoreHorizontal, Swords, X, ShieldHalf, Skull, Heart } from '@lucide/vue'
+import { Plus, Swords, ArrowRight, X } from '@lucide/vue'
 import type { Combatant, CombatState } from '~/server/utils/db'
-import type { DeathMoveType } from '~/types/daggerheart'
+import type { AdversaryInput, DeathMoveType, SessionReference } from '~/types/daggerheart'
+import type { CombatProfile } from '~/types/combat'
+import type { EncounterAction } from '~/types/encounterActions'
 
 const props = defineProps<{
   state: CombatState | null
   combatants: Combatant[]
+  preparedAdversaries?: SessionReference[]
+  profiles?: CombatProfile[]
 }>()
-
 const emit = defineEmits<{
   'start-combat': []
   'end-combat': []
-  'add-combatant': [input: { name: string; maxHp: number; currentHp: number; maxStress: number; currentStress: number; armorSlots: number; armorSlotsUsed: number; isPlayer: boolean; evasion: number; thresholdMajor: number; thresholdSevere: number }]
+  'add-combatant': [input: AdversaryInput & { currentHp: number; currentStress: number; armorSlotsUsed: number; isPlayer: boolean }]
+  'add-pc': []
+  'open-pc': [slug: string]
   'update-combatant': [id: number, updates: Partial<Pick<Combatant, 'currentHp' | 'currentStress' | 'armorSlotsUsed' | 'conditions' | 'currentHope'>>]
   'remove-combatant': [id: number]
-  'update-tokens': [updates: { fear?: number; hope?: number; round?: number }]
-  'apply-damage': [combatantId: number, damage: number, stressDamage: number, useArmor: boolean]
+  'add-prepared': [reference: SessionReference]
+  'damage': [combatantId: number]
   'death-move': [combatantId: number, move: DeathMoveType, outcome: string, scar: string, retired: boolean]
+  attack: [pair: { attackerId: number; targetId: number }]
+  'use-action': [combatantId: number, action: EncounterAction]
 }>()
-
+const selectedId = ref<number | null>(null)
+const targetingId = ref<number | null>(null)
+const draggingId = ref<number | null>(null)
 const showAddForm = ref(false)
-const newName = ref('')
-const newMaxHp = ref(20)
-const newMaxStress = ref(6)
-const newArmorSlots = ref(0)
-const newEvasion = ref(0)
-const newThresholdMajor = ref(0)
-const newThresholdSevere = ref(0)
-const newIsPlayer = ref(false)
-const menuOpenId = ref<number | null>(null)
-const damageOpenId = ref<number | null>(null)
-const damageAmount = ref(0)
-const stressDamage = ref(0)
-const damageUseArmor = ref(false)
-const customCondition = ref('')
-const deathMove = ref<DeathMoveType>('avoid_death')
-const deathOutcome = ref('')
-const deathScar = ref('')
-const deathRetired = ref(false)
+const groups = computed(() => [
+  { name: 'Party', isPlayer: true, combatants: props.combatants.filter(c => c.isPlayer) },
+  { name: 'Adversaries', isPlayer: false, combatants: props.combatants.filter(c => !c.isPlayer) },
+])
+const selected = computed(() => props.combatants.find(c => c.id === selectedId.value)
+  ?? props.combatants.find(c => !c.isPlayer) ?? props.combatants[0])
+const profile = computed(() => props.profiles?.find(p => p.combatantId === selected.value?.id))
+const targeting = computed(() => props.combatants.find(c => c.id === (draggingId.value ?? targetingId.value)))
 
-function hpPercent(current: number, max: number): number {
-  if (max <= 0) return 0
-  return Math.max(0, Math.min(100, (current / max) * 100))
+function label(c: Combatant): string {
+  const matching = props.combatants.filter(other => other.name === c.name)
+  return matching.length > 1 ? `${c.name} ${matching.findIndex(other => other.id === c.id) + 1}` : c.name
 }
-
-function hpColor(current: number, max: number): string {
-  const pct = hpPercent(current, max)
-  if (pct <= 0) return 'var(--red)'
-  if (pct < 25) return 'var(--red)'
-  if (pct < 50) return 'var(--accent)'
-  return 'var(--green)'
+function canTarget(c: Combatant): boolean {
+  return !!targeting.value && targeting.value.currentHp > 0 && targeting.value.id !== c.id && targeting.value.isPlayer !== c.isPlayer && c.currentHp > 0
 }
-
-function stressColor(current: number, max: number): string {
-  if (max <= 0) return 'var(--text-muted)'
-  const pct = (current / max) * 100
-  if (pct >= 100) return 'var(--red)'
-  return 'var(--purple)'
+function select(c: Combatant) {
+  if (targetingId.value !== null && canTarget(c)) {
+    emit('attack', { attackerId: targetingId.value, targetId: c.id })
+    targetingId.value = null
+  } else selectedId.value = c.id
 }
-
-function submitAddCombatant() {
-  if (!newName.value.trim()) return
-  emit('add-combatant', {
-    name: newName.value.trim(),
-    maxHp: newMaxHp.value,
-    currentHp: newMaxHp.value,
-    maxStress: newMaxStress.value,
-    currentStress: 0,
-    armorSlots: newArmorSlots.value,
-    armorSlotsUsed: 0,
-    isPlayer: newIsPlayer.value,
-    evasion: newEvasion.value,
-    thresholdMajor: newThresholdMajor.value,
-    thresholdSevere: newThresholdSevere.value,
-  })
-  newName.value = ''
-  newMaxHp.value = 20
-  newMaxStress.value = 6
-  newArmorSlots.value = 0
-  newEvasion.value = 0
-  newThresholdMajor.value = 0
-  newThresholdSevere.value = 0
-  newIsPlayer.value = false
+function beginTargeting(c: Combatant) {
+  selectedId.value = c.id
+  targetingId.value = c.id
+}
+function startDrag(c: Combatant, event: DragEvent) {
+  if (c.currentHp <= 0) { event.preventDefault(); return }
+  draggingId.value = c.id
+  selectedId.value = c.id
+  targetingId.value = null
+  if (event.dataTransfer) {
+    event.dataTransfer.setData('application/x-dm-combatant', String(c.id))
+    event.dataTransfer.effectAllowed = 'link'
+  }
+}
+function dragOver(c: Combatant, event: DragEvent) {
+  if (!canTarget(c) || draggingId.value === null) return
+  event.preventDefault()
+  if (event.dataTransfer) event.dataTransfer.dropEffect = 'link'
+}
+function drop(c: Combatant, event: DragEvent) {
+  if (!canTarget(c) || draggingId.value === null) return
+  event.preventDefault()
+  emit('attack', { attackerId: draggingId.value, targetId: c.id })
+  draggingId.value = null
+}
+function submitAdd(input: AdversaryInput) {
+  emit('add-combatant', { ...input, currentHp: input.maxHp, currentStress: 0, armorSlotsUsed: 0, isPlayer: false })
   showAddForm.value = false
 }
-
-function adjustHp(c: Combatant, delta: number) {
-  emit('update-combatant', c.id, { currentHp: Math.max(0, c.currentHp + delta) })
-}
-
-function adjustStress(c: Combatant, delta: number) {
-  emit('update-combatant', c.id, { currentStress: Math.max(0, c.currentStress + delta) })
-}
-
-function openDamage(c: Combatant, tier?: 'minor' | 'major' | 'severe') {
-  damageOpenId.value = c.id
-  damageAmount.value = tier === 'severe'
-    ? Math.max(c.thresholdSevere, 1)
-    : tier === 'major'
-      ? Math.max(c.thresholdMajor, 1)
-      : Math.max(1, c.thresholdMajor ? c.thresholdMajor - 1 : 1)
-  stressDamage.value = 0
-  damageUseArmor.value = false
-}
-
-function resolveDamage(c: Combatant) {
-  emit('apply-damage', c.id, damageAmount.value, stressDamage.value, damageUseArmor.value)
-  damageOpenId.value = null
-}
-
-function toggleMenu(id: number) {
-  menuOpenId.value = menuOpenId.value === id ? null : id
-}
-
-const conditions = ['Hidden', 'Restrained', 'Vulnerable']
-
-function toggleCondition(c: Combatant, condition: string) {
-  const current = c.conditions ? c.conditions.split(',').filter(Boolean) : []
-  const has = current.includes(condition)
-  const updated = has ? current.filter(x => x !== condition) : [...current, condition]
-  emit('update-combatant', c.id, { conditions: updated.join(',') })
-  menuOpenId.value = null
-}
-
-function addCustomCondition(c: Combatant) {
-  const condition = customCondition.value.trim()
-  if (!condition) return
-  const current = parseConditions(c)
-  if (!current.includes(condition)) {
-    emit('update-combatant', c.id, { conditions: [...current, condition].join(',') })
-  }
-  customCondition.value = ''
-  menuOpenId.value = null
-}
-
-function recordDeath(c: Combatant) {
-  emit('death-move', c.id, deathMove.value, deathOutcome.value.trim(), deathScar.value.trim(), deathRetired.value)
-  deathOutcome.value = ''
-  deathScar.value = ''
-  deathRetired.value = false
-}
-
-function parseConditions(c: Combatant): string[] {
-  return c.conditions ? c.conditions.split(',').filter(Boolean) : []
-}
-
-function resetArmor(c: Combatant) {
-  emit('update-combatant', c.id, { armorSlotsUsed: 0 })
-  menuOpenId.value = null
-}
-
-function useArmorSlot(c: Combatant) {
-  if (c.armorSlotsUsed < c.armorSlots) {
-    emit('update-combatant', c.id, { armorSlotsUsed: c.armorSlotsUsed + 1 })
-  }
-}
+watch(() => props.state?.active, () => {
+  targetingId.value = null
+  draggingId.value = null
+})
+watch(() => targeting.value?.currentHp, hp => {
+  if (hp === undefined || hp <= 0) { targetingId.value = null; draggingId.value = null }
+})
 </script>
 
 <template>
   <div class="combat-tracker">
-    <div v-if="!state || !state.active" class="combat-start">
-      <button class="start-btn" @click="emit('start-combat')">
-        <Swords :size="16" />
-        Start Combat
-      </button>
+    <div v-if="!state?.active" class="combat-start">
+      <Swords :size="24" />
+      <h2>Ready for the next encounter</h2>
+      <p>Start a scene encounter, or begin combat and add adversaries here.</p>
+      <button class="primary-action" @click="emit('start-combat')">Start combat</button>
+      <button v-if="!combatants.some(c => c.isPlayer)" @click="emit('add-pc')">Add a player character</button>
     </div>
-
     <template v-else>
-      <div class="combat-header">
-        <div class="round-info">
-          <Swords :size="14" />
-          <span>Combat active · use Spotlight to pass focus</span>
-        </div>
-        <button class="action-btn end-btn" @click="emit('end-combat')">End Combat</button>
+      <header class="combat-header">
+        <div><Swords :size="18" /><h2>Combat</h2><span class="active-mark">Active</span></div>
+        <button class="end-btn" @click="emit('end-combat')">End combat</button>
+      </header>
+      <div v-if="targetingId !== null && targeting" class="target-instruction" role="status">
+        <strong>{{ label(targeting) }}</strong><ArrowRight :size="16" />
+        <span>Choose {{ targeting.isPlayer ? 'an adversary' : 'a player' }} to target.</span>
+        <button aria-label="Cancel targeting" @click="targetingId = null"><X :size="16" /></button>
       </div>
-
-      <!-- Campaign Fear; Hope lives on each PC -->
-      <div class="token-tracker">
-        <div class="token-group fear-group">
-          <span class="token-label">Fear</span>
-          <div class="token-controls">
-            <button class="token-btn" @click="emit('update-tokens', { fear: Math.max(0, state.fear - 1) })">-</button>
-            <span class="token-count fear-count">{{ state.fear }}</span>
-            <button class="token-btn" @click="emit('update-tokens', { fear: state.fear + 1 })">+</button>
+      <div class="combat-workbench">
+        <section v-for="group in groups" :key="group.name" class="roster-column" :class="{ adversaries: !group.isPlayer }">
+          <header class="column-header"><h3>{{ group.name }}</h3><span>{{ group.combatants.length }}</span></header>
+          <div class="combatant-list">
+            <CombatantCard
+              v-for="c in group.combatants" :key="c.id" :combatant="c" :label="label(c)"
+              :selected="selected?.id === c.id" :targetable="canTarget(c)" :targeting="targetingId === c.id"
+              @select="select(c)" @act-against="beginTargeting(c)"
+              @drag-start="startDrag(c, $event)" @drag-end="draggingId = null"
+              @drag-over="dragOver(c, $event)" @drop="drop(c, $event)"
+              @update="(id, updates) => emit('update-combatant', id, updates)"
+              @remove="id => emit('remove-combatant', id)"
+              @damage="id => emit('damage', id)"
+              @death-move="(id, move, outcome, scar, retired) => emit('death-move', id, move, outcome, scar, retired)"
+            />
+            <p v-if="!group.combatants.length" class="empty-roster">{{ group.isPlayer ? 'No player characters yet.' : 'No adversaries in this combat.' }}</p>
           </div>
-        </div>
-        <span class="hope-note">Hope is tracked per PC (maximum 6).</span>
-      </div>
-
-      <div class="combatant-list">
-        <div
-          v-for="c in combatants"
-          :key="c.id"
-          class="combatant-row"
-          :class="{ 'is-down': c.currentHp <= 0 }"
-        >
-          <div v-if="c.evasion > 0" class="evasion-badge">{{ c.evasion }}</div>
-
-          <div class="combatant-info">
-            <div class="combatant-name-row">
-              <span class="combatant-name" :class="{ 'name-down': c.currentHp <= 0 }">{{ c.name }}</span>
-              <span v-if="c.isPlayer" class="player-badge">Player</span>
-              <span v-if="c.isPlayer" class="hope-inline">
-                <Heart :size="10" />
-                <button @click="emit('update-combatant', c.id, { currentHope: Math.max(0, c.currentHope - 1) })">−</button>
-                {{ c.currentHope }}/6
-                <button @click="emit('update-combatant', c.id, { currentHope: Math.min(6, c.currentHope + 1) })">+</button>
-              </span>
-            </div>
-            <div v-if="parseConditions(c).length" class="condition-tags">
-              <button v-for="cond in parseConditions(c)" :key="cond" class="condition-tag" title="Remove condition" @click="toggleCondition(c, cond)">{{ cond }}</button>
-            </div>
-          </div>
-
-          <div class="health-section">
-            <!-- HP bar with +/- -->
-            <div class="bar-row">
-              <button class="adj-btn" @click="adjustHp(c, -1)">-</button>
-              <div class="bar-bg">
-                <div class="bar-fill" :style="{ width: hpPercent(c.currentHp, c.maxHp) + '%', background: hpColor(c.currentHp, c.maxHp) }" />
-              </div>
-              <span class="bar-text">{{ c.currentHp }}/{{ c.maxHp }}</span>
-              <button class="adj-btn" @click="adjustHp(c, 1)">+</button>
-            </div>
-            <!-- Damage threshold buttons -->
-            <div v-if="c.thresholdMajor > 0 || c.thresholdSevere > 0" class="dmg-row">
-              <button class="dmg-btn" @click="openDamage(c, 'minor')">Minor</button>
-              <span class="dmg-thresh major">{{ c.thresholdMajor }}</span>
-              <button class="dmg-btn dmg-major" @click="openDamage(c, 'major')">Major</button>
-              <span class="dmg-thresh severe">{{ c.thresholdSevere }}</span>
-              <button class="dmg-btn dmg-severe" @click="openDamage(c, 'severe')">Severe</button>
-            </div>
-
-            <div v-if="damageOpenId === c.id" class="damage-resolver">
-              <label>Damage <input v-model.number="damageAmount" type="number" min="0" /></label>
-              <label>Stress <input v-model.number="stressDamage" type="number" min="0" /></label>
-              <label v-if="c.armorSlotsUsed < c.armorSlots"><input v-model="damageUseArmor" type="checkbox" /> use 1 Armor Slot</label>
-              <button @click="resolveDamage(c)">Resolve</button>
-              <button @click="damageOpenId = null">Cancel</button>
-            </div>
-
-            <div v-if="c.currentHp <= 0 && c.isPlayer" class="death-flow">
-              <Skull :size="13" />
-              <select v-model="deathMove">
-                <option value="blaze_of_glory">Blaze of Glory</option>
-                <option value="avoid_death">Avoid Death</option>
-                <option value="risk_it_all">Risk It All</option>
-              </select>
-              <input v-model="deathOutcome" :placeholder="deathMove === 'risk_it_all' ? 'Enter rolled outcome' : 'Outcome note'" />
-              <input v-model="deathScar" placeholder="Scar or consequence" />
-              <label><input v-model="deathRetired" type="checkbox" /> retired</label>
-              <button :disabled="deathMove === 'risk_it_all' && !deathOutcome.trim()" @click="recordDeath(c)">Record</button>
-            </div>
-            <!-- Stress bar with +/- -->
-            <div v-if="c.maxStress > 0" class="bar-row stress-bar">
-              <button class="adj-btn" @click="adjustStress(c, -1)">-</button>
-              <div class="bar-bg">
-                <div class="bar-fill" :style="{ width: hpPercent(c.currentStress, c.maxStress) + '%', background: stressColor(c.currentStress, c.maxStress) }" />
-              </div>
-              <span class="bar-text stress-text">{{ c.currentStress }}/{{ c.maxStress }}</span>
-              <button class="adj-btn" @click="adjustStress(c, 1)">+</button>
-            </div>
-            <!-- Armor pips -->
-            <div v-if="c.armorSlots > 0" class="armor-row" @click="useArmorSlot(c)">
-              <ShieldHalf :size="11" class="armor-icon" />
-              <span
-                v-for="i in c.armorSlots"
-                :key="i"
-                class="armor-pip"
-                :class="{ 'armor-used': i <= c.armorSlotsUsed }"
-              />
-            </div>
-          </div>
-
-          <div class="combatant-menu">
-            <button class="menu-btn" @click.stop="toggleMenu(c.id)">
-              <MoreHorizontal :size="14" />
-            </button>
-            <div v-if="menuOpenId === c.id" class="menu-dropdown" @click.stop>
-              <button v-if="c.armorSlots > 0" class="menu-item" @click="resetArmor(c)">Reset Armor</button>
-              <div v-if="c.armorSlots > 0" class="menu-divider" />
-              <button
-                v-for="cond in conditions"
-                :key="cond"
-                class="menu-item"
-                :class="{ 'menu-item-active': parseConditions(c).includes(cond) }"
-                @click="toggleCondition(c, cond)"
-              >
-                {{ parseConditions(c).includes(cond) ? '- ' : '+ ' }}{{ cond }}
+          <button v-if="group.isPlayer" class="add-btn" @click="emit('add-pc')"><Plus :size="14" /> Add player character</button>
+          <template v-else>
+            <details v-if="preparedAdversaries?.length" class="reinforcements">
+              <summary>Add from prepared <span>{{ preparedAdversaries.length }}</span></summary>
+              <button v-for="reference in preparedAdversaries" :key="reference.id" @click="emit('add-prepared', reference)">
+                <span>{{ reference.label }}<small>{{ reference.maxHp }} HP · {{ reference.thresholdMajor }}/{{ reference.thresholdSevere }}</small></span>
+                <span class="add-copy"><Plus :size="14" /> Add copy</span>
               </button>
-              <div class="custom-condition">
-                <input v-model="customCondition" placeholder="Other condition" @keydown.enter="addCustomCondition(c)" />
-                <button @click="addCustomCondition(c)">+</button>
-              </div>
-              <div class="menu-divider" />
-              <button class="menu-item danger" @click="emit('remove-combatant', c.id); menuOpenId = null">Remove</button>
+            </details>
+            <AdversaryForm v-if="showAddForm" submit-label="Add to combat" @submit="submitAdd" @cancel="showAddForm = false" />
+            <button v-else class="add-btn" @click="showAddForm = true"><Plus :size="14" /> Create quick adversary</button>
+          </template>
+        </section>
+        <aside :key="selected?.id ?? 'empty'" class="reference-column">
+          <header class="column-header"><h3>Reference</h3></header>
+          <template v-if="selected">
+            <div class="reference-heading">
+              <span class="reference-kind">{{ selected.isPlayer ? 'Player character' : 'Adversary' }}</span>
+              <h2>{{ label(selected) }}</h2>
+              <button class="primary-action" :disabled="selected.currentHp <= 0" @click="beginTargeting(selected)">Act against... <ArrowRight :size="15" /></button>
+              <button v-if="selected.pcSlug" class="character-link" @click="emit('open-pc', selected.pcSlug)">Open character sheet</button>
             </div>
-          </div>
-        </div>
+            <EncounterStatBlock v-if="!selected.isPlayer && profile?.statBlock" entity-type="adversary" :data="profile.statBlock" :show-actions="false" compact />
+            <dl v-else class="reference-stats">
+              <div><dt>{{ selected.isPlayer ? 'Evasion' : 'Difficulty' }}</dt><dd>{{ selected.evasion }}</dd></div>
+              <div><dt>Major / Severe</dt><dd>{{ selected.thresholdMajor }} / {{ selected.thresholdSevere }}</dd></div>
+            </dl>
+            <CombatActionList
+              v-if="!selected.isPlayer && profile?.statBlock"
+              :data="profile.statBlock" :fear="state.fear" :disabled="selected.currentHp <= 0"
+              @use="action => emit('use-action', selected!.id, action)"
+            />
+            <WikilinkBody v-if="profile?.features" :text="profile.features" />
+            <p v-else class="reference-empty">No additional features recorded.</p>
+          </template>
+          <p v-else class="reference-empty">Select a combatant to read its attacks and features.</p>
+        </aside>
       </div>
-
-      <div v-if="showAddForm" class="add-form">
-        <input v-model="newName" class="add-input" placeholder="Name" @keydown.enter="submitAddCombatant" />
-        <input v-model.number="newMaxHp" class="add-input add-input-sm" type="number" placeholder="HP" />
-        <input v-model.number="newMaxStress" class="add-input add-input-sm" type="number" placeholder="Stress" />
-        <input v-model.number="newEvasion" class="add-input add-input-sm" type="number" placeholder="Eva" />
-        <input v-model.number="newArmorSlots" class="add-input add-input-sm" type="number" placeholder="Armor" />
-        <input v-model.number="newThresholdMajor" class="add-input add-input-sm" type="number" placeholder="Major" />
-        <input v-model.number="newThresholdSevere" class="add-input add-input-sm" type="number" placeholder="Severe" />
-        <label class="add-checkbox"><input v-model="newIsPlayer" type="checkbox" /> Player</label>
-        <button class="add-submit" @click="submitAddCombatant">Add</button>
-        <button class="add-cancel" @click="showAddForm = false"><X :size="14" /></button>
-      </div>
-      <button v-else class="add-btn" @click="showAddForm = true">
-        <Plus :size="13" /> Add Combatant
-      </button>
     </template>
   </div>
 </template>
 
 <style scoped>
-.combat-tracker {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.combat-start { text-align: center; padding: 20px; }
-.start-btn {
-  background: none;
-  border: none;
-  color: var(--accent);
-  font-size: 14px;
-  padding: 10px 24px;
-  cursor: pointer;
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  transition: opacity var(--transition-fast);
-}
-.start-btn:hover { opacity: 0.8; }
-
-.combat-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding-bottom: 8px;
-  position: relative;
-}
-.combat-header::after {
-  content: '';
-  position: absolute;
-  bottom: 0;
-  left: 0;
-  right: 0;
-  height: 1px;
-  background: linear-gradient(90deg, rgba(208, 152, 92, 0.3), transparent 80%);
-}
-.round-info {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-family: var(--font-display);
-  font-size: 15px;
-  color: var(--accent);
-}
-.round-btn {
-  background: none;
-  border: 1px solid var(--border);
-  color: var(--text-muted);
-  width: 20px;
-  height: 20px;
-  border-radius: var(--radius-sm);
-  cursor: pointer;
-  font-size: 12px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-.round-btn:hover { color: var(--accent); border-color: var(--accent); }
-.action-btn {
-  background: none;
-  border: none;
-  color: var(--accent);
-  font-size: 11px;
-  padding: 5px 8px;
-  cursor: pointer;
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  transition: opacity var(--transition-fast);
-}
-.action-btn:hover { opacity: 0.8; }
-.end-btn { color: var(--red); }
-.end-btn:hover { opacity: 0.8; }
-
-/* Fear / Hope tracker */
-.token-tracker {
-  display: flex;
-  gap: 18px;
-  padding: 12px 0;
-  justify-content: center;
-  align-items: center;
-}
-.token-group {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 4px;
-}
-.token-label {
-  font-size: 9px;
-  text-transform: uppercase;
-  letter-spacing: 1.5px;
-  color: var(--text-muted);
-}
-.token-controls {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-.token-btn {
-  background: none;
-  border: 1px solid var(--border);
-  color: var(--text-muted);
-  width: 24px;
-  height: 24px;
-  border-radius: var(--radius-sm);
-  cursor: pointer;
-  font-size: 14px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  transition: all var(--transition-fast);
-}
-.token-btn:hover { border-color: var(--accent); color: var(--accent); }
-.token-count {
-  font-family: var(--font-display);
-  font-size: 22px;
-  min-width: 28px;
-  text-align: center;
-}
-.fear-count { color: var(--red); }
-.hope-count { color: var(--accent); }
-.hope-note { color: var(--text-muted); font-size: 10px; }
-
-.combatant-list { display: flex; flex-direction: column; gap: 2px; }
-
-.combatant-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 10px;
-  padding: 8px 10px;
-  border-radius: var(--radius-sm);
-  position: relative;
-  transition: background var(--transition-fast);
-}
-.combatant-row:hover { background: rgba(208, 152, 92, 0.04); }
-.combatant-row.is-down { opacity: 0.5; }
-
-.evasion-badge {
-  font-family: var(--font-display);
-  font-size: 13px;
-  font-weight: 500;
-  color: var(--accent);
-  min-width: 24px;
-  height: 24px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border: 1px solid rgba(208, 152, 92, 0.3);
-  border-radius: var(--radius-sm);
-}
-
-.combatant-info { width: 140px; flex-shrink: 0; min-width: 0; }
-.combatant-name-row { display: flex; align-items: center; gap: 6px; }
-.combatant-name {
-  font-size: 13px; color: var(--text-primary);
-  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-}
-.name-down { text-decoration: line-through; color: var(--text-muted); }
-.player-badge {
-  font-size: 9px;
-  text-transform: uppercase;
-  letter-spacing: 1px;
-  color: var(--accent);
-}
-.hope-inline {
-  display: inline-flex; align-items: center; gap: 3px;
-  color: var(--accent); font-size: 10px;
-}
-.hope-inline button {
-  border: none; background: none; color: var(--text-muted); cursor: pointer; padding: 0 2px;
-}
-.condition-tags { display: flex; flex-wrap: wrap; gap: 3px; margin-top: 3px; }
-.condition-tag {
-  border: none;
-  background: none;
-  padding: 0;
-  cursor: pointer;
-  font-family: inherit;
-  font-size: 10px;
-  color: var(--text-muted);
-}
-
-.health-section { display: flex; align-items: center; gap: 12px; flex: 1; flex-wrap: wrap; row-gap: 4px; }
-.bar-row { display: flex; align-items: center; gap: 5px; }
-.adj-btn {
-  background: none;
-  border: 1px solid var(--border);
-  color: var(--text-muted);
-  width: 18px;
-  height: 18px;
-  border-radius: var(--radius-sm);
-  cursor: pointer;
-  font-size: 12px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 0;
-  opacity: 0.35;
-  transition: all var(--transition-fast);
-}
-.combatant-row:hover .adj-btn { opacity: 1; }
-.adj-btn:hover { border-color: var(--accent); color: var(--accent); }
-.bar-bg {
-  width: 180px;
-  height: 8px;
-  background: var(--bg-tertiary);
-  border-radius: 4px;
-  overflow: hidden;
-}
-.bar-fill { height: 100%; border-radius: 4px; transition: width 0.2s; }
-.bar-text { font-size: 11px; color: var(--text-muted); min-width: 45px; }
-.stress-bar .bar-bg { width: 80px; height: 5px; }
-.stress-text { color: var(--purple); }
-
-.armor-row {
-  display: flex;
-  align-items: center;
-  gap: 3px;
-  cursor: pointer;
-}
-.armor-icon { color: var(--text-muted); }
-.armor-pip {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  border: 1px solid var(--text-muted);
-  transition: all var(--transition-fast);
-}
-.armor-pip.armor-used {
-  background: var(--text-muted);
-}
-
-.dmg-row {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-.dmg-btn {
-  background: none;
-  border: 1px solid var(--border);
-  color: var(--text-muted);
-  font-size: 10px;
-  padding: 3px 10px;
-  border-radius: 3px;
-  cursor: pointer;
-  text-transform: uppercase;
-  letter-spacing: 0.5px;
-  transition: all var(--transition-fast);
-}
-.dmg-btn:hover { border-color: var(--accent); color: var(--accent); }
-.dmg-btn.dmg-major { color: var(--purple); border-color: rgba(144, 128, 184, 0.35); }
-.dmg-btn.dmg-major:hover { border-color: var(--purple); }
-.dmg-btn.dmg-severe { color: var(--red); border-color: rgba(200, 80, 96, 0.35); }
-.dmg-btn.dmg-severe:hover { border-color: var(--red); }
-.damage-resolver, .death-flow {
-  width: 100%;
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  padding: 7px 10px;
-  margin: 2px 0 4px 34px;
-  border-left: 2px solid rgba(200, 80, 96, .35);
-  background: rgba(200, 80, 96, .035);
-  font-size: 10px;
-  color: var(--text-muted);
-}
-.damage-resolver input[type='number'] { width: 48px; }
-.damage-resolver input, .death-flow input, .death-flow select, .custom-condition input {
-  background: var(--bg-tertiary);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  color: var(--text-primary);
-  font: inherit;
-  font-size: 10px;
-  padding: 3px 5px;
-}
-.damage-resolver button, .death-flow button, .custom-condition button {
-  background: none;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  color: var(--text-secondary);
-  font: inherit;
-  font-size: 10px;
-  padding: 3px 7px;
-  cursor: pointer;
-}
-.death-flow { border-left-color: var(--red); }
-.death-flow input { min-width: 100px; flex: 1; }
-.custom-condition { display: flex; gap: 4px; padding: 4px 8px; }
-.custom-condition input { min-width: 0; width: 120px; }
-.dmg-thresh {
-  font-family: var(--font-display);
-  font-size: 11px;
-  font-weight: 500;
-  min-width: 18px;
-  text-align: center;
-  opacity: 0.7;
-}
-.dmg-thresh.major { color: var(--purple); }
-.dmg-thresh.severe { color: var(--red); }
-
-.combatant-menu { position: relative; }
-.menu-btn {
-  background: none;
-  border: none;
-  color: var(--text-muted);
-  cursor: pointer;
-  padding: 3px;
-  border-radius: var(--radius-sm);
-}
-.menu-btn:hover { color: var(--text-primary); background: var(--bg-tertiary); }
-.menu-dropdown {
-  position: absolute;
-  right: 0;
-  top: calc(100% + 4px);
-  background: var(--bg-secondary);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  box-shadow: var(--shadow-overlay);
-  z-index: 100;
-  min-width: 160px;
-  max-height: 300px;
-  overflow-y: auto;
-}
-.menu-item {
-  display: block;
-  width: 100%;
-  text-align: left;
-  background: none;
-  border: none;
-  color: var(--text-secondary);
-  font-size: 12px;
-  padding: 6px 12px;
-  cursor: pointer;
-}
-.menu-item:hover { background: var(--bg-tertiary); color: var(--text-primary); }
-.menu-item-active { color: var(--accent); }
-.menu-item.danger:hover { color: var(--red); }
-.menu-divider { height: 1px; background: var(--border); margin: 2px 0; }
-
-.add-btn {
-  background: none;
-  border: none;
-  color: var(--text-muted);
-  font-size: 12px;
-  padding: 8px 0;
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  transition: color var(--transition-fast);
-}
-.add-btn:hover { color: var(--accent); }
-
-.add-form {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 8px 0;
-}
-.add-input {
-  flex: 1;
-  background: var(--bg-primary);
-  border: 1px solid var(--border);
-  border-radius: 3px;
-  color: var(--text-primary);
-  font-size: 12px;
-  padding: 5px 8px;
-  outline: none;
-  font-family: inherit;
-}
-.add-input:focus { border-color: var(--accent); }
-.add-input-sm { width: 50px; flex: 0; text-align: center; }
-.add-checkbox { font-size: 11px; color: var(--text-muted); white-space: nowrap; display: flex; align-items: center; gap: 3px; }
-.add-submit {
-  background: var(--accent-bg);
-  border: 1px solid var(--accent-border);
-  color: var(--accent);
-  font-size: 11px;
-  padding: 5px 10px;
-  border-radius: 3px;
-  cursor: pointer;
-}
-.add-cancel {
-  background: none;
-  border: none;
-  color: var(--text-muted);
-  cursor: pointer;
-  padding: 2px;
-}
+.combat-tracker { display: flex; flex-direction: column; gap: 14px; height: 100%; }
+.combat-header, .combat-header > div, .column-header { display: flex; align-items: center; gap: 10px; }
+.combat-header { justify-content: space-between; padding-bottom: 12px; border-bottom: 1px solid var(--accent-border); }
+.combat-header h2, .reference-heading h2 { font-family: var(--font-display); font-weight: 400; font-size: 25px; line-height: 1.2; }
+.combat-header svg { color: var(--accent); }
+.active-mark { font-size: 11px; color: var(--green); }
+.end-btn { color: var(--red); border: none; background: none; font-size: 12px; }
+.combat-workbench { display: grid; grid-template-columns: minmax(240px, .9fr) minmax(260px, 1fr) minmax(280px, 1fr); gap: 20px; align-items: stretch; flex: 1; min-height: 0; }
+.roster-column, .reference-column { min-width: 0; min-height: 0; overflow-y: auto; scrollbar-gutter: stable; }
+.roster-column { padding-right: 4px; }
+.column-header { justify-content: space-between; margin-bottom: 12px; }
+.column-header h3 { font-size: 12px; font-weight: 500; letter-spacing: 1px; text-transform: uppercase; color: var(--blue); }
+.adversaries .column-header h3 { color: var(--red); }
+.reference-column .column-header h3 { color: var(--accent); }
+.column-header > span { font-size: 12px; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+.combatant-list { display: flex; flex-direction: column; gap: 10px; }
+.reference-column { padding-left: 20px; border-left: 1px solid var(--border); }
+.reference-column :deep(.encounter-stat-block > header h3), .reference-column :deep(.encounter-stat-block > header .kind) { display: none; }
+.reference-column :deep(.wikilink-body) { margin-top: 18px; font-size: 14px; line-height: 1.65; }
+.reference-heading { display: flex; flex-direction: column; align-items: start; gap: 10px; margin-bottom: 20px; }
+.reference-kind { font-size: 11px; color: var(--text-secondary); }
+.primary-action { display: inline-flex; align-items: center; gap: 8px; color: var(--accent); border-color: var(--accent-border); background: var(--accent-bg); }
+.character-link, .add-btn { color: var(--text-secondary); background: none; border: none; font-size: 12px; }
+.add-btn { display: flex; align-items: center; gap: 6px; margin-top: 12px; padding-left: 0; }
+.reference-stats { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 16px; }
+.reference-stats dt { color: var(--text-secondary); font-size: 11px; }
+.reference-stats dd { font-size: 20px; font-variant-numeric: tabular-nums; }
+.reference-empty, .empty-roster { font-size: 13px; color: var(--text-secondary); padding: 16px 0; }
+.reinforcements { margin-top: 16px; border-top: 1px solid var(--border); }
+.reinforcements summary { cursor: pointer; padding: 12px 0; color: var(--accent); font-size: 13px; }
+.reinforcements summary > span { color: var(--text-secondary); margin-left: 5px; }
+.reinforcements > button { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; text-align: left; margin-bottom: 6px; font-size: 13px; }
+.reinforcements small { display: block; color: var(--text-secondary); font-size: 11px; }
+.add-copy { display: flex; align-items: center; gap: 3px; white-space: nowrap; font-size: 11px; color: var(--accent); }
+.target-instruction { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; padding: 12px; border: 1px solid var(--accent-border); background: var(--bg-secondary); font-size: 13px; position: sticky; top: 0; z-index: 6; }
+.target-instruction > button { margin-left: auto; padding: 4px; border: none; background: none; }
+.combat-start { display: flex; flex-direction: column; align-items: center; gap: 14px; padding: 40px 16px; text-align: center; }
+.combat-start h2 { font-family: var(--font-display); font-size: 25px; font-weight: 400; }
+.combat-start p { color: var(--text-secondary); max-width: 400px; }
+@media (max-width: 1350px) { .combat-tracker { height: auto; } .combat-workbench { grid-template-columns: minmax(240px, 1fr) minmax(240px, 1fr); flex: none; } .roster-column { max-height: 70dvh; } .reference-column { grid-column: 1 / -1; border-left: none; border-top: 1px solid var(--border); padding: 18px 0 0; overflow-y: visible; } }
+@media (max-width: 750px) { .combat-workbench { grid-template-columns: minmax(0, 1fr); } .reference-column { grid-column: auto; } }
 </style>

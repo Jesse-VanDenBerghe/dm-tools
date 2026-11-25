@@ -10,7 +10,12 @@ export default defineEventHandler(async (event) => {
       const entity = await vault.readEntityByName(type, name)
       return { entityType: type, slug: entity.slug }
     } catch {
-      continue
+      try {
+        const entity = await vault.readEntity(type, name)
+        return { entityType: type, slug: entity.slug }
+      } catch {
+        continue
+      }
     }
   }
 

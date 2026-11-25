@@ -1,5 +1,5 @@
 import type { FunctionalComponent } from 'vue'
-import { Users, MapPin, Shield, Sword, ScrollText, Clapperboard, UserRound } from '@lucide/vue'
+import { Users, MapPin, Shield, Sword, Swords, Trees, ScrollText, Clapperboard, UserRound } from '@lucide/vue'
 
 export interface VaultScene {
   data: Record<string, unknown>
@@ -13,6 +13,13 @@ export interface ResolvedEntity {
   type: string
 }
 
+export interface EntitySearchResult {
+  data: Record<string, unknown>
+  body: string
+  slug: string
+  entityType: string
+}
+
 export const ENTITY_TYPE_ICONS: Record<string, FunctionalComponent> = {
   npc: Users,
   location: MapPin,
@@ -21,6 +28,8 @@ export const ENTITY_TYPE_ICONS: Record<string, FunctionalComponent> = {
   lore: ScrollText,
   scene: Clapperboard,
   pc: UserRound,
+  adversary: Swords,
+  environment: Trees,
 }
 
 export const SCENE_TYPE_COLORS: Record<string, string> = {

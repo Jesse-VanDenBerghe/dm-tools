@@ -2,7 +2,7 @@
 import { MessageSquare, Loader2 } from '@lucide/vue'
 import type { TimelineEventEntity } from '~/server/utils/db'
 
-const props = defineProps<{ sessionId: number }>()
+const props = defineProps<{ sessionId: number; completedSteps: readonly string[] }>()
 
 const api = useApi()
 const router = useRouter()
@@ -168,6 +168,8 @@ const dialogSummary = computed(() => ({
 }))
 
 const isFinishing = ref(false)
+const requiredSteps = ['timeline', 'followups', 'summary', 'threads', 'world']
+const recapComplete = computed(() => requiredSteps.every(step => props.completedSteps.includes(step)))
 
 async function handleFinish() {
   isFinishing.value = true
@@ -246,12 +248,13 @@ async function handleFinish() {
     <div class="finish-bar">
       <button
         class="finish-btn"
-        :disabled="isFinishing"
+        :disabled="isFinishing || !recapComplete"
         @click="showFinishDialog = true"
       >
         <Loader2 v-if="isFinishing" :size="13" class="spin" />
         {{ isFinishing ? 'Finishing...' : 'Finish Session' }}
       </button>
+      <span v-if="!recapComplete" class="finish-hint">Complete every recap step before finishing.</span>
     </div>
 
     <!-- Finish dialog -->
@@ -412,6 +415,7 @@ async function handleFinish() {
   padding-top: 8px;
   border-top: 1px solid var(--border);
 }
+.finish-hint { color: var(--text-muted); font-size: 10px; align-self: center; }
 
 .finish-btn {
   display: inline-flex;

@@ -1,14 +1,16 @@
 <script setup lang="ts">
 import { ArrowLeft, ExternalLink, Trash2, ImagePlus, Loader2 } from '@lucide/vue'
+import { ENCOUNTER_STAT_FIELDS, isEncounterEntityType } from '~/utils/encounter'
 
 const route = useRoute()
 const router = useRouter()
 const api = useApi()
 const entityType = route.params.type as string
+const encounterType = computed(() => isEncounterEntityType(entityType) ? entityType : null)
 const slug = route.params.slug as string
 const entityColor = useEntityColor(entityType)
 
-const { data: entity } = await useAsyncData(`entity-${entityType}-${slug}`, () =>
+const { data: entity, refresh: refreshEntity, error: entityError } = await useAsyncData(`entity-${entityType}-${slug}`, () =>
   api.get<{ data: Record<string, unknown>; body: string; slug: string; obsidianUri?: string }>(`/api/vault/${entityType}/${slug}`)
 )
 
@@ -22,6 +24,8 @@ const typeLabels: Record<string, string> = {
   lore: 'Lore',
   scene: 'Scene',
   pc: 'PC',
+  adversary: 'Adversary',
+  environment: 'Environment',
 }
 
 const subtitleFields: Record<string, string[]> = {
@@ -32,6 +36,8 @@ const subtitleFields: Record<string, string[]> = {
   lore: ['category'],
   scene: ['sceneType'],
   pc: ['player', 'class', 'subclass'],
+  adversary: ['role'],
+  environment: ['environmentType'],
 }
 
 const pcStatFields = new Set([
@@ -40,7 +46,25 @@ const pcStatFields = new Set([
   'max_hope', 'current_hope', 'hope', 'proficiency',
   'agility', 'strength', 'finesse', 'instinct', 'presence', 'knowledge',
 ])
-const hiddenFields = new Set(['name', 'slug', 'status', 'tags', 'image', ...Object.values(subtitleFields).flat(), ...(entityType === 'pc' ? pcStatFields : [])])
+const hiddenFields = new Set(['name', 'slug', 'status', 'tags', 'image', ...Object.values(subtitleFields).flat(), ...(entityType === 'pc' ? pcStatFields : []), ...(encounterType.value ? ENCOUNTER_STAT_FIELDS : [])])
+const editingTemplate = ref(false)
+const savingTemplate = ref(false)
+const templateError = ref('')
+
+async function saveTemplate(input: { data: Record<string, unknown>; body: string }) {
+  savingTemplate.value = true
+  templateError.value = ''
+  try {
+    await api.put(`/api/vault/${entityType}/${encodeURIComponent(slug)}`, { data: input.data, content: input.body })
+    await refreshEntity()
+    if (entityError.value) throw entityError.value
+    editingTemplate.value = false
+  } catch (cause) {
+    templateError.value = cause instanceof Error ? cause.message : 'Could not save the prepared entry.'
+  } finally {
+    savingTemplate.value = false
+  }
+}
 
 function capitalize(s: string): string {
   return s.charAt(0).toUpperCase() + s.slice(1)
@@ -128,6 +152,7 @@ async function confirmDelete() {
 
     <div v-if="entity" class="entity-content">
       <div class="page-actions">
+        <button v-if="encounterType && !editingTemplate" class="btn-action" @click="editingTemplate = true">Edit stat block</button>
         <button v-if="!entity.data.image" class="btn-action" @click="triggerImageUpload" :disabled="uploading">
           <Loader2 v-if="uploading" :size="13" class="action-spinner" />
           <ImagePlus v-else :size="13" />
@@ -145,6 +170,11 @@ async function confirmDelete() {
         @change="onImageSelected"
       />
 
+      <template v-if="editingTemplate && encounterType">
+        <EncounterTemplateForm :entity-type="encounterType" :initial-data="entity.data" :initial-body="entity.body" :saving="savingTemplate" submit-label="Save stat block" @submit="saveTemplate" @cancel="editingTemplate = false" />
+        <p v-if="templateError" class="template-error" role="alert">{{ templateError }}</p>
+      </template>
+      <template v-else>
       <!-- Hero header - centered, dramatic -->
       <div class="hero">
         <div class="hero-type" :style="{ color: entityColor.color }">{{ typeLabels[entityType] ?? entityType }}</div>
@@ -164,6 +194,7 @@ async function confirmDelete() {
         :body="entity.body"
         @updated="onPcUpdated"
       />
+      <EncounterStatBlock v-if="encounterType" :entity-type="encounterType" :data="entity.data" />
 
       <!-- Linked entities -->
       <div v-if="groupedEntities.length" class="linked-entities">
@@ -200,12 +231,14 @@ async function confirmDelete() {
           <span class="attachment-name">{{ entity.data.image }}</span>
         </a>
       </div>
+      </template>
     </div>
   </div>
 </template>
 
 <style scoped>
 .entity-detail { padding: 28px 32px; }
+.template-error { color: var(--red); margin-top: 12px; font-size: 12px; }
 
 /* Topbar */
 .back-link {

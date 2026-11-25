@@ -28,4 +28,13 @@ describe('Prompt Templates', () => {
     expect(populated).toContain('A mysterious elf in the tavern')
     expect(populated).not.toContain('{{campaign_name}}')
   })
+
+  it('guides Quill through prep and live beat notes while keeping history extraction intact', () => {
+    const tpl = loadTemplate('freeform', PROMPTS_DIR)
+    for (const tool of ['create_scene_beat', 'create_beat_outcome', 'create_scene_outcome', 'list_session_beat_usage', 'mark_beat_used']) {
+      expect(tpl.body).toContain(tool)
+    }
+    const populated = populateTemplate(tpl.body, { campaign_name: 'Test', user_input: 'Add an ambush beat' })
+    expect(populated.split('always use the propose_entity_update tool.')[1]?.trim()).toBe('Add an ambush beat')
+  })
 })

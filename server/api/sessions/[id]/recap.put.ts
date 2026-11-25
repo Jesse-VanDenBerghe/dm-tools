@@ -9,7 +9,7 @@ export default defineEventHandler(async (event) => {
 
   const body = await readBody(event)
 
-  const allowed = ['playerRecap', 'stateSnapshot', 'currentStep']
+  const allowed = ['playerRecap', 'stateSnapshot', 'currentStep', 'completedSteps']
   const updates = Object.fromEntries(
     Object.entries(body).filter(([k]) => allowed.includes(k))
   )

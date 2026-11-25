@@ -15,7 +15,6 @@ export default defineEventHandler((event) => {
       : { sessionId }),
     countdowns: db.listCountdowns(sessionId, activeScene),
     watchItems: db.listWatchItems(),
-    spotlight: db.listSpotlight(sessionId),
     references: db.listSessionReferences(sessionId),
   }
 })

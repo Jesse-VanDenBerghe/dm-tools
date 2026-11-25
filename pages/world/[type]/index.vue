@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { Plus, Search } from '@lucide/vue'
+import { isEncounterEntityType } from '~/utils/encounter'
 
 const route = useRoute()
 const api = useApi()
@@ -18,6 +19,8 @@ const typeLabels: Record<string, string> = {
   lore: 'Lore',
   scene: 'Scenes',
   pc: 'PCs',
+  adversary: 'Adversaries',
+  environment: 'Environments',
 }
 
 const singularLabels: Record<string, string> = {
@@ -28,6 +31,8 @@ const singularLabels: Record<string, string> = {
   lore: 'Lore',
   scene: 'Scene',
   pc: 'PC',
+  adversary: 'Adversary',
+  environment: 'Environment',
 }
 
 const subtitleFields: Record<string, string[]> = {
@@ -38,13 +43,30 @@ const subtitleFields: Record<string, string[]> = {
   lore: ['category'],
   scene: ['sceneType'],
   pc: ['player', 'class'],
+  adversary: ['role'],
+  environment: ['environmentType'],
 }
+
+const searchQuery = ref('')
+const filteredEntities = computed(() => {
+  const query = searchQuery.value.trim().toLowerCase()
+  return (entities.value ?? []).filter(entity =>
+    !query || `${String(entity.data.name ?? entity.slug)} ${getSubtitle(entity.data)} ${entity.body ?? ''}`.toLowerCase().includes(query),
+  )
+})
 
 function capitalize(s: string): string {
   return s.charAt(0).toUpperCase() + s.slice(1)
 }
 
 function getSubtitle(data: Record<string, unknown>): string {
+  if (isEncounterEntityType(entityType)) {
+    return [
+      data.tier !== undefined ? `Tier ${data.tier}` : '',
+      String(data.role ?? data.environmentType ?? ''),
+      data.difficulty !== undefined ? `Difficulty ${data.difficulty}` : '',
+    ].filter(Boolean).join(' · ')
+  }
   const fields = subtitleFields[entityType] ?? []
   const parts = fields.map(f => data[f]).filter(Boolean).map(v => entityType === 'scene' ? capitalize(String(v)) : String(v))
   return parts.join(' · ')
@@ -76,10 +98,12 @@ function getExcerpt(body?: string): string {
       <h1 class="topbar-h1" :style="{ color: entityColor.color }">{{ typeLabels[entityType] ?? entityType }}</h1>
     </Teleport>
 
+    <p v-if="isEncounterEntityType(entityType)" class="library-description">Prepare reusable stat blocks and features. Attach them to scenes or pull session copies into an encounter.</p>
     <div class="roster-toolbar">
       <div class="search-field">
         <Search :size="14" class="search-icon" />
         <input
+          v-model="searchQuery"
           type="text"
           class="search-input"
           :placeholder="`Search ${typeLabels[entityType]?.toLowerCase() ?? 'entities'}...`"
@@ -90,9 +114,9 @@ function getExcerpt(body?: string): string {
       </NuxtLink>
     </div>
 
-    <div v-if="entities?.length" class="entity-roster">
+    <div v-if="filteredEntities.length" class="entity-roster">
       <NuxtLink
-        v-for="e in entities"
+        v-for="e in filteredEntities"
         :key="e.slug"
         :to="`/world/${entityType}/${e.slug}`"
         class="roster-entry"
@@ -114,6 +138,7 @@ function getExcerpt(body?: string): string {
         </div>
       </NuxtLink>
     </div>
+    <p v-else-if="searchQuery.trim()" class="empty-state">No {{ typeLabels[entityType]?.toLowerCase() ?? 'entities' }} match your search.</p>
     <div v-else class="empty-state" @click="navigateTo(`/world/${entityType}/new`)">
       <Plus :size="14" />
       <span>Create your first {{ singularLabels[entityType]?.toLowerCase() ?? 'entity' }}</span>
@@ -124,6 +149,7 @@ function getExcerpt(body?: string): string {
 <style scoped>
 .entity-list-page { padding: 28px 32px; }
 .topbar-h1 { font-family: var(--font-display); font-size: 20px; font-weight: 400; margin: 0; }
+.library-description { margin-bottom: 16px; color: var(--text-secondary); font-size: 12px; }
 
 .entity-roster { display: flex; flex-direction: column; }
 .roster-entry {

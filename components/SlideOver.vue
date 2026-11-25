@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ExternalLink, ArrowRight, X } from '@lucide/vue'
+import { ENCOUNTER_STAT_FIELDS, isEncounterEntityType } from '~/utils/encounter'
 
 const TYPE_LABELS: Record<string, string> = {
   npc: 'NPC',
@@ -9,6 +10,8 @@ const TYPE_LABELS: Record<string, string> = {
   lore: 'Lore',
   scene: 'Scene',
   pc: 'PC',
+  adversary: 'Adversary',
+  environment: 'Environment',
 }
 
 const SUBTITLE_FIELDS: Record<string, string[]> = {
@@ -19,11 +22,25 @@ const SUBTITLE_FIELDS: Record<string, string[]> = {
   lore: ['category'],
   scene: ['sceneType'],
   pc: ['player', 'class'],
+  adversary: ['role'],
+  environment: ['environmentType'],
 }
 
 const { state, close } = useSlideOver()
 const entity = ref<{ data: Record<string, unknown>; body: string; obsidianUri?: string } | null>(null)
 const api = useApi()
+const route = useRoute()
+const encounterType = computed(() => isEncounterEntityType(state.value.entityType) ? state.value.entityType : null)
+const sceneEditable = computed(() => /^\/sessions\/\d+\/prep\/?$/.test(route.path) || route.path.startsWith('/world/'))
+
+function handleKeydown(event: KeyboardEvent) {
+  if (event.key === 'Escape' && state.value.isOpen && !event.defaultPrevented) {
+    close()
+  }
+}
+
+onMounted(() => document.addEventListener('keydown', handleKeydown))
+onUnmounted(() => document.removeEventListener('keydown', handleKeydown))
 
 watch(() => [state.value.entityType, state.value.entitySlug], async ([type, slug]) => {
   if (type && slug) {
@@ -62,8 +79,8 @@ const pcStatFields = new Set([
 ])
 const hiddenFieldSet = computed(() => {
   const subs = SUBTITLE_FIELDS[state.value.entityType ?? ''] ?? []
-  const extra = state.value.entityType === 'pc' ? pcStatFields : new Set<string>()
-  return new Set(['name', 'slug', 'status', 'tags', 'image', 'experiences', ...subs, ...extra])
+  const extra = state.value.entityType === 'pc' ? pcStatFields : encounterType.value ? ENCOUNTER_STAT_FIELDS : new Set<string>()
+  return new Set(['name', 'slug', 'status', 'tags', 'image', 'experiences', 'adversaries', 'environments', ...subs, ...extra])
 })
 
 function hasWikilink(value: unknown): boolean {
@@ -126,6 +143,8 @@ const pcExperiences = computed(() => {
             compact
             @updated="d => { if (entity) entity.data = d }"
           />
+          <EncounterStatBlock v-if="encounterType" :entity-type="encounterType" :data="entity.data" compact />
+          <SceneEncounterPanel v-if="state.entityType === 'scene' && state.entitySlug" :scene-slug="state.entitySlug" :scene-data="entity.data" :editable="sceneEditable" @updated="data => { if (entity) entity.data = data }" />
 
           <div v-if="pcExperiences.length" class="pc-experiences">
             <span class="experience-label">Experiences</span>

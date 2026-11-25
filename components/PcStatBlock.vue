@@ -39,11 +39,19 @@ const combatSyncFields = new Set([
   'max_hp', 'max_stress', 'armor_slots', 'evasion', 'threshold_major', 'threshold_severe',
   'current_hope',
 ])
+const nonNegativeFields = new Set([
+  'evasion', 'armor_score', 'armor_slots', 'max_hp', 'max_stress',
+  'threshold_major', 'threshold_severe', 'max_hope', 'current_hope', 'proficiency',
+])
 
 async function adjust(key: string, delta: number) {
   const previous = localData.value
   const raw = stat(key) + delta
-  const value = key === 'current_hope' ? Math.max(0, Math.min(6, raw)) : raw
+  const value = key === 'current_hope'
+    ? Math.max(0, Math.min(6, raw))
+    : nonNegativeFields.has(key)
+      ? Math.max(0, raw)
+      : raw
   const updated = { ...localData.value, [key]: value }
   localData.value = updated
   emit('updated', updated)

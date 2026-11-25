@@ -75,6 +75,37 @@ export function useAiChat() {
 
   const api = useApi()
 
+  async function reconcilePendingProposals(conversationId: number) {
+    const proposals = await api.get<Array<{
+      id: number
+      conversationId: number | null
+      createdAt: string
+    }>>('/api/ai/proposals?status=pending')
+
+    if (state.value.activeConversationId !== conversationId) return
+
+    const visibleProposalIds = new Set(
+      state.value.messages
+        .filter(msg => msg.role === 'proposal')
+        .map(msg => msg.proposalId),
+    )
+
+    for (const proposal of proposals) {
+      if (
+        (proposal.conversationId === conversationId || proposal.conversationId === null)
+        && !visibleProposalIds.has(proposal.id)
+      ) {
+        state.value.messages.push({
+          id: `pending-proposal-${proposal.id}`,
+          role: 'proposal',
+          content: '',
+          proposalId: proposal.id,
+          timestamp: new Date(proposal.createdAt).getTime(),
+        })
+      }
+    }
+  }
+
   async function loadHistory(conversationId: number) {
     try {
       const history = await api.get<Array<{
@@ -112,6 +143,7 @@ export function useAiChat() {
     } catch {
       state.value.messages = []
     }
+    await reconcilePendingProposals(conversationId)
     state.value.needsScroll = true
   }
 
@@ -271,6 +303,9 @@ export function useAiChat() {
         state.value.isStreaming = false
         currentAssistantMsg = null
         eventSource.close()
+        if (event.type === 'done' && state.value.activeConversationId) {
+          void reconcilePendingProposals(state.value.activeConversationId)
+        }
         if (hasMutated) notifyDataChanged()
       }
     }

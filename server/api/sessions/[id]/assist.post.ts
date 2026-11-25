@@ -1,12 +1,15 @@
 import type { Database } from '~/server/utils/db'
-import { resolveDaggerheartDamage, clampInt } from '~/server/utils/daggerheart'
+import { resolveDaggerheartDamage, clampInt, syncStressVulnerableCondition } from '~/server/utils/daggerheart'
+import type { VaultService } from '~/server/utils/vault'
+import { persistPcCombatant } from '~/server/utils/pcState'
+import { pullEncounterReference, pullSceneReferences } from '~/server/utils/encounterRoster'
 import {
   COUNTDOWN_TYPES,
   FOLLOW_UP_STATUSES,
   QUICK_NOTE_KINDS,
   TABLE_VISIBILITIES,
+  ENCOUNTER_ENTITY_TYPES,
   type DeathMoveType,
-  type SpotlightActorType,
 } from '~/types/daggerheart'
 
 function requireText(value: unknown, field: string): string {
@@ -18,6 +21,7 @@ function requireText(value: unknown, field: string): string {
 
 export default defineEventHandler(async (event) => {
   const db = event.context.db as Database
+  const vault = event.context.vault as VaultService
   const sessionId = Number(getRouterParam(event, 'id'))
   const body = await readBody(event)
   const action = body?.action
@@ -77,12 +81,11 @@ export default defineEventHandler(async (event) => {
     if (!before) throw createError({ statusCode: 404, statusMessage: 'Countdown not found' })
     const result = db.tickCountdown(before.id, Number(body.amount) || 1)
     if (!result.completed && result.countdown.current === before.current) return result.countdown
-    const direction = result.countdown.type === 'decreasing' ? 'decreased' : 'advanced'
     db.addTimelineEvent(sessionId, {
       eventType: result.completed ? 'countdown_completed' : 'countdown_tick',
       content: result.completed
         ? `${result.countdown.label} completed`
-        : `${result.countdown.label} ${direction}: ${before.current} → ${result.countdown.current}/${result.countdown.max}`,
+        : `${result.countdown.label} ticked down: ${before.current} → ${result.countdown.current}`,
       sceneSlug: db.getActiveSceneSlug(sessionId),
       metadata: { countdownId: before.id },
     })
@@ -125,18 +128,6 @@ export default defineEventHandler(async (event) => {
     return { success: true }
   }
 
-  if (action === 'spotlight') {
-    const actorType = body.actorType as SpotlightActorType
-    if (!['pc', 'adversary', 'gm'].includes(actorType)) {
-      throw createError({ statusCode: 400, statusMessage: 'Invalid spotlight actor type' })
-    }
-    return db.addSpotlight(sessionId, {
-      actorType,
-      actorRef: typeof body.actorRef === 'string' ? body.actorRef : null,
-      actorName: requireText(body.actorName, 'actorName'),
-    })
-  }
-
   if (action === 'watch-create') {
     if (!['reminder', 'entity', 'thread'].includes(body.kind)) {
       throw createError({ statusCode: 400, statusMessage: 'Invalid watch item kind' })
@@ -156,6 +147,17 @@ export default defineEventHandler(async (event) => {
     return { success: true }
   }
 
+  if (action === 'reference-pull') {
+    if (!ENCOUNTER_ENTITY_TYPES.includes(body.entityType)) {
+      throw createError({ statusCode: 400, statusMessage: 'Invalid encounter entity type' })
+    }
+    return { references: await pullEncounterReference(db, vault, sessionId, body.entityType, requireText(body.entitySlug, 'entitySlug'), body.count === undefined ? 1 : body.count) }
+  }
+
+  if (action === 'scene-references-pull') {
+    return { references: await pullSceneReferences(db, vault, sessionId, requireText(body.sceneSlug, 'sceneSlug')) }
+  }
+
   if (action === 'reference-create') {
     if (!['adversary', 'environment'].includes(body.referenceType)) {
       throw createError({ statusCode: 400, statusMessage: 'Invalid reference type' })
@@ -164,6 +166,12 @@ export default defineEventHandler(async (event) => {
       referenceType: body.referenceType,
       label: requireText(body.label, 'label'),
       details: typeof body.details === 'string' && body.details.trim() ? body.details.trim() : null,
+      maxHp: body.maxHp,
+      maxStress: body.maxStress,
+      armorSlots: body.armorSlots,
+      evasion: body.evasion,
+      thresholdMajor: body.thresholdMajor,
+      thresholdSevere: body.thresholdSevere,
     })
   }
 
@@ -172,49 +180,45 @@ export default defineEventHandler(async (event) => {
     return { success: true }
   }
 
-  if (action === 'gm-move') {
-    const trigger = requireText(body.trigger, 'trigger')
-    const move = requireText(body.move, 'move')
-    return db.addTimelineEvent(sessionId, {
-      eventType: 'gm_move',
-      content: `GM move — ${trigger}: ${move}`,
-      sceneSlug: db.getActiveSceneSlug(sessionId),
-      noteKind: 'ruling',
-    })
-  }
-
   if (action === 'damage') {
     const combatant = db.getCombatant(Number(body.combatantId))
     if (!combatant || combatant.sessionId !== sessionId) {
       throw createError({ statusCode: 404, statusMessage: 'Combatant not found' })
     }
+    if (body.tier !== undefined && !['minor', 'major', 'severe'].includes(body.tier)) {
+      throw createError({ statusCode: 400, statusMessage: 'Invalid damage tier' })
+    }
     const resolution = resolveDaggerheartDamage({
       damage: Number(body.damage) || 0,
       thresholdMajor: combatant.thresholdMajor,
       thresholdSevere: combatant.thresholdSevere,
+      tier: body.tier,
       useArmor: Boolean(body.useArmor),
-      armorAvailable: combatant.armorSlotsUsed < combatant.armorSlots,
-      stressDamage: Number(body.stressDamage) || 0,
+      armorAvailable: combatant.isPlayer || combatant.armorSlotsUsed < combatant.armorSlots,
+      stressDamage: combatant.isPlayer ? 0 : Number(body.stressDamage) || 0,
       currentStress: combatant.currentStress,
       maxStress: combatant.maxStress,
     })
     const currentHp = Math.max(0, combatant.currentHp - resolution.hpLoss)
-    const currentStress = Math.min(combatant.maxStress, combatant.currentStress + resolution.stressApplied)
-    const armorSlotsUsed = combatant.armorSlotsUsed + (resolution.armorUsed ? 1 : 0)
-    db.updateCombatant(combatant.id, { currentHp, currentStress, armorSlotsUsed })
+    const currentStress = combatant.isPlayer ? combatant.currentStress : Math.min(combatant.maxStress, combatant.currentStress + resolution.stressApplied)
+    const armorSlotsUsed = combatant.armorSlotsUsed + (!combatant.isPlayer && resolution.armorUsed ? 1 : 0)
+    const conditions = combatant.isPlayer ? combatant.conditions : syncStressVulnerableCondition(combatant.conditions, currentStress, combatant.maxStress)
+    db.updateCombatant(combatant.id, { currentHp, ...(!combatant.isPlayer ? { currentStress, armorSlotsUsed, conditions } : {}) })
+    const updatedCombatant = db.getCombatant(combatant.id)!
+    await persistPcCombatant(vault, updatedCombatant, { hpAndConditionsOnly: combatant.isPlayer })
     const parts = [`${combatant.name}: ${resolution.tier} damage`]
     if (resolution.hpLoss) parts.push(`HP ${combatant.currentHp} → ${currentHp}`)
     if (resolution.stressApplied) parts.push(`Stress ${combatant.currentStress} → ${currentStress}`)
-    if (resolution.armorUsed) parts.push('1 Armor Slot')
-    if (resolution.stressOverflow) parts.push(`${resolution.stressOverflow} Stress overflow`)
+    if (resolution.armorUsed) parts.push('Armor used')
+    if (resolution.stressOverflow) parts.push(`${resolution.stressOverflow} Stress overflow → 1 HP`)
     db.addTimelineEvent(sessionId, {
       eventType: currentHp === 0 ? 'combatant_down' : 'damage',
       content: parts.join(' · '),
       entityRef: combatant.pcSlug ?? undefined,
       sceneSlug: db.getActiveSceneSlug(sessionId),
-      metadata: resolution,
+      metadata: { ...resolution },
     })
-    return { combatant: db.getCombatant(combatant.id), resolution }
+    return { combatant: updatedCombatant, resolution }
   }
 
   if (action === 'death-move') {
@@ -255,18 +259,31 @@ export default defineEventHandler(async (event) => {
   if (action === 'rest') {
     const kind = body.kind === 'long' ? 'Long rest' : 'Short rest'
     const changes: string[] = []
-    if (body.combatantId) {
-      const combatant = db.getCombatant(Number(body.combatantId))
+    const recoveries = Array.isArray(body.recoveries)
+      ? body.recoveries
+      : body.combatantId
+        ? [{
+            combatantId: body.combatantId,
+            hpRecovery: body.hpRecovery,
+            stressRecovery: body.stressRecovery,
+            armorRepair: body.armorRepair,
+          }]
+        : []
+    for (const recovery of recoveries) {
+      const combatant = db.getCombatant(Number(recovery.combatantId))
       if (!combatant || combatant.sessionId !== sessionId) {
         throw createError({ statusCode: 404, statusMessage: 'Combatant not found' })
       }
-      const hpRecovery = Math.max(0, Math.trunc(Number(body.hpRecovery) || 0))
-      const stressRecovery = Math.max(0, Math.trunc(Number(body.stressRecovery) || 0))
-      const armorRepair = Math.max(0, Math.trunc(Number(body.armorRepair) || 0))
+      const hpRecovery = Math.max(0, Math.trunc(Number(recovery.hpRecovery) || 0))
+      const stressRecovery = Math.max(0, Math.trunc(Number(recovery.stressRecovery) || 0))
+      const armorRepair = Math.max(0, Math.trunc(Number(recovery.armorRepair) || 0))
+      const hpOnly = combatant.isPlayer && recovery.stressRecovery === undefined && recovery.armorRepair === undefined
       const currentHp = Math.min(combatant.maxHp, combatant.currentHp + hpRecovery)
       const currentStress = Math.max(0, combatant.currentStress - stressRecovery)
       const armorSlotsUsed = Math.max(0, combatant.armorSlotsUsed - armorRepair)
-      db.updateCombatant(combatant.id, { currentHp, currentStress, armorSlotsUsed })
+      const conditions = hpOnly ? combatant.conditions : syncStressVulnerableCondition(combatant.conditions, currentStress, combatant.maxStress)
+      db.updateCombatant(combatant.id, { currentHp, ...(!hpOnly ? { currentStress, armorSlotsUsed, conditions } : {}) })
+      await persistPcCombatant(vault, db.getCombatant(combatant.id)!, { hpAndConditionsOnly: hpOnly })
       if (currentHp !== combatant.currentHp) changes.push(`${combatant.name} HP ${combatant.currentHp} → ${currentHp}`)
       if (currentStress !== combatant.currentStress) changes.push(`Stress ${combatant.currentStress} → ${currentStress}`)
       if (armorSlotsUsed !== combatant.armorSlotsUsed) changes.push(`Armor repaired ${combatant.armorSlotsUsed - armorSlotsUsed}`)

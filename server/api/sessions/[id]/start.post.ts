@@ -1,8 +1,9 @@
 import type { Database } from '~/server/utils/db'
+import { combatId } from '~/server/utils/combatAttacks'
 
 export default defineEventHandler((event) => {
   const db = event.context.db as Database
-  const id = Number(getRouterParam(event, 'id'))
+  const id = combatId(getRouterParam(event, 'id'))
 
   const session = db.getSession(id)
   if (!session) {

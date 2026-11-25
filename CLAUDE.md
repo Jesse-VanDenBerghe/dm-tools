@@ -54,6 +54,12 @@ Each campaign maps to a sub-folder in the vault and gets its own SQLite database
 - Session/combat state is database-only (ephemeral, per-campaign)
 - DB paths are configurable via `APP_DB_PATH` and `DATA_DIR` env vars for test isolation
 
+## Daggerheart Rules Reference
+
+The local rules library is at `~/Documents/Daggerheart_Library/`. Before implementing or changing Daggerheart mechanics, read its `CLAUDE.md` and consult `RULES-INDEX.md` for the relevant printed book pages.
+
+Follow the library's lookup protocol: read the indexed pages from `AI Library/Clean/Daggerheart-Prose.txt`, and use `Daggerheart-Tables.txt` for pages flagged as tables. Prefer the cited rulebook text over summaries or assumptions; do not blind-search whole-book files or use archived extractions.
+
 ## Commands
 
 ```bash

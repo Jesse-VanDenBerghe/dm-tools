@@ -4,6 +4,7 @@ import { ChevronRight } from '@lucide/vue'
 const props = defineProps<{
   currentStep: string
   steps: readonly string[]
+  completedSteps: readonly string[]
 }>()
 
 const emit = defineEmits<{
@@ -24,7 +25,7 @@ const labels: Record<string, string> = {
     <template v-for="(s, i) in steps" :key="s">
       <button
         class="step-btn"
-        :class="{ active: s === currentStep, done: steps.indexOf(currentStep) > i }"
+        :class="{ active: s === currentStep, done: completedSteps.includes(s) }"
         @click="emit('navigate', s)"
       >
         {{ labels[s] ?? s }}
