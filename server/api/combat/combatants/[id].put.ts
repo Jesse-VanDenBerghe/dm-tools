@@ -1,4 +1,6 @@
 import type { VaultService } from '~/server/utils/vault'
+import { syncStressVulnerableCondition } from '~/server/utils/daggerheart'
+import { persistPcCombatant, type PcCombatantField } from '~/server/utils/pcState'
 
 export default defineEventHandler(async (event) => {
   const { db } = event.context
@@ -16,6 +18,9 @@ export default defineEventHandler(async (event) => {
   if (body.armorSlotsUsed !== undefined) updates.armorSlotsUsed = Math.max(0, Math.min(before.armorSlots, Math.trunc(Number(body.armorSlotsUsed) || 0)))
   if (body.conditions !== undefined) updates.conditions = body.conditions
   if (body.currentHope !== undefined) updates.currentHope = body.currentHope
+  if (updates.currentStress !== undefined && body.conditions === undefined) {
+    updates.conditions = syncStressVulnerableCondition(before.conditions, updates.currentStress as number, before.maxStress)
+  }
 
   db.updateCombatant(id, updates)
   const after = db.getCombatant(id)
@@ -38,10 +43,7 @@ export default defineEventHandler(async (event) => {
     })
   }
 
-  if (body.currentHope !== undefined && after.pcSlug) {
-    const pc = await vault.readEntity('pc', after.pcSlug)
-    await vault.writeEntity('pc', after.pcSlug, { ...pc.data, current_hope: after.currentHope }, pc.body)
-  }
+  await persistPcCombatant(vault, after, { fields: Object.keys(updates) as PcCombatantField[] })
 
   return after
 })

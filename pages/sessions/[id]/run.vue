@@ -1,23 +1,121 @@
 <script setup lang="ts">
-import { Clapperboard, Swords, Clock, Search } from '@lucide/vue'
-import type { QuickNoteKind, DeathMoveType } from '~/types/daggerheart'
+import { Clapperboard, Swords, Clock, Wrench, Plus } from '@lucide/vue'
+import type { QuickNoteKind, DeathMoveType, SessionReference } from '~/types/daggerheart'
+import type { Session } from '~/server/utils/db'
+import type { CombatAttackRecord, CombatProfile } from '~/types/combat'
+import type { EncounterAction, EncounterActionRecord, EncounterActionSource } from '~/types/encounterActions'
 
 const route = useRoute()
 const api = useApi()
 const sessionId = Number(route.params.id)
 
 const { data: session } = await useAsyncData(`session-${sessionId}`, () =>
-  api.get<Record<string, unknown>>(`/api/sessions/${sessionId}`)
+  api.get<Session>(`/api/sessions/${sessionId}`)
 )
 
 const slideOver = useSlideOver()
-const activeTab = ref<'scene' | 'combat'>('scene')
-const entityBrowserOpen = ref(false)
+const activeTab = ref<'scene' | 'combat' | 'tools'>('scene')
+const restDialogOpen = ref(false)
 const runError = ref('')
+const combatStarting = ref(false)
+const timelineExpanded = ref(true)
+const combatProfiles = ref<CombatProfile[]>([])
+const attackPair = ref<{ attackerId: number; targetId: number } | null>(null)
+const inspectedAttack = ref<CombatAttackRecord | null>(null)
+const damageTargetId = ref<number | null>(null)
+const selectedAction = ref<{ source: EncounterActionSource; sourceName: string; action: EncounterAction; targetId?: number } | null>(null)
+const inspectedAction = ref<EncounterActionRecord | null>(null)
+let profileLoadId = 0
 
-const { events, addEvent, addFreeNote, refresh: refreshTimeline } = useTimeline(sessionId)
-const { state: combatState, combatants, startCombat, endCombat, addCombatant, updateCombatant, removeCombatant, refresh: refreshCombat, ensureState, updateTokens } = useCombat(sessionId)
+const { events, addEvent, refresh: refreshTimeline } = useTimeline(sessionId, { notify: true })
+const { state: combatState, combatants, startCombat, endCombat, addCombatant, addPrepared, updateCombatant, removeCombatant, refresh: refreshCombat, ensureState, updateTokens } = useCombat(sessionId)
 const { activeSceneSlug, sceneData, linkedEntities, activateScene, deactivateScene, refresh: refreshScene } = useActiveScene(sessionId)
+const attackAttacker = computed(() => combatants.value.find(c => c.id === attackPair.value?.attackerId))
+const attackTarget = computed(() => combatants.value.find(c => c.id === attackPair.value?.targetId))
+const damageTarget = computed(() => combatants.value.find(c => c.id === damageTargetId.value))
+const outcomeTarget = computed(() => damageTarget.value ?? (
+  !inspectedAttack.value && attackAttacker.value?.isPlayer && !attackTarget.value?.isPlayer
+    ? attackTarget.value : undefined
+))
+
+function combatantLabel(id: number): string {
+  const c = combatants.value.find(item => item.id === id)
+  if (!c) return ''
+  const matching = combatants.value.filter(item => item.name === c.name)
+  return matching.length > 1 ? `${c.name} ${matching.findIndex(item => item.id === id) + 1}` : c.name
+}
+async function refreshCombatProfiles() {
+  const id = ++profileLoadId
+  const profiles = await api.get<CombatProfile[]>(`/api/combat/profiles?sessionId=${sessionId}`)
+  if (id === profileLoadId) combatProfiles.value = profiles
+}
+async function loadCombatProfiles() {
+  try { await refreshCombatProfiles() }
+  catch (cause) { runError.value = cause instanceof Error ? cause.message : 'Could not load combat attacks and features.' }
+}
+watch(() => combatants.value.map(c => c.id).join(','), loadCombatProfiles)
+
+async function handleAttack(pair: { attackerId: number; targetId: number }) {
+  runError.value = ''
+  try {
+    await refreshCombatProfiles()
+    closeAttack()
+    closeAction()
+    attackPair.value = pair
+  } catch (cause) {
+    runError.value = cause instanceof Error ? cause.message : 'Could not open this attack.'
+  }
+}
+async function handleInspectAttack(id: number) {
+  runError.value = ''
+  try {
+    inspectedAttack.value = await api.get<CombatAttackRecord>(`/api/combat/attacks/${id}?sessionId=${sessionId}`)
+    attackPair.value = null
+    damageTargetId.value = null
+    closeAction()
+  } catch (cause) {
+    runError.value = cause instanceof Error ? cause.message : 'Could not open the recorded attack.'
+  }
+}
+async function handleAttackApplied() {
+  try {
+    await Promise.all([refreshCombat(), refreshTimeline(), refreshParty(), refreshAssist()])
+  } catch (cause) {
+    runError.value = cause instanceof Error ? cause.message : 'Attack recorded, but the display could not be refreshed.'
+  }
+}
+function closeAttack() {
+  attackPair.value = null
+  inspectedAttack.value = null
+  damageTargetId.value = null
+}
+
+function handleUseAction(source: EncounterActionSource, sourceName: string, action: EncounterAction, targetId?: number) {
+  closeAttack()
+  inspectedAction.value = null
+  selectedAction.value = { source, sourceName, action, targetId }
+}
+function handleCombatantAction(combatantId: number, action: EncounterAction, targetId?: number) {
+  handleUseAction({ kind: 'adversary', combatantId }, combatantLabel(combatantId), action, targetId)
+}
+function handleEnvironmentAction(reference: SessionReference, action: EncounterAction) {
+  handleUseAction({ kind: 'environment', referenceId: reference.id }, reference.label, action)
+}
+async function handleInspectAction(id: number) {
+  runError.value = ''
+  try {
+    const record = await api.get<EncounterActionRecord>(`/api/combat/actions/${id}?sessionId=${sessionId}`)
+    closeAttack()
+    selectedAction.value = null
+    inspectedAction.value = record
+  } catch (cause) {
+    runError.value = cause instanceof Error ? cause.message : 'Could not open the recorded action.'
+  }
+}
+function closeAction() {
+  selectedAction.value = null
+  inspectedAction.value = null
+}
 
 const beatsSlug = computed(() => activeSceneSlug.value ?? '')
 const { beats, beatOutcomes, sceneOutcomes, beatUsage, markUsed, unmarkUsed, refresh: refreshBeats } = useBeats(beatsSlug, sessionId)
@@ -26,6 +124,20 @@ const { blocks: flowBlocks, refresh: refreshFlow } = useSessionFlow(sessionId)
 
 const { pcs: partyPcs, refresh: refreshParty } = usePartyRoster()
 const { state: assistState, refresh: refreshAssist, act: assistAction } = useDaggerheartAssist(sessionId)
+const preparedAdversaries = computed(() => {
+  const distinct = new Map<string, SessionReference>()
+  for (const reference of assistState.value.references) {
+    if (reference.referenceType !== 'adversary') continue
+    const key = reference.sourceEntitySlug ? `library:${reference.sourceEntitySlug}` : `reference:${reference.id}`
+    const previous = distinct.get(key)
+    if (!previous || reference.id > previous.id) distinct.set(key, reference)
+  }
+  return [...distinct.values()]
+})
+const combatEnvironments = computed(() => assistState.value.references.filter(reference =>
+  reference.referenceType === 'environment'
+  && (!combatState.value?.environmentReferenceIds || combatState.value.environmentReferenceIds.includes(reference.id)),
+))
 
 const INITIALS_COLORS = ['#5a9aaa', '#d0985c', '#9080b8', '#508a70', '#b86050']
 
@@ -46,7 +158,13 @@ function pcImageUrl(pc: { data: Record<string, unknown>; slug: string }): string
 }
 
 const combatSyncTrigger = useState('combatSyncTrigger', () => 0)
-watch(combatSyncTrigger, () => Promise.all([refreshCombat(), refreshParty()]))
+watch(combatSyncTrigger, async () => {
+  try {
+    await Promise.all([refreshCombat(), refreshParty(), refreshTimeline()])
+  } catch (cause) {
+    runError.value = cause instanceof Error ? cause.message : 'Could not refresh the character and timeline.'
+  }
+})
 
 import type { VaultScene } from '~/types/entities'
 
@@ -57,23 +175,83 @@ interface RecentEntity {
 }
 
 const flowSceneDataMap = ref<Record<string, VaultScene>>({})
-const completedScenes = ref<Set<string>>(new Set())
-const sceneOutcomesMap = ref<Record<string, string>>({})
+const encounterSceneSlugs = computed(() => flowBlocks.value.flatMap(block => block.sceneSlug ? [block.sceneSlug] : []))
+const encounterSceneNames = computed(() => Object.fromEntries(
+  Object.entries(flowSceneDataMap.value).map(([slug, scene]) => [slug, String(scene.data.name ?? slug)]),
+))
 const recentEntities = ref<RecentEntity[]>([])
+
+async function handleRosterChanged() {
+  try {
+    await refreshAssist()
+  } catch (cause) {
+    runError.value = cause instanceof Error ? cause.message : 'Could not reload the encounter roster.'
+  }
+}
+
+async function handleAddPrepared(reference: SessionReference) {
+  runError.value = ''
+  try {
+    await addPrepared(reference.id)
+  } catch (cause) {
+    runError.value = cause instanceof Error ? cause.message : 'Could not add the prepared adversary to combat.'
+  }
+}
+
+const completedScenes = computed(() => new Set(
+  events.value
+    .filter(event => !event.deleted && event.eventType === 'scene_closed' && event.sceneSlug)
+    .map(event => event.sceneSlug!),
+))
+const sceneOutcomesMap = computed(() => Object.fromEntries(
+  events.value
+    .filter(event => !event.deleted && event.eventType === 'scene_closed' && event.sceneSlug)
+    .map(event => [
+      event.sceneSlug!,
+      typeof event.metadata?.outcome === 'string'
+        ? event.metadata.outcome
+        : event.content.includes(' -- ')
+          ? event.content.split(' -- ').slice(1).join(' -- ')
+          : '',
+    ]),
+))
 
 const sessionClock = ref('00:00')
 let clockStart: number | null = null
 let clockInterval: ReturnType<typeof setInterval> | null = null
+let timelineRefreshInterval: ReturnType<typeof setInterval> | null = null
+let timelineRefreshing = false
+
+async function refreshLiveTimeline() {
+  if (timelineRefreshing || document.visibilityState === 'hidden') return
+  timelineRefreshing = true
+  try {
+    await Promise.all([refreshTimeline(), refreshBeats()])
+  } catch (cause) {
+    runError.value = cause instanceof Error ? cause.message : 'Could not refresh live-session updates.'
+  } finally {
+    timelineRefreshing = false
+  }
+}
 
 function startClock() {
-  clockStart = Date.now()
+  const startedAt = session.value?.runStartedAt
+  if (!startedAt) return
+  const normalized = startedAt.includes('T') ? startedAt : `${startedAt.replace(' ', 'T')}Z`
+  clockStart = new Date(normalized).getTime()
+  if (!Number.isFinite(clockStart)) return
+  updateClock()
   clockInterval = setInterval(() => {
-    if (!clockStart) return
-    const elapsed = Math.floor((Date.now() - clockStart) / 1000)
-    const h = String(Math.floor(elapsed / 3600)).padStart(2, '0')
-    const m = String(Math.floor((elapsed % 3600) / 60)).padStart(2, '0')
-    sessionClock.value = `${h}:${m}`
+    updateClock()
   }, 1000)
+}
+
+function updateClock() {
+  if (!clockStart) return
+  const elapsed = Math.max(0, Math.floor((Date.now() - clockStart) / 1000))
+  const h = String(Math.floor(elapsed / 3600)).padStart(2, '0')
+  const m = String(Math.floor((elapsed % 3600) / 60)).padStart(2, '0')
+  sessionClock.value = `${h}:${m}`
 }
 
 onMounted(async () => {
@@ -85,16 +263,21 @@ onMounted(async () => {
     refreshFlow(),
     refreshParty(),
     refreshAssist(),
+    loadCombatProfiles(),
   ])
   if (activeSceneSlug.value) {
     await refreshBeats()
   }
   await loadFlowSceneData()
   startClock()
+  timelineRefreshInterval = setInterval(refreshLiveTimeline, 5000)
+  document.addEventListener('visibilitychange', refreshLiveTimeline)
 })
 
 onUnmounted(() => {
   if (clockInterval) clearInterval(clockInterval)
+  if (timelineRefreshInterval) clearInterval(timelineRefreshInterval)
+  document.removeEventListener('visibilitychange', refreshLiveTimeline)
 })
 
 async function loadFlowSceneData() {
@@ -118,10 +301,7 @@ async function handleActivateScene(sceneSlug: string, sceneName: string) {
 }
 
 async function handleDeactivateScene(outcome: string) {
-  const slug = activeSceneSlug.value!
   const name = sceneData.value ? String(sceneData.value.data.name ?? sceneData.value.slug) : ''
-  completedScenes.value.add(slug)
-  if (outcome) sceneOutcomesMap.value[slug] = outcome
   await deactivateScene(outcome, name)
   await Promise.all([refreshTimeline(), refreshAssist()])
 }
@@ -133,17 +313,12 @@ async function handleCancelScene() {
 }
 
 async function handleBeatUsed(beatId: number, outcomeId?: number, customOutcome?: string) {
-  const beat = beats.value.find(b => b.id === beatId)
-  const content = beat?.description ?? 'Beat used'
-  await markUsed(beatId, { outcomeId, customOutcome })
-
-  if (outcomeId) {
-    const outcome = beatOutcomes.value[beatId]?.find(o => o.id === outcomeId)
-    await addEvent({ eventType: 'beat_outcome', content: `${content} -- ${outcome?.description ?? ''}`, beatId })
-  } else if (customOutcome) {
-    await addEvent({ eventType: 'beat_outcome', content: `${content} -- ${customOutcome}`, beatId })
-  } else {
-    await addEvent({ eventType: 'beat', content, beatId })
+  runError.value = ''
+  try {
+    await markUsed(beatId, { outcomeId, customOutcome })
+    await refreshTimeline()
+  } catch (cause) {
+    runError.value = cause instanceof Error ? cause.message : 'Could not record this beat.'
   }
 }
 
@@ -162,21 +337,44 @@ async function handleEntityAction(payload: { eventType: string; content: string;
   }
 }
 
-function handleSearch() {
-  entityBrowserOpen.value = true
+function selectTab(tab: 'scene' | 'combat' | 'tools') {
+  if (tab !== activeTab.value) timelineExpanded.value = tab !== 'combat'
+  activeTab.value = tab
+}
+
+function addPc() {
+  navigateTo(`/world/pc/new?returnTo=${encodeURIComponent(route.fullPath)}`)
 }
 
 async function handleStartCombat() {
   await startCombat()
   await refreshTimeline()
-  activeTab.value = 'combat'
+  selectTab('combat')
+}
+
+async function handleStartSceneCombat(sceneSlug: string) {
+  if (combatStarting.value) return
+  combatStarting.value = true
+  runError.value = ''
+  try {
+    await refreshCombat()
+    const endActiveCombat = !!combatState.value?.active
+    if (endActiveCombat && !confirm('End the current combat and start this scene encounter?')) return
+    await startCombat({ sceneSlug, endActiveCombat })
+    selectTab('combat')
+    await Promise.all([refreshTimeline(), refreshAssist()])
+  } catch (cause) {
+    runError.value = cause instanceof Error ? cause.message : 'Could not start the scene encounter.'
+  } finally {
+    combatStarting.value = false
+  }
 }
 
 async function handleEndCombat() {
   await endCombat()
   await refreshCombat()
   await refreshTimeline()
-  activeTab.value = 'scene'
+  selectTab('scene')
 }
 
 async function handleUpdateCombatant(id: number, updates: Partial<{ currentHp: number; currentStress: number; armorSlotsUsed: number; conditions: string; currentHope: number }>) {
@@ -212,18 +410,25 @@ async function handleAssistAction(action: string, payload: Record<string, unknow
   runError.value = ''
   try {
     await assistAction(action, payload)
-    await Promise.all([refreshTimeline(), refreshCombat()])
+    await Promise.all([refreshTimeline(), refreshCombat(), refreshAssist(), refreshParty()])
   } catch (err) {
     runError.value = err instanceof Error ? err.message : 'Live-session action failed'
   }
+}
+
+async function handleRest(payload: Record<string, unknown>) {
+  await handleAssistAction('rest', payload)
+  if (!runError.value) restDialogOpen.value = false
 }
 
 async function handleResolveFollowUp(followUpId: number) {
   await handleAssistAction('follow-up-status', { followUpId, status: 'resolved' })
 }
 
-async function handleDamage(combatantId: number, damage: number, stressDamage: number, useArmor: boolean) {
-  await handleAssistAction('damage', { combatantId, damage, stressDamage, useArmor })
+function handleDamage(combatantId: number) {
+  closeAttack()
+  closeAction()
+  damageTargetId.value = combatantId
 }
 
 async function handleDeathMove(combatantId: number, move: DeathMoveType, outcome: string, scar: string, retired: boolean) {
@@ -233,11 +438,6 @@ async function handleDeathMove(combatantId: number, move: DeathMoveType, outcome
 async function handleFearChange(val: number) {
   await updateTokens({ fear: val })
   await Promise.all([refreshCombat(), refreshTimeline()])
-}
-
-async function handleTokenUpdate(updates: { fear?: number; hope?: number; round?: number }) {
-  await updateTokens(updates)
-  await refreshTimeline()
 }
 
 function pcExperiences(pc: { data: Record<string, unknown> }): string[] {
@@ -265,7 +465,8 @@ function pcExperiences(pc: { data: Record<string, unknown> }): string[] {
       <button @click="runError = ''">Dismiss</button>
     </div>
 
-    <div v-if="partyPcs.length" class="party-strip">
+    <div v-if="activeTab !== 'combat'" class="party-strip" :class="{ 'party-strip-empty': !partyPcs.length }">
+      <span v-if="!partyPcs.length" class="party-empty-copy">No player characters in this campaign yet.</span>
       <button
         v-for="(pc, i) in partyPcs"
         :key="pc.slug"
@@ -290,14 +491,12 @@ function pcExperiences(pc: { data: Record<string, unknown> }): string[] {
         <span class="pc-info">
           <span class="pc-info-name">{{ pc.data.name ?? pc.slug }}</span>
           <span v-if="pc.data.class" class="pc-info-class">
-            {{ pc.data.class }}<template v-if="pc.data.subclass"> ({{ pc.data.subclass }})</template><template v-if="pc.data.max_hp"> &middot; {{ pc.data.max_hp }} HP / {{ pc.data.max_stress ?? '?' }} Stress</template>
+            {{ pc.data.class }}<template v-if="pc.data.subclass"> ({{ pc.data.subclass }})</template><template v-if="pc.data.max_hp"> &middot; {{ pc.data.current_hp ?? pc.data.max_hp }}/{{ pc.data.max_hp }} HP</template>
           </span>
-          <span class="pc-daggerheart-line">
-            Hope {{ Math.min(6, Number(pc.data.current_hope ?? pc.data.hope) || 0) }}/6
-            <template v-if="pcExperiences(pc).length"> · {{ pcExperiences(pc).join(' · ') }}</template>
-          </span>
+          <span v-if="pcExperiences(pc).length" class="pc-daggerheart-line">{{ pcExperiences(pc).join(' · ') }}</span>
         </span>
       </button>
+      <button class="add-pc-btn" @click="addPc"><Plus :size="12" /> {{ partyPcs.length ? 'PC' : 'Add first PC' }}</button>
     </div>
 
     <div class="fear-bar">
@@ -307,18 +506,18 @@ function pcExperiences(pc: { data: Record<string, unknown> }): string[] {
       />
     </div>
 
-    <div class="run-layout">
+    <div class="run-layout" :class="{ 'timeline-collapsed': !timelineExpanded }">
       <!-- Left column: Scene / Combat -->
       <div class="run-main">
         <div class="tab-bar">
-          <button class="tab-btn" :class="{ active: activeTab === 'scene' }" @click="activeTab = 'scene'">
+          <button class="tab-btn" :class="{ active: activeTab === 'scene' }" @click="selectTab('scene')">
             <Clapperboard :size="14" /> Scene
           </button>
-          <button class="tab-btn" :class="{ active: activeTab === 'combat' }" @click="activeTab = 'combat'">
+          <button class="tab-btn" :class="{ active: activeTab === 'combat' }" @click="selectTab('combat')">
             <Swords :size="14" /> Combat
           </button>
-          <button class="tab-btn search-btn" :class="{ active: entityBrowserOpen }" @click="entityBrowserOpen = !entityBrowserOpen">
-            <Search :size="13" /> Entities
+          <button class="tab-btn" :class="{ active: activeTab === 'tools' }" @click="selectTab('tools')">
+            <Wrench :size="13" /> Trackers
           </button>
           <div class="session-clock">
             <Clock :size="12" />
@@ -327,6 +526,14 @@ function pcExperiences(pc: { data: Record<string, unknown> }): string[] {
         </div>
 
         <div v-if="activeTab === 'scene'" class="tab-content">
+          <SceneEncounterPanel
+            v-if="activeSceneSlug && sceneData"
+            :scene-slug="activeSceneSlug"
+            :scene-data="sceneData.data"
+            :session-id="sessionId"
+            :combat-starting="combatStarting"
+            @start-combat="handleStartSceneCombat"
+          />
           <RunSceneView
             v-if="activeSceneSlug && sceneData"
             :scene-data="sceneData"
@@ -350,31 +557,43 @@ function pcExperiences(pc: { data: Record<string, unknown> }): string[] {
             :recent-entities="recentEntities"
             @activate-scene="handleActivateScene"
             @entity-action="handleEntityAction"
-            @search="handleSearch"
             @open-scene="(slug: string) => slideOver.open('scene', slug)"
           />
         </div>
 
-        <div v-else class="tab-content">
+        <div v-else-if="activeTab === 'combat'" class="tab-content">
+          <div v-if="combatEnvironments.length" class="combat-environments">
+            <h3>Encounter environments</h3>
+            <EncounterReferenceList :references="combatEnvironments" :combat-active="!!combatState?.active" :fear="combatState?.fear ?? 0" @use-action="handleEnvironmentAction" />
+          </div>
           <RunCombatTracker
             :state="combatState"
             :combatants="combatants"
+            :prepared-adversaries="preparedAdversaries"
+            :profiles="combatProfiles"
             @start-combat="handleStartCombat"
             @end-combat="handleEndCombat"
-            @update-tokens="handleTokenUpdate"
             @add-combatant="addCombatant"
+            @add-pc="addPc"
+            @add-prepared="handleAddPrepared"
             @update-combatant="handleUpdateCombatant"
             @remove-combatant="removeCombatant"
-            @apply-damage="handleDamage"
+            @damage="handleDamage"
             @death-move="handleDeathMove"
+            @attack="handleAttack"
+            @use-action="handleCombatantAction"
+            @open-pc="slug => slideOver.open('pc', slug)"
           />
         </div>
-        <RunEntityBrowser
-          :visible="entityBrowserOpen"
-          @close="entityBrowserOpen = false"
-          @open="(type: string, slug: string) => { slideOver.open(type, slug); entityBrowserOpen = false }"
-          @pin="(entity) => handleAssistAction('watch-create', { kind: 'entity', label: entity.name, entityType: entity.type, entitySlug: entity.slug })"
-        />
+        <div v-else class="tab-content tools-content">
+          <div class="run-encounter-roster">
+            <PrepEncounterPanel :session-id="sessionId" :scene-slugs="encounterSceneSlugs" :scene-names="encounterSceneNames" @changed="handleRosterChanged" />
+          </div>
+          <RunAssistPanel
+            :state="assistState"
+            @action="handleAssistAction"
+          />
+        </div>
       </div>
 
       <!-- Right column: Timeline -->
@@ -383,25 +602,70 @@ function pcExperiences(pc: { data: Record<string, unknown> }): string[] {
           <RunTimeline
             :events="events"
             :follow-ups="assistState.followUps"
+            :collapsed="!timelineExpanded"
             @add-note="handleStructuredNote"
             @delete-event="handleDeleteEvent"
             @resolve-follow-up="handleResolveFollowUp"
+            @inspect-attack="handleInspectAttack"
+            @inspect-action="handleInspectAction"
+            @toggle="timelineExpanded = !timelineExpanded"
           />
         </div>
-        <div class="assist-region">
-          <RunAssistPanel
-            :state="assistState"
-            :combatants="combatants"
-            :pc-count="partyPcs.length"
-            @action="handleAssistAction"
-          />
-        </div>
+        <QuickAttackOutcomeDialog
+          v-if="outcomeTarget"
+          :key="damageTarget ? `damage-${damageTarget.id}` : `outcome-${attackPair?.attackerId}-${attackPair?.targetId}`"
+          :session-id="sessionId"
+          :attacker="damageTarget ? undefined : attackAttacker"
+          :target="outcomeTarget"
+          @close="closeAttack"
+          @applied="handleAttackApplied"
+        />
+        <CombatAttackDialog
+          v-if="inspectedAttack || (attackPair && attackAttacker && attackTarget && !attackAttacker.isPlayer)"
+          :key="inspectedAttack ? `record-${inspectedAttack.id}` : `${attackPair?.attackerId}-${attackPair?.targetId}`"
+          :session-id="sessionId"
+          :attacker="attackAttacker"
+          :target="attackTarget"
+          :attacker-label="attackAttacker ? combatantLabel(attackAttacker.id) : undefined"
+          :target-label="attackTarget ? combatantLabel(attackTarget.id) : undefined"
+          :attacker-profile="combatProfiles.find(p => p.combatantId === attackAttacker?.id)"
+          :target-profile="combatProfiles.find(p => p.combatantId === attackTarget?.id)"
+          :record="inspectedAttack ?? undefined"
+          :fear="combatState?.fear ?? 0"
+          @use-action="action => attackAttacker && handleCombatantAction(attackAttacker.id, action, attackTarget?.id)"
+          @close="closeAttack"
+          @applied="handleAttackApplied"
+        />
+        <EncounterActionDialog
+          v-if="selectedAction || inspectedAction"
+          :key="inspectedAction ? `action-record-${inspectedAction.id}` : `${selectedAction?.sourceName}-${selectedAction?.action.id}`"
+          :session-id="sessionId" :fear="combatState?.fear ?? 0" :combatants="combatants"
+          :source="selectedAction?.source" :source-name="selectedAction?.sourceName"
+          :action="selectedAction?.action" :initial-target-id="selectedAction?.targetId"
+          :record="inspectedAction ?? undefined"
+          @close="closeAction" @applied="handleAttackApplied"
+        />
+        <RunStatusStrip
+          :state="assistState"
+          @manage="selectTab('tools')"
+          @rest="restDialogOpen = true"
+        />
       </div>
     </div>
+    <RunRestDialog
+      :visible="restDialogOpen"
+      :combatants="combatants"
+      :countdowns="assistState.countdowns"
+      @close="restDialogOpen = false"
+      @record="handleRest"
+    />
   </div>
 </template>
 
 <style scoped>
+.run-encounter-roster { padding: 16px 24px 0; }
+.combat-environments { margin-bottom: 16px; }
+.combat-environments h3 { font-family: var(--font-display); color: var(--entity-environment); font-weight: 400; font-size: 17px; }
 .run-page { padding: 0; height: 100%; display: flex; flex-direction: column; }
 .run-error {
   display: flex; justify-content: space-between; align-items: center;
@@ -431,9 +695,13 @@ function pcExperiences(pc: { data: Record<string, unknown> }): string[] {
 }
 
 .run-layout { display: flex; gap: 0; flex: 1; min-height: 0; }
+.run-layout.timeline-collapsed { flex-direction: column; }
+.timeline-collapsed .run-panel { width: 100%; flex: 0 0 auto; border-top: 1px solid var(--border); }
+.timeline-collapsed .timeline-region { flex: none; }
 
 .run-main {
   flex: 1;
+  min-height: 0;
   display: flex;
   flex-direction: column;
   min-width: 0;
@@ -487,6 +755,7 @@ function pcExperiences(pc: { data: Record<string, unknown> }): string[] {
   overflow-y: auto;
   padding: 20px 24px;
 }
+.tools-content { padding: 0; }
 
 .run-panel {
   width: 360px;
@@ -495,8 +764,7 @@ function pcExperiences(pc: { data: Record<string, unknown> }): string[] {
   flex-direction: column;
   min-height: 0;
 }
-.timeline-region { flex: 1; min-height: 260px; overflow: hidden; }
-.assist-region { max-height: 43%; overflow-y: auto; flex-shrink: 0; }
+.timeline-region { flex: 1; min-height: 0; overflow: hidden; }
 
 .party-strip {
   display: flex;
@@ -505,6 +773,14 @@ function pcExperiences(pc: { data: Record<string, unknown> }): string[] {
   padding: 8px 20px;
   flex-shrink: 0;
 }
+.party-strip-empty { min-height: 48px; }
+.party-empty-copy { color: var(--text-muted); font-size: 11px; }
+.add-pc-btn {
+  flex-shrink: 0; display: inline-flex; align-items: center; gap: 5px;
+  padding: 5px 8px; border: 1px dashed var(--border); background: none;
+  color: var(--text-muted); font-size: 10px;
+}
+.add-pc-btn:hover { color: var(--accent); border-color: var(--accent-border); }
 
 .pc-slot {
   display: flex;
@@ -574,5 +850,15 @@ function pcExperiences(pc: { data: Record<string, unknown> }): string[] {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.search-btn { margin-left: 6px; }
+@media (max-width: 1250px) {
+  .run-panel { width: 340px; }
+  .party-strip { overflow-x: auto; }
+  .pc-slot { flex-shrink: 0; }
+  .tab-content { padding-inline: 18px; }
+}
+@media (max-width: 1100px) {
+  .run-layout { flex-direction: column; }
+  .run-panel { width: 100%; flex: 0 0 270px; max-height: 270px; border-top: 1px solid var(--border); }
+  .timeline-collapsed .run-panel { flex: 0 0 auto; max-height: none; }
+}
 </style>

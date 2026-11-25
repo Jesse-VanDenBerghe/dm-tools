@@ -3,6 +3,7 @@ import type { Session } from '~/server/utils/db'
 
 const api = useApi()
 const router = useRouter()
+const returningSession = ref<Session | null>(null)
 
 const { data: sessions, refresh } = await useAsyncData('sessions', () =>
   api.get<Session[]>('/api/sessions')
@@ -33,8 +34,17 @@ async function markReady(s: Session, e: MouseEvent) {
 
 async function markPrep(s: Session, e: MouseEvent) {
   e.stopPropagation()
+  if (s.phase === 'run') {
+    returningSession.value = s
+    return
+  }
   await api.post(`/api/sessions/${s.id}/mark-prep`, {})
   refresh()
+}
+
+async function returnedToPrep() {
+  returningSession.value = null
+  await refresh()
 }
 
 // --- Drag-to-reorder ---
@@ -151,6 +161,7 @@ function formatDate(iso: string | null): string {
         />
         <span v-else class="row-name" :class="{ dim: !running.title }">{{ displayName(running) }}</span>
         <button v-show="editingId !== running.id" class="row-action" @click.stop="startEdit(running.id, running.title ?? '', $event)">Rename</button>
+        <button v-show="editingId !== running.id" class="row-action return-action" @click.stop="markPrep(running, $event)">Back to prep</button>
         <span v-show="editingId !== running.id" class="phase-badge badge-run">Running</span>
       </div>
     </template>
@@ -256,6 +267,7 @@ function formatDate(iso: string | null): string {
       </div>
     </template>
     <div v-else class="empty-state">No sessions played yet.</div>
+    <ReturnToPrepDialog v-if="returningSession" :session-id="returningSession.id" @cancel="returningSession = null" @returned="returnedToPrep" />
   </div>
 </template>
 
@@ -413,6 +425,14 @@ function formatDate(iso: string | null): string {
 .row-action:hover {
   border-color: var(--accent-border);
   color: var(--accent);
+}
+.row-action:focus-visible { opacity: 1; outline: 2px solid var(--accent); outline-offset: 2px; }
+.return-action { opacity: 1; color: var(--accent); border-color: var(--accent-border); }
+@media (max-width: 600px) {
+  .sessions-page { padding: 20px 14px; }
+  .row--run { flex-wrap: wrap; }
+  .row--run .row-name { min-width: 50%; }
+  .row-action { opacity: 1; }
 }
 
 .phase-badge {

@@ -2,7 +2,7 @@
 import {
   LayoutDashboard, BookOpen, Users, MapPin, Shield, Sword, ScrollText,
   Settings, ChevronLeft, ChevronRight, ChevronUp, ChevronDown, Plus,
-  Clapperboard, Globe, UserRound,
+  Clapperboard, Globe, UserRound, Swords, Trees,
 } from '@lucide/vue'
 import type { FunctionalComponent } from 'vue'
 
@@ -10,15 +10,10 @@ const api = useApi()
 const collapsed = useState('sidebarCollapsed', () => false)
 const worldOpen = useState('sidebarWorldOpen', () => true)
 
-const { data: campaigns } = await useAsyncData('sidebar-campaigns', () =>
-  api.get<Array<{ id: number; name: string; slug: string }>>('/api/campaigns'),
-  { default: () => [] }
-)
-
-const { data: settings, refresh: refreshSettings } = await useAsyncData('sidebar-settings', () =>
-  api.get<{ active_campaign_id?: string }>('/api/settings'),
-  { default: () => ({}) }
-)
+const { request: campaignRegistry, refresh: refreshRegistry } = useCampaignRegistry()
+const { data: registry, error: registryError } = await campaignRegistry
+const campaigns = computed(() => registry.value.campaigns)
+const settings = computed(() => registry.value.settings)
 
 const activeCampaign = computed(() => {
   const id = settings.value?.active_campaign_id
@@ -27,18 +22,31 @@ const activeCampaign = computed(() => {
 })
 
 const switcherOpen = ref(false)
+const switchingCampaign = ref(false)
+const campaignError = ref('')
 
 async function switchCampaign(id: number) {
-  await api.post(`/api/campaigns/${id}/activate`, {})
-  switcherOpen.value = false
-  await refreshSettings()
-  reloadNuxtApp()
+  if (switchingCampaign.value || id === activeCampaign.value?.id) return
+  switchingCampaign.value = true
+  campaignError.value = ''
+  try {
+    await api.post(`/api/campaigns/${id}/activate`, {})
+    await refreshRegistry()
+    switcherOpen.value = false
+    reloadNuxtApp({ force: true })
+  } catch (cause) {
+    campaignError.value = cause instanceof Error ? cause.message : 'Could not switch campaigns.'
+  } finally {
+    switchingCampaign.value = false
+  }
 }
 
 const topNavItems: Array<{ label: string; to: string; icon: FunctionalComponent }> = [
   { label: 'Dashboard', to: '/', icon: LayoutDashboard },
   { label: 'Sessions', to: '/sessions', icon: BookOpen },
   { label: 'Scenes', to: '/world/scene', icon: Clapperboard },
+  { label: 'Adversaries', to: '/world/adversary', icon: Swords },
+  { label: 'Environments', to: '/world/environment', icon: Trees },
 ]
 
 const worldNavItems: Array<{ label: string; to: string; icon: FunctionalComponent }> = [
@@ -49,13 +57,23 @@ const worldNavItems: Array<{ label: string; to: string; icon: FunctionalComponen
   { label: 'Lore', to: '/world/lore', icon: ScrollText },
 ]
 
-const { data: partyPcs } = await useAsyncData('sidebar-party', () =>
+const { data: partyPcs, refresh: refreshParty } = await useAsyncData('sidebar-party', () =>
   api.get<Array<{ data: Record<string, unknown>; slug: string }>>('/api/vault/entities?type=pc'),
   { default: () => [] }
 )
 
 const route = useRoute()
 const worldActive = computed(() => worldNavItems.some(i => route.path.startsWith(i.to)))
+const runningSessionView = computed(() => /^\/sessions\/\d+\/run\/?$/.test(route.path))
+const addPcPath = computed(() => /^\/sessions\/\d+\/(prep|run)\/?$/.test(route.path)
+  ? `/world/pc/new?returnTo=${encodeURIComponent(route.fullPath)}`
+  : '/world/pc/new')
+
+watch(() => route.fullPath, () => refreshParty())
+watch(() => settings.value.active_campaign_id, (id) => {
+  if (id) refreshParty()
+  else partyPcs.value = []
+})
 </script>
 
 <template>
@@ -67,9 +85,9 @@ const worldActive = computed(() => worldNavItems.some(i => route.path.startsWith
       </button>
     </div>
 
-    <div v-if="!collapsed && activeCampaign" class="campaign-switcher">
-      <button class="campaign-btn" @click="switcherOpen = !switcherOpen">
-        {{ activeCampaign.name }}
+    <div v-if="!collapsed" class="campaign-switcher">
+      <button class="campaign-btn" :disabled="switchingCampaign" :aria-expanded="switcherOpen" @click="switcherOpen = !switcherOpen">
+        {{ activeCampaign?.name ?? (campaigns.length ? 'Select campaign' : 'No campaigns') }}
         <component :is="switcherOpen ? ChevronUp : ChevronDown" :size="12" class="caret" />
       </button>
       <div v-if="switcherOpen" class="campaign-dropdown">
@@ -78,6 +96,8 @@ const worldActive = computed(() => worldNavItems.some(i => route.path.startsWith
           :key="c.id"
           class="campaign-option"
           :class="{ current: c.id === activeCampaign?.id }"
+          :disabled="switchingCampaign || c.id === activeCampaign?.id"
+          :aria-current="c.id === activeCampaign?.id ? 'true' : undefined"
           @click="switchCampaign(c.id)"
         >
           {{ c.name }}
@@ -86,6 +106,7 @@ const worldActive = computed(() => worldNavItems.some(i => route.path.startsWith
           Settings
         </NuxtLink>
       </div>
+      <p v-if="campaignError || registryError" class="campaign-error" role="alert">{{ campaignError || registryError?.message }}</p>
     </div>
 
     <div class="sidebar-nav">
@@ -103,20 +124,22 @@ const worldActive = computed(() => worldNavItems.some(i => route.path.startsWith
       <template v-if="!collapsed">
         <div class="sidebar-section-label">
           Party
-          <NuxtLink to="/world/pc/new" class="section-new-btn">+</NuxtLink>
+          <NuxtLink :to="addPcPath" class="section-new-btn">Add PC</NuxtLink>
         </div>
-        <NuxtLink
-          v-for="pc in partyPcs"
-          :key="pc.slug"
-          :to="`/world/pc/${pc.slug}`"
-          class="sidebar-item sidebar-item--nested"
-        >
-          <UserRound :size="16" class="sidebar-icon" :style="{ color: 'var(--entity-pc)' }" />
-          <span class="sidebar-label">
-            {{ pc.data.name ?? pc.slug }}
-            <span v-if="pc.data.class" class="pc-class">{{ pc.data.class }}</span>
-          </span>
-        </NuxtLink>
+        <template v-if="!runningSessionView">
+          <NuxtLink
+            v-for="pc in partyPcs"
+            :key="pc.slug"
+            :to="`/world/pc/${pc.slug}`"
+            class="sidebar-item sidebar-item--nested"
+          >
+            <UserRound :size="16" class="sidebar-icon" :style="{ color: 'var(--entity-pc)' }" />
+            <span class="sidebar-label">
+              {{ pc.data.name ?? pc.slug }}
+              <span v-if="pc.data.class" class="pc-class">{{ pc.data.class }}</span>
+            </span>
+          </NuxtLink>
+        </template>
       </template>
 
       <template v-if="!collapsed">
@@ -247,6 +270,8 @@ const worldActive = computed(() => worldNavItems.some(i => route.path.startsWith
 }
 .campaign-option:hover { background: var(--bg-secondary); color: var(--text-primary); }
 .campaign-option.current { color: var(--accent); font-weight: 600; }
+.campaign-btn:disabled, .campaign-option:disabled { cursor: default; }
+.campaign-error { margin-top: 8px; color: var(--red); font-size: 11px; }
 .settings-link { border-top: 1px solid var(--border); color: var(--text-muted); }
 .sidebar-nav { display: flex; flex-direction: column; padding: 12px 0; flex: 1; gap: 2px; }
 .sidebar-footer {
@@ -316,11 +341,13 @@ const worldActive = computed(() => worldNavItems.some(i => route.path.startsWith
 }
 .section-new-btn {
   color: var(--text-muted);
-  font-size: 13px;
+  font-size: 9px;
   text-decoration: none;
   margin-left: auto;
   padding: 0 4px;
   line-height: 1;
+  text-transform: none;
+  letter-spacing: 0;
   transition: color var(--transition-fast);
 }
 .section-new-btn:hover { color: var(--accent); text-decoration: none; }

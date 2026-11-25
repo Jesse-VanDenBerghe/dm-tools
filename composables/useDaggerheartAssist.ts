@@ -3,7 +3,6 @@ import type {
   DeathMoveType,
   FollowUpStatus,
   SessionReferenceType,
-  SpotlightActorType,
   WatchItemKind,
 } from '~/types/daggerheart'
 
@@ -13,7 +12,6 @@ export function useDaggerheartAssist(sessionId: number) {
     followUps: [],
     countdowns: [],
     watchItems: [],
-    spotlight: [],
     references: [],
   })
   const handoffMode = ref(false)
@@ -42,15 +40,21 @@ export function useDaggerheartAssist(sessionId: number) {
     tickCountdown: (countdownId: number, amount = 1) => act('countdown-tick', { countdownId, amount }),
     resetCountdown: (countdownId: number) => act('countdown-reset', { countdownId }),
     deleteCountdown: (countdownId: number) => act('countdown-delete', { countdownId }),
-    selectSpotlight: (actorType: SpotlightActorType, actorName: string, actorRef?: string) =>
-      act('spotlight', { actorType, actorName, actorRef }),
     createWatchItem: (kind: WatchItemKind, label: string, extra: Record<string, unknown> = {}) =>
       act('watch-create', { kind, label, ...extra }),
     resolveWatchItem: (watchItemId: number) => act('watch-resolve', { watchItemId }),
-    createReference: (referenceType: SessionReferenceType, label: string, details?: string) =>
-      act('reference-create', { referenceType, label, details }),
+    createReference: (input: {
+      referenceType: SessionReferenceType
+      label: string
+      details?: string
+      maxHp?: number
+      maxStress?: number
+      armorSlots?: number
+      evasion?: number
+      thresholdMajor?: number
+      thresholdSevere?: number
+    }) => act('reference-create', input),
     deleteReference: (referenceId: number) => act('reference-delete', { referenceId }),
-    recordGmMove: (trigger: string, move: string) => act('gm-move', { trigger, move }),
     applyDamage: (combatantId: number, damage: number, stressDamage: number, useArmor: boolean) =>
       act('damage', { combatantId, damage, stressDamage, useArmor }),
     recordDeathMove: (combatantId: number, move: DeathMoveType, outcome?: string, scar?: string, retired?: boolean) =>

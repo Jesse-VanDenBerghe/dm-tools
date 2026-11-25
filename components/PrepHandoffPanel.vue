@@ -20,15 +20,15 @@ const actionable = computed(() => state.value.followUps.filter(f => f.status ===
   <section v-if="actionable.length || state.watchItems.length || error" class="handoff-panel">
     <header>
       <div>
-        <span class="handoff-kicker">Carry forward</span>
-        <h2>Things the table should not lose</h2>
+        <span class="handoff-kicker">From earlier sessions</span>
+        <h2>Carry-over</h2>
       </div>
-      <span>{{ actionable.length + state.watchItems.length }} pinned</span>
+      <span>{{ actionable.length + state.watchItems.length }} open</span>
     </header>
     <p v-if="error" class="error">{{ error }}</p>
     <div class="handoff-grid">
       <div v-if="actionable.length" class="handoff-column">
-        <h3><Flag :size="11" /> Open follow-ups</h3>
+        <h3><Flag :size="11" /> Follow-ups</h3>
         <div v-for="item in actionable" :key="item.id" class="handoff-row">
           <span class="kind">{{ item.kind }}</span>
           <span class="copy">{{ item.content }}</span>
@@ -52,24 +52,23 @@ const actionable = computed(() => state.value.followUps.filter(f => f.status ===
 
 <style scoped>
 .handoff-panel {
-  border: 1px solid rgba(200, 80, 96, .28);
-  border-left: 3px solid var(--red);
-  border-radius: var(--radius-md);
-  background: linear-gradient(100deg, rgba(200, 80, 96, .055), rgba(208, 152, 92, .025));
-  padding: 14px 16px;
+  border-top: 1px solid rgba(200, 80, 96, .35);
+  border-bottom: 1px solid var(--border);
+  padding: 12px 2px;
 }
-header { display: flex; justify-content: space-between; gap: 16px; align-items: flex-start; margin-bottom: 12px; }
+header { display: flex; justify-content: space-between; gap: 16px; align-items: flex-end; margin-bottom: 10px; }
 .handoff-kicker, header > span { color: var(--red); font-size: 8px; text-transform: uppercase; letter-spacing: 1.4px; }
-h2 { margin: 3px 0 0; font-family: var(--font-display); font-size: 17px; font-weight: 400; color: var(--text-primary); }
+h2 { margin: 1px 0 0; font-family: var(--font-display); font-size: 18px; font-weight: 400; color: var(--text-primary); }
 .handoff-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
 .handoff-column { display: flex; flex-direction: column; gap: 5px; }
 h3 { display: flex; align-items: center; gap: 5px; margin: 0 0 2px; color: var(--accent); font-size: 9px; text-transform: uppercase; letter-spacing: 1px; }
-.handoff-row { display: flex; align-items: center; gap: 6px; min-width: 0; font-size: 11px; }
+.handoff-row { display: flex; align-items: center; gap: 6px; min-width: 0; min-height: 24px; padding: 3px 5px; font-size: 11px; background: rgba(255, 255, 255, .012); }
 .kind { color: var(--text-muted); font-size: 8px; text-transform: uppercase; min-width: 52px; }
 .copy { color: var(--text-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }
 .context { color: var(--text-muted); font-size: 8px; white-space: nowrap; }
 .deferred { display: inline-flex; gap: 3px; align-items: center; color: var(--purple); font-size: 8px; }
-button { border: none; background: none; color: var(--green); cursor: pointer; padding: 2px; }
+button { border: none; background: none; color: var(--green); cursor: pointer; padding: 2px; opacity: .65; }
+button:hover { opacity: 1; }
 .error { color: var(--red); font-size: 11px; }
 @media (max-width: 760px) { .handoff-grid { grid-template-columns: 1fr; } }
 </style>

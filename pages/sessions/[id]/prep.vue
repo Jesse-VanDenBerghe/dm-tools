@@ -147,8 +147,8 @@ onMounted(() => loadAll())
 onDataChanged(() => loadAll())
 
 // Re-resolve entities when flow blocks change
-watch(flowSceneSlugs, async (newSlugs) => {
-  const uniqueSlugs = [...new Set(newSlugs)]
+watch(() => flowBlocks.value.map(b => ({ sceneSlug: b.sceneSlug, blockType: b.blockType })), async (newBlocks) => {
+  const uniqueSlugs = [...new Set(newBlocks.flatMap(b => b.sceneSlug ? [b.sceneSlug] : []))]
   const missing = uniqueSlugs.filter(s => !sceneDataMap.value[s])
   if (missing.length) {
     const results = await Promise.all(
@@ -207,7 +207,7 @@ function createSceneForThread(threadId: number) {
     <div class="prep-main">
       <Teleport to="#page-title">
         <div class="topbar-left">
-          <PhaseNav :session-id="sessionId" current-phase="prep" />
+          <PhaseNav :session-id="sessionId" :current-phase="String(session?.phase ?? 'prep')" />
         </div>
         <div class="topbar-center">
           <span class="topbar-eyebrow">Session</span>
@@ -226,6 +226,7 @@ function createSceneForThread(threadId: number) {
       </div>
 
       <PrepHandoffPanel :session-id="sessionId" />
+      <PrepEncounterPanel :session-id="sessionId" :scene-slugs="flowSceneSlugs" :scene-names="sceneNames" />
 
       <!-- Suggestions bar -->
       <SuggestionsBar
@@ -233,10 +234,10 @@ function createSceneForThread(threadId: number) {
         :from-previous-count="suggestionsFromPreviousCount"
       />
 
-      <!-- Session Flow -->
+      <!-- Scene board -->
       <section class="scene-section">
         <div class="section-header">
-          <span class="section-title">Session Flow</span>
+          <span class="section-title">Scene board</span>
         </div>
         <SessionFlowBuilder :session-id="sessionId" />
       </section>
@@ -245,7 +246,7 @@ function createSceneForThread(threadId: number) {
       <section v-if="resolvedEntities.length > 0" class="entities-section">
         <div class="section-header">
           <span class="section-title">Session Entities</span>
-          <span class="section-subtitle">Auto-aggregated from target scenes</span>
+          <span class="section-subtitle">Auto-aggregated from primary scenes</span>
         </div>
         <div class="entity-index">
           <div v-for="(entities, type) in entitiesByType" :key="type" class="entity-type-group">
@@ -396,4 +397,10 @@ function createSceneForThread(threadId: number) {
 }
 .entity-index-item:hover .entity-index-name { color: var(--accent); }
 .entity-index-sep { color: var(--text-muted); }
+
+@media (max-width: 900px) {
+  .prep-layout { flex-direction: column; overflow-y: auto; }
+  .prep-main { flex: none; overflow-y: visible; padding: 20px 16px; }
+  .prep-layout > :deep(.thread-sidebar) { width: 100%; height: auto; overflow-y: visible; padding: 0 16px; }
+}
 </style>

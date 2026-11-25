@@ -17,6 +17,7 @@
     <SlideOver />
     <CommandPalette />
     <AiProposalReview />
+    <TimelineToastStack />
   </div>
 </template>
 

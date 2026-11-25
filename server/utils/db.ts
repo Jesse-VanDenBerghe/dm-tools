@@ -1,6 +1,9 @@
 import BetterSqlite3 from 'better-sqlite3'
+import { createError } from 'h3'
 import { createAiTables, type AiDatabase } from './aiDb'
 import { clampInt } from './daggerheart'
+import type { CombatAttackRecord } from '~/types/combat'
+import type { EncounterActionRecord } from '~/types/encounterActions'
 import type {
   Countdown,
   CountdownScope,
@@ -12,9 +15,8 @@ import type {
   QuickNoteKind,
   SessionReference,
   SessionReferenceType,
+  SessionReferenceInput,
   SessionWatchItem,
-  SpotlightActorType,
-  SpotlightEntry,
   WatchItemKind,
 } from '~/types/daggerheart'
 
@@ -35,6 +37,7 @@ export interface SessionRecap {
   playerRecap: string | null
   stateSnapshot: string | null
   currentStep: string
+  completedSteps: string[]
 }
 
 export interface Combatant {
@@ -48,12 +51,31 @@ export interface Combatant {
   armorSlots: number
   armorSlotsUsed: number
   conditions: string
+  notes: string
   isPlayer: boolean
   evasion: number
   thresholdMajor: number
   thresholdSevere: number
   pcSlug: string | null
   currentHope: number
+  statBlock?: Record<string, unknown>
+  features?: string
+}
+
+export interface StoredCombatAttack {
+  record: CombatAttackRecord
+  generation: number
+  attacker: Combatant
+  target: Combatant
+  pendingPc: Combatant | null
+}
+
+export interface StoredEncounterAction {
+  record: EncounterActionRecord
+  generation: number
+  source: Combatant | SessionReference
+  target: Combatant | null
+  pendingPc: Combatant | null
 }
 
 export interface CombatState {
@@ -63,6 +85,7 @@ export interface CombatState {
   fear: number
   hope: number
   active: boolean
+  environmentReferenceIds?: number[]
 }
 
 export interface TimelineEvent {
@@ -169,18 +192,27 @@ export interface ThreadScene {
 
 export interface Database {
   close(): void
+  transaction<T>(callback: () => T): T
+  getCombatGeneration(sessionId: number): number
+  insertCombatAttack(input: Omit<StoredCombatAttack, 'record'> & { record: Omit<CombatAttackRecord, 'id'> }): CombatAttackRecord
+  getStoredCombatAttack(id: number, sessionId: number): StoredCombatAttack | undefined
+  saveCombatAttack(attack: StoredCombatAttack): void
+  insertEncounterAction(input: Omit<StoredEncounterAction, 'record'> & { record: Omit<EncounterActionRecord, 'id'> }): EncounterActionRecord
+  getStoredEncounterAction(id: number, sessionId: number): StoredEncounterAction | undefined
+  saveEncounterAction(action: StoredEncounterAction): void
   ai: AiDatabase
 
   createSession(input?: { vaultSessionSlug?: string; phase?: string }): Session
   getSession(id: number): Session | undefined
   updateSessionPhase(id: number, phase: string): void
+  markSessionPrep(id: number, mode?: 'preserve' | 'reset'): Session
   startSession(id: number): Session
   reorderSessions(orderedIds: number[]): void
   updateSessionTitle(id: number, title: string | null): void
   updateVaultSlug(id: number, slug: string): void
   listSessions(): Session[]
 
-  addCombatant(sessionId: number, input: { name: string; maxHp: number; currentHp: number; maxStress?: number; currentStress?: number; armorSlots?: number; armorSlotsUsed?: number; isPlayer: boolean; evasion?: number; thresholdMajor?: number; thresholdSevere?: number; pcSlug?: string; currentHope?: number }): Combatant
+  addCombatant(sessionId: number, input: { name: string; maxHp: number; currentHp: number; maxStress?: number; currentStress?: number; armorSlots?: number; armorSlotsUsed?: number; conditions?: string; notes?: string; isPlayer: boolean; evasion?: number; thresholdMajor?: number; thresholdSevere?: number; pcSlug?: string; currentHope?: number; statBlock?: Record<string, unknown>; features?: string }): Combatant
   getCombatants(sessionId: number): Combatant[]
   getCombatant(id: number): Combatant | undefined
   getActivePcCombatant(pcSlug: string): Combatant | undefined
@@ -190,14 +222,16 @@ export interface Database {
 
   ensureCombatState(sessionId: number, initialFear?: number): void
   startCombat(sessionId: number): void
+  setCombatEnvironmentReferences(sessionId: number, referenceIds: number[]): void
   getCombatState(sessionId: number): CombatState | undefined
   updateFearHope(sessionId: number, updates: { fear?: number; hope?: number; round?: number }): void
   getCampaignFear(): number | undefined
   advanceTurn(sessionId: number): void
   endCombat(sessionId: number): void
 
-  addTimelineEvent(sessionId: number, input: { eventType: string; content: string; entityRef?: string; beatId?: number; noteKind?: QuickNoteKind; sceneSlug?: string | null; metadata?: Record<string, unknown> }): TimelineEvent
+  addTimelineEvent(sessionId: number, input: { eventType: string; content: string; entityRef?: string; beatId?: number; noteKind?: QuickNoteKind; sceneSlug?: string | null; metadata?: Record<string, unknown>; insertBeforeEventId?: number }): TimelineEvent
   getTimelineEvents(sessionId: number): TimelineEvent[]
+  reorderTimelineEvents(sessionId: number, orderedIds: number[]): void
   getTimelineEvent(id: number): TimelineEvent | undefined
   deleteTimelineEvent(id: number): void
   updateTimelineEvent(id: number, updates: { editedContent?: string | null; deleted?: boolean }): void
@@ -217,14 +251,12 @@ export interface Database {
   updateCountdown(id: number, updates: { label?: string; current?: number; max?: number; active?: boolean }): Countdown
   deleteCountdown(id: number): void
 
-  addSpotlight(sessionId: number, input: { actorType: SpotlightActorType; actorRef?: string | null; actorName: string }): SpotlightEntry
-  listSpotlight(sessionId: number, limit?: number): SpotlightEntry[]
-
   createWatchItem(input: { sourceSessionId?: number | null; kind: WatchItemKind; label: string; entityType?: string | null; entitySlug?: string | null; threadId?: number | null }): SessionWatchItem
   listWatchItems(includeResolved?: boolean): SessionWatchItem[]
   resolveWatchItem(id: number): void
 
-  createSessionReference(sessionId: number, input: { referenceType: SessionReferenceType; label: string; details?: string | null }): SessionReference
+  createSessionReference(sessionId: number, input: SessionReferenceInput): SessionReference
+  importSessionReferences(sessionId: number, inputs: SessionReferenceInput[], sceneSlug?: string): SessionReference[]
   listSessionReferences(sessionId: number): SessionReference[]
   deleteSessionReference(id: number): void
 
@@ -256,6 +288,7 @@ export interface Database {
 
   createSceneBeat(input: { sceneSlug: string; description: string; anchorHeader: string | null; sortOrder: number }): SceneBeat
   getSceneBeats(sceneSlug: string): SceneBeat[]
+  getSceneBeat(id: number): SceneBeat | undefined
   updateSceneBeat(id: number, updates: Record<string, unknown>): void
   deleteSceneBeat(id: number): void
 
@@ -283,7 +316,7 @@ export interface Database {
   setActiveSceneSlug(sessionId: number, slug: string | null): void
 
   getSessionRecap(sessionId: number): SessionRecap | undefined
-  upsertSessionRecap(sessionId: number, updates: { playerRecap?: string; stateSnapshot?: string; currentStep?: string }): void
+  upsertSessionRecap(sessionId: number, updates: { playerRecap?: string; stateSnapshot?: string; currentStep?: string; completedSteps?: string[] }): void
   finishSession(sessionId: number): void
 }
 
@@ -335,6 +368,7 @@ export function createDatabase(dbPath: string): Database {
       event_type TEXT NOT NULL,
       content TEXT NOT NULL DEFAULT '',
       entity_ref TEXT,
+      sort_order INTEGER NOT NULL DEFAULT 0,
       created_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
 
@@ -358,6 +392,24 @@ export function createDatabase(dbPath: string): Database {
   try { sqlite.exec('ALTER TABLE combatants ADD COLUMN threshold_major INTEGER NOT NULL DEFAULT 0') } catch {}
   try { sqlite.exec('ALTER TABLE combatants ADD COLUMN threshold_severe INTEGER NOT NULL DEFAULT 0') } catch {}
   try { sqlite.exec('ALTER TABLE combatants ADD COLUMN pc_slug TEXT') } catch {}
+  try { sqlite.exec("ALTER TABLE combatants ADD COLUMN notes TEXT NOT NULL DEFAULT ''") } catch {}
+  try { sqlite.exec('ALTER TABLE combatants ADD COLUMN stat_block_json TEXT') } catch {}
+  try { sqlite.exec('ALTER TABLE combatants ADD COLUMN features TEXT') } catch {}
+  try { sqlite.exec('ALTER TABLE combat_state ADD COLUMN generation INTEGER NOT NULL DEFAULT 0') } catch {}
+  sqlite.exec(`
+    CREATE TABLE IF NOT EXISTS combat_attacks (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      session_id INTEGER NOT NULL REFERENCES sessions(id),
+      record_json TEXT NOT NULL,
+      context_json TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS encounter_actions (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      session_id INTEGER NOT NULL REFERENCES sessions(id),
+      record_json TEXT NOT NULL,
+      context_json TEXT NOT NULL
+    )
+  `)
   const combatantColsBeforeHope = sqlite.prepare('PRAGMA table_info(combatants)').all() as Array<{ name: string }>
   const addedCurrentHope = !combatantColsBeforeHope.some(column => column.name === 'current_hope')
   if (addedCurrentHope) sqlite.exec('ALTER TABLE combatants ADD COLUMN current_hope INTEGER NOT NULL DEFAULT 0')
@@ -487,7 +539,8 @@ export function createDatabase(dbPath: string): Database {
       session_id INTEGER PRIMARY KEY REFERENCES sessions(id) ON DELETE CASCADE,
       player_recap TEXT,
       state_snapshot TEXT,
-      current_step TEXT NOT NULL DEFAULT 'timeline'
+      current_step TEXT NOT NULL DEFAULT 'timeline',
+      completed_steps_json TEXT NOT NULL DEFAULT '[]'
     );
 
     CREATE TABLE IF NOT EXISTS daggerheart_campaign_state (
@@ -523,6 +576,7 @@ export function createDatabase(dbPath: string): Database {
       create_follow_up INTEGER NOT NULL DEFAULT 0,
       completed_count INTEGER NOT NULL DEFAULT 0,
       active INTEGER NOT NULL DEFAULT 1,
+      rules_version INTEGER NOT NULL DEFAULT 2,
       created_at TEXT NOT NULL DEFAULT (datetime('now')),
       updated_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
@@ -554,6 +608,12 @@ export function createDatabase(dbPath: string): Database {
       reference_type TEXT NOT NULL,
       label TEXT NOT NULL,
       details TEXT,
+      max_hp INTEGER NOT NULL DEFAULT 0,
+      max_stress INTEGER NOT NULL DEFAULT 0,
+      armor_slots INTEGER NOT NULL DEFAULT 0,
+      evasion INTEGER NOT NULL DEFAULT 0,
+      threshold_major INTEGER NOT NULL DEFAULT 0,
+      threshold_severe INTEGER NOT NULL DEFAULT 0,
       created_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
 
@@ -575,6 +635,9 @@ export function createDatabase(dbPath: string): Database {
   `)
 
   const combatStateCols = sqlite.prepare('PRAGMA table_info(combat_state)').all() as Array<{ name: string }>
+  if (!combatStateCols.some(c => c.name === 'environment_reference_ids_json')) {
+    sqlite.exec('ALTER TABLE combat_state ADD COLUMN environment_reference_ids_json TEXT')
+  }
   if (!combatStateCols.some(c => c.name === 'fear')) {
     sqlite.exec('ALTER TABLE combat_state ADD COLUMN fear INTEGER NOT NULL DEFAULT 0')
   }
@@ -600,6 +663,18 @@ export function createDatabase(dbPath: string): Database {
   }
 
   const timelineCols = sqlite.prepare('PRAGMA table_info(timeline_events)').all() as Array<{ name: string }>
+  if (!timelineCols.some(c => c.name === 'sort_order')) {
+    sqlite.exec('ALTER TABLE timeline_events ADD COLUMN sort_order INTEGER NOT NULL DEFAULT 0')
+    sqlite.exec(`
+      UPDATE timeline_events AS target
+      SET sort_order = (
+        SELECT COUNT(*) FROM timeline_events AS preceding
+        WHERE preceding.session_id = target.session_id
+          AND (preceding.created_at < target.created_at
+            OR (preceding.created_at = target.created_at AND preceding.id < target.id))
+      )
+    `)
+  }
   if (!timelineCols.some(c => c.name === 'beat_id')) {
     sqlite.exec('ALTER TABLE timeline_events ADD COLUMN beat_id INTEGER')
   }
@@ -617,6 +692,34 @@ export function createDatabase(dbPath: string): Database {
   }
   if (!timelineCols.some(c => c.name === 'metadata_json')) {
     sqlite.exec('ALTER TABLE timeline_events ADD COLUMN metadata_json TEXT')
+  }
+
+  const recapCols = sqlite.prepare('PRAGMA table_info(session_recap)').all() as Array<{ name: string }>
+  if (!recapCols.some(c => c.name === 'completed_steps_json')) {
+    sqlite.exec("ALTER TABLE session_recap ADD COLUMN completed_steps_json TEXT NOT NULL DEFAULT '[]'")
+  }
+
+  const countdownCols = sqlite.prepare('PRAGMA table_info(countdowns)').all() as Array<{ name: string }>
+  if (!countdownCols.some(c => c.name === 'rules_version')) {
+    sqlite.exec('ALTER TABLE countdowns ADD COLUMN rules_version INTEGER NOT NULL DEFAULT 1')
+  }
+  sqlite.exec(`
+    UPDATE countdowns
+    SET current = CASE WHEN type = 'decreasing' THEN current ELSE max - current END,
+        rules_version = 2
+    WHERE rules_version < 2
+  `)
+
+  const referenceCols = sqlite.prepare('PRAGMA table_info(session_references)').all() as Array<{ name: string }>
+  for (const column of ['source_entity_slug', 'source_scene_slug', 'stat_block']) {
+    if (!referenceCols.some(existing => existing.name === column)) {
+      sqlite.exec(`ALTER TABLE session_references ADD COLUMN ${column} TEXT`)
+    }
+  }
+  for (const column of ['max_hp', 'max_stress', 'armor_slots', 'evasion', 'threshold_major', 'threshold_severe']) {
+    if (!referenceCols.some(existing => existing.name === column)) {
+      sqlite.exec(`ALTER TABLE session_references ADD COLUMN ${column} INTEGER NOT NULL DEFAULT 0`)
+    }
   }
 
   const existingCampaignState = sqlite.prepare('SELECT id FROM daggerheart_campaign_state WHERE id = 1').get()
@@ -663,12 +766,15 @@ export function createDatabase(dbPath: string): Database {
       armorSlots: row.armor_slots as number,
       armorSlotsUsed: row.armor_slots_used as number,
       conditions: row.conditions as string,
+      notes: (row.notes as string) ?? '',
       isPlayer: Boolean(row.is_player),
       evasion: (row.evasion as number) ?? 0,
       thresholdMajor: (row.threshold_major as number) ?? 0,
       thresholdSevere: (row.threshold_severe as number) ?? 0,
       pcSlug: (row.pc_slug as string) ?? null,
       currentHope: (row.current_hope as number) ?? 0,
+      ...(row.stat_block_json ? { statBlock: JSON.parse(row.stat_block_json as string) } : {}),
+      ...(row.features !== null && row.features !== undefined ? { features: row.features as string } : {}),
     }
   }
 
@@ -724,17 +830,6 @@ export function createDatabase(dbPath: string): Database {
     }
   }
 
-  function mapSpotlight(row: Record<string, unknown>): SpotlightEntry {
-    return {
-      id: row.id as number,
-      sessionId: row.session_id as number,
-      actorType: row.actor_type as SpotlightActorType,
-      actorRef: (row.actor_ref as string) ?? null,
-      actorName: row.actor_name as string,
-      createdAt: row.created_at as string,
-    }
-  }
-
   function mapWatchItem(row: Record<string, unknown>): SessionWatchItem {
     return {
       id: row.id as number,
@@ -756,6 +851,15 @@ export function createDatabase(dbPath: string): Database {
       referenceType: row.reference_type as SessionReferenceType,
       label: row.label as string,
       details: (row.details as string) ?? null,
+      sourceEntitySlug: (row.source_entity_slug as string) ?? null,
+      sourceSceneSlug: (row.source_scene_slug as string) ?? null,
+      statBlock: row.stat_block ? JSON.parse(row.stat_block as string) : null,
+      maxHp: (row.max_hp as number) ?? 0,
+      maxStress: (row.max_stress as number) ?? 0,
+      armorSlots: (row.armor_slots as number) ?? 0,
+      evasion: (row.evasion as number) ?? 0,
+      thresholdMajor: (row.threshold_major as number) ?? 0,
+      thresholdSevere: (row.threshold_severe as number) ?? 0,
       createdAt: row.created_at as string,
     }
   }
@@ -881,12 +985,53 @@ export function createDatabase(dbPath: string): Database {
       playerRecap: (row.player_recap as string) ?? null,
       stateSnapshot: (row.state_snapshot as string) ?? null,
       currentStep: row.current_step as string,
+      completedSteps: JSON.parse((row.completed_steps_json as string) || '[]') as string[],
     }
   }
 
   const db: Database = {
     close() {
       sqlite.close()
+    },
+
+    transaction(callback) {
+      return sqlite.transaction(callback)()
+    },
+
+    getCombatGeneration(sessionId) {
+      return (sqlite.prepare('SELECT generation FROM combat_state WHERE session_id = ?').get(sessionId) as { generation: number } | undefined)?.generation ?? 0
+    },
+
+    insertCombatAttack({ record, ...context }) {
+      const result = sqlite.prepare('INSERT INTO combat_attacks (session_id, record_json, context_json) VALUES (?, ?, ?)').run(record.sessionId, JSON.stringify(record), JSON.stringify(context))
+      const saved = { ...record, id: Number(result.lastInsertRowid) }
+      sqlite.prepare('UPDATE combat_attacks SET record_json = ? WHERE id = ?').run(JSON.stringify(saved), saved.id)
+      return saved
+    },
+
+    getStoredCombatAttack(id, sessionId) {
+      const row = sqlite.prepare('SELECT record_json, context_json FROM combat_attacks WHERE id = ? AND session_id = ?').get(id, sessionId) as { record_json: string; context_json: string } | undefined
+      return row ? { record: JSON.parse(row.record_json), ...JSON.parse(row.context_json) } : undefined
+    },
+
+    saveCombatAttack({ record, ...context }) {
+      sqlite.prepare('UPDATE combat_attacks SET record_json = ?, context_json = ? WHERE id = ? AND session_id = ?').run(JSON.stringify(record), JSON.stringify(context), record.id, record.sessionId)
+    },
+
+    insertEncounterAction({ record, ...context }) {
+      const result = sqlite.prepare('INSERT INTO encounter_actions (session_id, record_json, context_json) VALUES (?, ?, ?)').run(record.sessionId, JSON.stringify(record), JSON.stringify(context))
+      const saved = { ...record, id: Number(result.lastInsertRowid) }
+      sqlite.prepare('UPDATE encounter_actions SET record_json = ? WHERE id = ?').run(JSON.stringify(saved), saved.id)
+      return saved
+    },
+
+    getStoredEncounterAction(id, sessionId) {
+      const row = sqlite.prepare('SELECT record_json, context_json FROM encounter_actions WHERE id = ? AND session_id = ?').get(id, sessionId) as { record_json: string; context_json: string } | undefined
+      return row ? { record: JSON.parse(row.record_json), ...JSON.parse(row.context_json) } : undefined
+    },
+
+    saveEncounterAction({ record, ...context }) {
+      sqlite.prepare('UPDATE encounter_actions SET record_json = ?, context_json = ? WHERE id = ? AND session_id = ?').run(JSON.stringify(record), JSON.stringify(context), record.id, record.sessionId)
     },
 
     ai,
@@ -920,15 +1065,52 @@ export function createDatabase(dbPath: string): Database {
       sqlite.prepare('UPDATE sessions SET phase = ? WHERE id = ?').run(phase, id)
     },
 
+    markSessionPrep(id, mode) {
+      if (!Number.isSafeInteger(id) || id <= 0) throw createError({ statusCode: 400, statusMessage: 'Invalid sessionId' })
+      if (mode !== undefined && mode !== 'preserve' && mode !== 'reset') throw createError({ statusCode: 400, statusMessage: 'Invalid mode; choose preserve or reset' })
+      return sqlite.transaction(() => {
+        const session = db.getSession(id)
+        if (!session) throw createError({ statusCode: 404, statusMessage: 'Session not found' })
+        if (session.phase !== 'ready' && session.phase !== 'run') throw createError({ statusCode: 409, statusMessage: 'Only ready or running sessions can return to prep' })
+        if (session.phase === 'run' && mode === undefined) throw createError({ statusCode: 400, statusMessage: 'Running sessions require an explicit preserve or reset mode' })
+        if (session.phase === 'ready' && mode === 'reset') throw createError({ statusCode: 400, statusMessage: 'Reset is only available for running sessions' })
+        if (mode === 'reset') {
+          const attacks = sqlite.prepare('SELECT context_json FROM combat_attacks WHERE session_id = ?').all(id) as Array<{ context_json: string }>
+          const actions = sqlite.prepare('SELECT context_json FROM encounter_actions WHERE session_id = ?').all(id) as Array<{ context_json: string }>
+          if ([...attacks, ...actions].some(row => JSON.parse(row.context_json).pendingPc != null)) {
+            throw createError({ statusCode: 409, statusMessage: 'Resolve pending PC vault synchronization: retry Apply successfully before resetting this session' })
+          }
+          sqlite.prepare('DELETE FROM follow_ups WHERE timeline_event_id IN (SELECT id FROM timeline_events WHERE session_id = ?)').run(id)
+          sqlite.prepare('DELETE FROM timeline_events WHERE session_id = ?').run(id)
+          sqlite.prepare('DELETE FROM combat_attacks WHERE session_id = ?').run(id)
+          sqlite.prepare('DELETE FROM encounter_actions WHERE session_id = ?').run(id)
+          sqlite.prepare('DELETE FROM death_moves WHERE session_id = ?').run(id)
+          sqlite.prepare('DELETE FROM combatants WHERE session_id = ?').run(id)
+          sqlite.prepare('DELETE FROM session_beat_usage WHERE session_id = ?').run(id)
+          sqlite.prepare('DELETE FROM spotlight_history WHERE session_id = ?').run(id)
+          sqlite.prepare('DELETE FROM session_recap WHERE session_id = ?').run(id)
+          // Keep the generation monotonic so discarded combat drafts cannot become current again.
+          sqlite.prepare('UPDATE combat_state SET active = 0, round = 1, turn_index = 0, hope = 0, generation = generation + 1, environment_reference_ids_json = NULL WHERE session_id = ?').run(id)
+          sqlite.prepare('UPDATE sessions SET active_scene_slug = NULL, run_started_at = NULL WHERE id = ?').run(id)
+        }
+        sqlite.prepare("UPDATE sessions SET phase = 'prep' WHERE id = ?").run(id)
+        return db.getSession(id)!
+      })()
+    },
+
     startSession(id) {
       return sqlite.transaction(() => {
+        if (!Number.isSafeInteger(id) || id <= 0) throw new Error('Invalid sessionId')
+        const session = db.getSession(id)
+        if (!session) throw new Error('Session not found')
+        if (session.phase !== 'prep' && session.phase !== 'ready') throw new Error('Session must be in prep or ready phase to start')
         const running = sqlite.prepare("SELECT id FROM sessions WHERE phase = 'run'").get()
         if (running) throw new Error('A session is already running')
         const { maxNum } = sqlite.prepare(
           'SELECT COALESCE(MAX(session_number), 0) as maxNum FROM sessions'
         ).get() as { maxNum: number }
         sqlite.prepare(
-          "UPDATE sessions SET phase = 'run', run_started_at = datetime('now'), session_number = ? WHERE id = ?"
+          "UPDATE sessions SET phase = 'run', run_started_at = COALESCE(run_started_at, datetime('now')), session_number = COALESCE(session_number, ?) WHERE id = ?"
         ).run(maxNum + 1, id)
         return mapSession(sqlite.prepare('SELECT * FROM sessions WHERE id = ?').get(id) as Record<string, unknown>)
       })()
@@ -959,9 +1141,12 @@ export function createDatabase(dbPath: string): Database {
       return [...prepRows, ...archiveRows].map(mapSession)
     },
 
-    addCombatant(sessionId, { name, maxHp, currentHp, maxStress, currentStress, armorSlots, armorSlotsUsed, isPlayer, evasion, thresholdMajor, thresholdSevere, pcSlug, currentHope }) {
-      const stmt = sqlite.prepare('INSERT INTO combatants (session_id, name, initiative, max_hp, current_hp, max_stress, current_stress, armor_slots, armor_slots_used, is_player, evasion, threshold_major, threshold_severe, pc_slug, current_hope) VALUES (?, ?, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
-      const result = stmt.run(sessionId, name, maxHp, currentHp, maxStress ?? 0, currentStress ?? 0, armorSlots ?? 0, armorSlotsUsed ?? 0, isPlayer ? 1 : 0, evasion ?? 0, thresholdMajor ?? 0, thresholdSevere ?? 0, pcSlug ?? null, clampInt(currentHope ?? 0, 0, 6))
+    addCombatant(sessionId, { name, maxHp, currentHp, maxStress, currentStress, armorSlots, armorSlotsUsed, conditions, notes, isPlayer, evasion, thresholdMajor, thresholdSevere, pcSlug, currentHope, statBlock, features }) {
+      const stmt = sqlite.prepare('INSERT INTO combatants (session_id, name, initiative, max_hp, current_hp, max_stress, current_stress, armor_slots, armor_slots_used, conditions, notes, is_player, evasion, threshold_major, threshold_severe, pc_slug, current_hope) VALUES (?, ?, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+      const result = stmt.run(sessionId, name, maxHp, currentHp, maxStress ?? 0, currentStress ?? 0, armorSlots ?? 0, armorSlotsUsed ?? 0, conditions ?? '', notes ?? '', isPlayer ? 1 : 0, evasion ?? 0, thresholdMajor ?? 0, thresholdSevere ?? 0, pcSlug ?? null, clampInt(currentHope ?? 0, 0, 6))
+      if (statBlock !== undefined || features !== undefined) {
+        sqlite.prepare('UPDATE combatants SET stat_block_json = ?, features = ? WHERE id = ?').run(statBlock === undefined ? null : JSON.stringify(statBlock), features ?? null, result.lastInsertRowid)
+      }
       return mapCombatant(sqlite.prepare('SELECT * FROM combatants WHERE id = ?').get(result.lastInsertRowid) as Record<string, unknown>)
     },
 
@@ -977,7 +1162,11 @@ export function createDatabase(dbPath: string): Database {
 
     getActivePcCombatant(pcSlug) {
       const row = sqlite.prepare(
-        'SELECT c.* FROM combatants c JOIN combat_state cs ON c.session_id = cs.session_id WHERE cs.active = 1 AND c.pc_slug = ?'
+        `SELECT c.* FROM combatants c
+         JOIN combat_state cs ON c.session_id = cs.session_id
+         JOIN sessions s ON s.id = c.session_id
+         WHERE cs.active = 1 AND c.pc_slug = ?
+         ORDER BY CASE WHEN s.phase = 'run' THEN 0 ELSE 1 END, c.id DESC LIMIT 1`
       ).get(pcSlug) as Record<string, unknown> | undefined
       return row ? mapCombatant(row) : undefined
     },
@@ -1030,7 +1219,11 @@ export function createDatabase(dbPath: string): Database {
 
     startCombat(sessionId) {
       db.ensureCombatState(sessionId)
-      sqlite.prepare('UPDATE combat_state SET active = 1, round = 1, turn_index = 0 WHERE session_id = ?').run(sessionId)
+      sqlite.prepare('UPDATE combat_state SET active = 1, round = 1, turn_index = 0, generation = generation + 1, environment_reference_ids_json = NULL WHERE session_id = ?').run(sessionId)
+    },
+
+    setCombatEnvironmentReferences(sessionId, referenceIds) {
+      sqlite.prepare('UPDATE combat_state SET environment_reference_ids_json = ? WHERE session_id = ?').run(JSON.stringify(referenceIds), sessionId)
     },
 
     getCombatState(sessionId) {
@@ -1043,6 +1236,9 @@ export function createDatabase(dbPath: string): Database {
         fear: (row.fear as number) ?? 0,
         hope: (row.hope as number) ?? 0,
         active: Boolean(row.active),
+        ...(row.environment_reference_ids_json
+          ? { environmentReferenceIds: JSON.parse(row.environment_reference_ids_json as string) as number[] }
+          : {}),
       }
     },
 
@@ -1090,14 +1286,36 @@ export function createDatabase(dbPath: string): Database {
       sqlite.prepare('UPDATE combat_state SET active = 0 WHERE session_id = ?').run(sessionId)
     },
 
-    addTimelineEvent(sessionId, { eventType, content, entityRef, beatId, noteKind, sceneSlug, metadata }) {
-      const stmt = sqlite.prepare('INSERT INTO timeline_events (session_id, event_type, content, entity_ref, beat_id, note_kind, scene_slug, metadata_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
-      const result = stmt.run(sessionId, eventType, content, entityRef ?? null, beatId ?? null, noteKind ?? null, sceneSlug ?? null, metadata ? JSON.stringify(metadata) : null)
+    addTimelineEvent(sessionId, { eventType, content, entityRef, beatId, noteKind, sceneSlug, metadata, insertBeforeEventId }) {
+      const insert = sqlite.transaction(() => {
+        let sortOrder: number
+        let createdAt: string | undefined
+        if (insertBeforeEventId !== undefined) {
+          const target = sqlite.prepare('SELECT sort_order, created_at FROM timeline_events WHERE id = ? AND session_id = ?')
+            .get(insertBeforeEventId, sessionId) as { sort_order: number; created_at: string } | undefined
+          if (!target) throw new Error(`Timeline insertion target not found: ${insertBeforeEventId}`)
+          sortOrder = target.sort_order
+          createdAt = target.created_at
+          sqlite.prepare('UPDATE timeline_events SET sort_order = sort_order + 1 WHERE session_id = ? AND sort_order >= ?')
+            .run(sessionId, sortOrder)
+        } else {
+          const row = sqlite.prepare('SELECT COALESCE(MAX(sort_order), -1) + 1 AS sort_order FROM timeline_events WHERE session_id = ?')
+            .get(sessionId) as { sort_order: number }
+          sortOrder = row.sort_order
+        }
+
+        const result = sqlite.prepare(`
+          INSERT INTO timeline_events (session_id, event_type, content, entity_ref, beat_id, note_kind, scene_slug, metadata_json, sort_order, created_at)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, COALESCE(?, datetime('now')))
+        `).run(sessionId, eventType, content, entityRef ?? null, beatId ?? null, noteKind ?? null, sceneSlug ?? null, metadata ? JSON.stringify(metadata) : null, sortOrder, createdAt ?? null)
+        return result.lastInsertRowid
+      })
+      const eventId = insert()
       return mapTimelineEvent(sqlite.prepare(`
         SELECT te.*, f.id AS follow_up_id
         FROM timeline_events te LEFT JOIN follow_ups f ON f.timeline_event_id = te.id
         WHERE te.id = ?
-      `).get(result.lastInsertRowid) as Record<string, unknown>)
+      `).get(eventId) as Record<string, unknown>)
     },
 
     getTimelineEvents(sessionId) {
@@ -1105,9 +1323,17 @@ export function createDatabase(dbPath: string): Database {
         SELECT te.*, f.id AS follow_up_id
         FROM timeline_events te LEFT JOIN follow_ups f ON f.timeline_event_id = te.id
         WHERE te.session_id = ?
-        ORDER BY te.created_at ASC, te.id ASC
+        ORDER BY te.sort_order ASC, te.id ASC
       `).all(sessionId) as Record<string, unknown>[]
       return rows.map(mapTimelineEvent)
+    },
+
+    reorderTimelineEvents(sessionId, orderedIds) {
+      const reorder = sqlite.transaction(() => {
+        const update = sqlite.prepare('UPDATE timeline_events SET sort_order = ? WHERE id = ? AND session_id = ?')
+        orderedIds.forEach((id, index) => update.run(index, id, sessionId))
+      })
+      reorder()
     },
 
     getTimelineEvent(id) {
@@ -1202,7 +1428,7 @@ export function createDatabase(dbPath: string): Database {
 
     createCountdown(sessionId, { label, type, scope, current, max, sceneSlug, createFollowUp }) {
       const safeMax = Math.max(1, Math.trunc(max))
-      const safeCurrent = clampInt(current ?? (type === 'decreasing' ? safeMax : 0), 0, safeMax)
+      const safeCurrent = clampInt(current ?? safeMax, 0, safeMax)
       const storedSessionId = scope === 'campaign' ? null : sessionId
       const storedScene = scope === 'scene' ? sceneSlug ?? db.getActiveSceneSlug(sessionId) : null
       const result = sqlite.prepare(`
@@ -1233,32 +1459,37 @@ export function createDatabase(dbPath: string): Database {
     tickCountdown(id, amount = 1) {
       const countdown = db.getCountdown(id)
       if (!countdown) throw new Error('Countdown not found')
-      const alreadyComplete = countdown.type === 'decreasing'
-        ? countdown.current === 0
-        : countdown.type !== 'looping' && countdown.current === countdown.max
-      if (alreadyComplete) return { countdown, completed: false }
+      if (countdown.current === 0) return { countdown, completed: false }
       const step = Math.max(1, Math.abs(Math.trunc(amount)))
-      const decreasing = countdown.type === 'decreasing'
-      const raw = decreasing ? countdown.current - step : countdown.current + step
-      const completed = decreasing ? raw <= 0 : raw >= countdown.max
-      let current = clampInt(raw, 0, countdown.max)
+      const raw = countdown.current - step
+      const completed = raw <= 0
+      let max = countdown.max
+      let current = Math.max(0, raw)
       let completedCount = countdown.completedCount
       if (completed) {
         completedCount++
-        if (countdown.type === 'looping') current = 0
+        if (countdown.type === 'looping') {
+          current = max
+        } else if (countdown.type === 'increasing') {
+          max++
+          current = max
+        } else if (countdown.type === 'decreasing') {
+          max = Math.max(0, max - 1)
+          current = max
+        }
       }
       sqlite.prepare(`
         UPDATE countdowns
-        SET current = ?, completed_count = ?, updated_at = datetime('now')
+        SET current = ?, max = ?, completed_count = ?, updated_at = datetime('now')
         WHERE id = ?
-      `).run(current, completedCount, id)
+      `).run(current, max, completedCount, id)
       return { countdown: db.getCountdown(id)!, completed }
     },
 
     resetCountdown(id) {
       const countdown = db.getCountdown(id)
       if (!countdown) throw new Error('Countdown not found')
-      const current = countdown.type === 'decreasing' ? countdown.max : 0
+      const current = countdown.max
       sqlite.prepare("UPDATE countdowns SET current = ?, updated_at = datetime('now') WHERE id = ?").run(current, id)
       return db.getCountdown(id)!
     },
@@ -1269,7 +1500,15 @@ export function createDatabase(dbPath: string): Database {
       const sets: string[] = []
       const values: unknown[] = []
       if (updates.label !== undefined) { sets.push('label = ?'); values.push(updates.label) }
-      if (updates.max !== undefined) { sets.push('max = ?'); values.push(Math.max(1, Math.trunc(updates.max))) }
+      if (updates.max !== undefined) {
+        const max = Math.max(1, Math.trunc(updates.max))
+        sets.push('max = ?')
+        values.push(max)
+        if (updates.current === undefined && countdown.current > max) {
+          sets.push('current = ?')
+          values.push(max)
+        }
+      }
       if (updates.current !== undefined) { sets.push('current = ?'); values.push(clampInt(updates.current, 0, updates.max ?? countdown.max)) }
       if (updates.active !== undefined) { sets.push('active = ?'); values.push(updates.active ? 1 : 0) }
       if (sets.length) {
@@ -1282,20 +1521,6 @@ export function createDatabase(dbPath: string): Database {
 
     deleteCountdown(id) {
       sqlite.prepare('DELETE FROM countdowns WHERE id = ?').run(id)
-    },
-
-    addSpotlight(sessionId, { actorType, actorRef, actorName }) {
-      const result = sqlite.prepare(
-        'INSERT INTO spotlight_history (session_id, actor_type, actor_ref, actor_name) VALUES (?, ?, ?, ?)'
-      ).run(sessionId, actorType, actorRef ?? null, actorName)
-      return mapSpotlight(sqlite.prepare('SELECT * FROM spotlight_history WHERE id = ?').get(result.lastInsertRowid) as Record<string, unknown>)
-    },
-
-    listSpotlight(sessionId, limit = 8) {
-      const rows = sqlite.prepare(
-        'SELECT * FROM spotlight_history WHERE session_id = ? ORDER BY id DESC LIMIT ?'
-      ).all(sessionId, Math.max(1, limit)) as Record<string, unknown>[]
-      return rows.map(mapSpotlight)
     },
 
     createWatchItem({ sourceSessionId, kind, label, entityType, entitySlug, threadId }) {
@@ -1319,11 +1544,41 @@ export function createDatabase(dbPath: string): Database {
       sqlite.prepare('UPDATE session_watch_items SET resolved = 1 WHERE id = ?').run(id)
     },
 
-    createSessionReference(sessionId, { referenceType, label, details }) {
-      const result = sqlite.prepare(
-        'INSERT INTO session_references (session_id, reference_type, label, details) VALUES (?, ?, ?, ?)'
-      ).run(sessionId, referenceType, label, details ?? null)
+    createSessionReference(sessionId, { referenceType, label, details, maxHp, maxStress, armorSlots, evasion, thresholdMajor, thresholdSevere, sourceEntitySlug, sourceSceneSlug, statBlock }) {
+      const safeMajor = Math.max(0, Math.trunc(thresholdMajor ?? 0))
+      const safeSevere = Math.max(safeMajor, Math.trunc(thresholdSevere ?? 0))
+      const result = sqlite.prepare(`
+        INSERT INTO session_references (
+          session_id, reference_type, label, details, max_hp, max_stress,
+          armor_slots, evasion, threshold_major, threshold_severe,
+          source_entity_slug, source_scene_slug, stat_block
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `).run(
+        sessionId, referenceType, label, details ?? null,
+        Math.max(0, Math.trunc(maxHp ?? 0)),
+        Math.max(0, Math.trunc(maxStress ?? 0)),
+        Math.max(0, Math.trunc(armorSlots ?? 0)),
+        Math.max(0, Math.trunc(evasion ?? 0)),
+        safeMajor, safeSevere,
+        sourceEntitySlug ?? null, sourceSceneSlug ?? null, statBlock ? JSON.stringify(statBlock) : null,
+      )
       return mapSessionReference(sqlite.prepare('SELECT * FROM session_references WHERE id = ?').get(result.lastInsertRowid) as Record<string, unknown>)
+    },
+
+    importSessionReferences(sessionId, inputs, sceneSlug) {
+      return sqlite.transaction(() => {
+        const existing = sceneSlug
+          ? this.listSessionReferences(sessionId).filter(reference => reference.sourceSceneSlug === sceneSlug)
+          : []
+        const seen = new Map<string, number>()
+        return inputs.map(input => {
+          const key = `${input.referenceType}:${input.sourceEntitySlug}`
+          const index = seen.get(key) ?? 0
+          seen.set(key, index + 1)
+          const previous = existing.filter(reference => reference.referenceType === input.referenceType && reference.sourceEntitySlug === input.sourceEntitySlug)[index]
+          return previous ?? this.createSessionReference(sessionId, input)
+        })
+      })()
     },
 
     listSessionReferences(sessionId) {
@@ -1469,6 +1724,11 @@ export function createDatabase(dbPath: string): Database {
       return rows.map(mapSceneBeat)
     },
 
+    getSceneBeat(id) {
+      const row = sqlite.prepare('SELECT * FROM scene_beats WHERE id = ?').get(id) as Record<string, unknown> | undefined
+      return row ? mapSceneBeat(row) : undefined
+    },
+
     updateSceneBeat(id, updates) {
       const { sets, values } = buildUpdateClause(updates)
       if (sets.length === 0) return
@@ -1588,11 +1848,12 @@ export function createDatabase(dbPath: string): Database {
     upsertSessionRecap(sessionId, updates) {
       const existing = sqlite.prepare('SELECT session_id FROM session_recap WHERE session_id = ?').get(sessionId)
       if (!existing) {
-        sqlite.prepare('INSERT INTO session_recap (session_id, player_recap, state_snapshot, current_step) VALUES (?, ?, ?, ?)').run(
+        sqlite.prepare('INSERT INTO session_recap (session_id, player_recap, state_snapshot, current_step, completed_steps_json) VALUES (?, ?, ?, ?, ?)').run(
           sessionId,
           updates.playerRecap ?? null,
           updates.stateSnapshot ?? null,
           updates.currentStep ?? 'timeline',
+          JSON.stringify(updates.completedSteps ?? []),
         )
       } else {
         const sets: string[] = []
@@ -1600,6 +1861,7 @@ export function createDatabase(dbPath: string): Database {
         if ('playerRecap' in updates) { sets.push('player_recap = ?'); values.push(updates.playerRecap ?? null) }
         if ('stateSnapshot' in updates) { sets.push('state_snapshot = ?'); values.push(updates.stateSnapshot ?? null) }
         if ('currentStep' in updates) { sets.push('current_step = ?'); values.push(updates.currentStep) }
+        if ('completedSteps' in updates) { sets.push('completed_steps_json = ?'); values.push(JSON.stringify(updates.completedSteps ?? [])) }
         if (sets.length > 0) {
           values.push(sessionId)
           sqlite.prepare(`UPDATE session_recap SET ${sets.join(', ')} WHERE session_id = ?`).run(...values)

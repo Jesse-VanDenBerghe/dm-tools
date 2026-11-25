@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { Marked, type TokenizerExtension, type RendererExtension } from 'marked'
+import { markdownTableRenderer } from '~/utils/markdown'
 
 const props = defineProps<{
   text: string
@@ -15,6 +16,8 @@ const ENTITY_COLORS: Record<string, string> = {
   item: 'var(--entity-item)',
   lore: 'var(--entity-lore)',
   scene: 'var(--entity-scene)',
+  adversary: 'var(--entity-adversary)',
+  environment: 'var(--entity-environment)',
 }
 
 const resolvedEntities = ref<Record<string, { entityType: string; slug: string }>>({})
@@ -43,7 +46,7 @@ const wikilinkExtension: TokenizerExtension & RendererExtension = {
   },
 }
 
-const md = new Marked({ breaks: false, gfm: true, extensions: [wikilinkExtension] })
+const md = new Marked({ breaks: false, gfm: true, extensions: [wikilinkExtension], renderer: markdownTableRenderer })
 
 const renderedHtml = computed(() => md.parse(props.text) as string)
 

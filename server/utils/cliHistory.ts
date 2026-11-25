@@ -35,6 +35,20 @@ function extractUserMessage(promptText: string): string {
   return lines[lines.length - 1]?.trim() || promptText
 }
 
+function extractToolResultText(content: unknown): string {
+  if (typeof content === 'string') return content
+  if (!Array.isArray(content)) return ''
+  return content
+    .map(part => {
+      if (typeof part === 'string') return part
+      if (part && typeof part === 'object' && 'text' in part) {
+        return String((part as { text?: unknown }).text ?? '')
+      }
+      return ''
+    })
+    .join('\n')
+}
+
 export async function loadCliHistory(cliSessionId: string): Promise<HistoryMessage[]> {
   const filePath = getSessionFilePath(cliSessionId)
   if (!existsSync(filePath)) return []
@@ -113,19 +127,15 @@ export async function loadCliHistory(cliSessionId: string): Promise<HistoryMessa
       for (const block of contentBlocks) {
         if (block.type === 'tool_result' && pendingProposalToolIds.has(block.tool_use_id as string)) {
           pendingProposalToolIds.delete(block.tool_use_id as string)
-          const resultContent = block.content as Array<Record<string, unknown>> | undefined
-          if (!Array.isArray(resultContent)) continue
-          for (const part of resultContent) {
-            const text = part.text as string || ''
-            const match = /Proposal #(\d+)/.exec(text)
-            if (match) {
-              messages.push({
-                role: 'proposal',
-                content: '',
-                proposalId: Number(match[1]),
-                timestamp: entry.timestamp as string,
-              })
-            }
+          const text = extractToolResultText(block.content)
+          const match = /Proposal #(\d+)/.exec(text)
+          if (match) {
+            messages.push({
+              role: 'proposal',
+              content: '',
+              proposalId: Number(match[1]),
+              timestamp: entry.timestamp as string,
+            })
           }
         }
       }

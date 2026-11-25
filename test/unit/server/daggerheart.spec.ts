@@ -1,6 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import BetterSqlite3 from 'better-sqlite3'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { createDatabase, type Database } from '~/server/utils/db'
-import { resolveDaggerheartDamage } from '~/server/utils/daggerheart'
+import { resolveDaggerheartDamage, syncStressVulnerableCondition } from '~/server/utils/daggerheart'
 
 describe('Daggerheart live-session state', () => {
   let db: Database
@@ -69,55 +73,81 @@ describe('Daggerheart live-session state', () => {
     expect(db.updateFollowUp(followUp.id, { status: 'deferred' }).status).toBe('deferred')
   })
 
-  it('ticks increasing, decreasing, and looping countdowns', () => {
+  it('starts countdowns at their set value and ticks down', () => {
+    const standard = db.createCountdown(sessionId, {
+      label: 'Gate falls',
+      type: 'standard',
+      scope: 'session',
+      max: 4,
+    })
+    expect(standard.current).toBe(4)
+    expect(db.tickCountdown(standard.id, 2).countdown.current).toBe(2)
+    expect(db.tickCountdown(standard.id, 2).completed).toBe(true)
+    expect(db.getCountdown(standard.id)?.current).toBe(0)
+  })
+
+  it('resets looping countdowns and changes increasing and decreasing starting values', () => {
     const increasing = db.createCountdown(sessionId, {
       label: 'Gate falls',
       type: 'increasing',
       scope: 'session',
-      current: 3,
-      max: 4,
+      max: 2,
     })
+    db.tickCountdown(increasing.id)
     expect(db.tickCountdown(increasing.id).completed).toBe(true)
-    expect(db.getCountdown(increasing.id)?.current).toBe(4)
-    expect(db.tickCountdown(increasing.id).completed).toBe(false)
+    expect(db.getCountdown(increasing.id)?.current).toBe(3)
+    expect(db.getCountdown(increasing.id)?.max).toBe(3)
     expect(db.getCountdown(increasing.id)?.completedCount).toBe(1)
 
     const decreasing = db.createCountdown(sessionId, {
       label: 'Air remaining',
       type: 'decreasing',
       scope: 'session',
-      max: 3,
+      max: 2,
     })
-    expect(db.tickCountdown(decreasing.id).countdown.current).toBe(2)
+    db.tickCountdown(decreasing.id)
+    expect(db.tickCountdown(decreasing.id).countdown.current).toBe(1)
+    expect(db.getCountdown(decreasing.id)?.max).toBe(1)
+    expect(db.tickCountdown(decreasing.id).countdown.current).toBe(0)
+    expect(db.getCountdown(decreasing.id)?.max).toBe(0)
 
     const looping = db.createCountdown(sessionId, {
       label: 'Patrol',
       type: 'looping',
       scope: 'campaign',
-      current: 1,
       max: 2,
     })
+    db.tickCountdown(looping.id)
     const loopResult = db.tickCountdown(looping.id)
     expect(loopResult.completed).toBe(true)
-    expect(loopResult.countdown.current).toBe(0)
+    expect(loopResult.countdown.current).toBe(2)
     expect(loopResult.countdown.completedCount).toBe(1)
   })
 
-  it('persists spotlight, watch items, references, and death moves', () => {
-    db.addSpotlight(sessionId, { actorType: 'gm', actorName: 'GM' })
-    expect(db.listSpotlight(sessionId)[0].actorName).toBe('GM')
-
+  it('persists watch items, references, and death moves', () => {
     const watch = db.createWatchItem({ sourceSessionId: sessionId, kind: 'reminder', label: 'Ask about the compass' })
     expect(db.listWatchItems()).toHaveLength(1)
     db.resolveWatchItem(watch.id)
     expect(db.listWatchItems()).toHaveLength(0)
 
     const reference = db.createSessionReference(sessionId, {
-      referenceType: 'environment',
-      label: 'Flooded archive',
-      details: 'Rising water',
+      referenceType: 'adversary',
+      label: 'Marsh Raider',
+      details: 'Hooked Net',
+      maxHp: 8,
+      maxStress: 3,
+      armorSlots: 1,
+      evasion: 11,
+      thresholdMajor: 7,
+      thresholdSevere: 14,
     })
-    expect(db.listSessionReferences(sessionId)[0].id).toBe(reference.id)
+    expect(db.listSessionReferences(sessionId)[0]).toMatchObject({
+      id: reference.id,
+      maxHp: 8,
+      evasion: 11,
+      thresholdMajor: 7,
+      thresholdSevere: 14,
+    })
 
     const death = db.recordDeathMove(sessionId, {
       combatantName: 'Mara',
@@ -129,7 +159,35 @@ describe('Daggerheart live-session state', () => {
 })
 
 describe('resolveDaggerheartDamage', () => {
-  it('uses thresholds, one armor reduction, and converts stress overflow to HP', () => {
+  it('marks 2 HP for Major damage and reduces it by one tier with armor', () => {
+    expect(resolveDaggerheartDamage({
+      damage: 6,
+      thresholdMajor: 6,
+      thresholdSevere: 10,
+    }).hpLoss).toBe(2)
+
+    expect(resolveDaggerheartDamage({
+      damage: 6,
+      thresholdMajor: 6,
+      thresholdSevere: 10,
+      useArmor: true,
+      armorAvailable: true,
+    }).hpLoss).toBe(1)
+  })
+
+  it('honors an explicit tier shortcut when stored thresholds are incomplete', () => {
+    expect(resolveDaggerheartDamage({
+      damage: 1,
+      thresholdMajor: -1,
+      thresholdSevere: 3,
+      tier: 'major',
+    })).toMatchObject({
+      tier: 'major',
+      hpLoss: 2,
+    })
+  })
+
+  it('uses thresholds, one armor reduction, and converts stress overflow to one HP', () => {
     expect(resolveDaggerheartDamage({
       damage: 12,
       thresholdMajor: 6,
@@ -141,7 +199,7 @@ describe('resolveDaggerheartDamage', () => {
       maxStress: 6,
     })).toEqual({
       tier: 'severe',
-      hpLoss: 4,
+      hpLoss: 3,
       stressApplied: 1,
       stressOverflow: 2,
       armorUsed: true,
@@ -156,5 +214,65 @@ describe('resolveDaggerheartDamage', () => {
       useArmor: true,
       armorAvailable: true,
     }).armorUsed).toBe(false)
+  })
+
+  it('marks only 1 HP when any amount of Stress overflows', () => {
+    expect(resolveDaggerheartDamage({
+      damage: 0,
+      thresholdMajor: 6,
+      thresholdSevere: 10,
+      stressDamage: 3,
+      currentStress: 6,
+      maxStress: 6,
+    }).hpLoss).toBe(1)
+  })
+})
+
+describe('syncStressVulnerableCondition', () => {
+  it('adds Vulnerable at full Stress without duplicating conditions', () => {
+    expect(syncStressVulnerableCondition('Hidden', 6, 6)).toBe('Hidden,Vulnerable')
+    expect(syncStressVulnerableCondition('Hidden,Vulnerable', 6, 6)).toBe('Hidden,Vulnerable')
+  })
+
+  it('removes Vulnerable after clearing Stress', () => {
+    expect(syncStressVulnerableCondition('Hidden,Vulnerable', 5, 6)).toBe('Hidden')
+  })
+})
+
+describe('Daggerheart countdown migration', () => {
+  it('converts persisted count-up values to remaining ticks', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'dm-tools-countdown-'))
+    const dbPath = join(dir, 'campaign.db')
+    const legacy = new BetterSqlite3(dbPath)
+    legacy.exec(`
+      CREATE TABLE countdowns (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        session_id INTEGER,
+        scene_slug TEXT,
+        scope TEXT NOT NULL DEFAULT 'session',
+        label TEXT NOT NULL,
+        type TEXT NOT NULL DEFAULT 'standard',
+        current INTEGER NOT NULL DEFAULT 0,
+        max INTEGER NOT NULL DEFAULT 4,
+        create_follow_up INTEGER NOT NULL DEFAULT 0,
+        completed_count INTEGER NOT NULL DEFAULT 0,
+        active INTEGER NOT NULL DEFAULT 1,
+        created_at TEXT NOT NULL DEFAULT (datetime('now')),
+        updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+      );
+      INSERT INTO countdowns (label, type, current, max) VALUES
+        ('Old standard', 'standard', 1, 4),
+        ('Old decreasing', 'decreasing', 2, 4);
+    `)
+    legacy.close()
+
+    const migrated = createDatabase(dbPath)
+    try {
+      expect(migrated.getCountdown(1)?.current).toBe(3)
+      expect(migrated.getCountdown(2)?.current).toBe(2)
+    } finally {
+      migrated.close()
+      rmSync(dir, { recursive: true, force: true })
+    }
   })
 })

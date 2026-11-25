@@ -1,11 +1,18 @@
 <script setup lang="ts">
 import { ArrowLeft, X } from '@lucide/vue'
+import { isEncounterEntityType } from '~/utils/encounter'
 
 const route = useRoute()
 const router = useRouter()
 const api = useApi()
 const entityType = route.params.type as string
+const encounterType = computed(() => isEncounterEntityType(entityType) ? entityType : null)
 const entityColor = useEntityColor(entityType)
+const requestedReturnTo = typeof route.query.returnTo === 'string' ? route.query.returnTo : ''
+const returnTo = requestedReturnTo.startsWith('/') && !requestedReturnTo.startsWith('//')
+  ? requestedReturnTo
+  : ''
+const cancelTarget = returnTo || `/world/${entityType}`
 
 const typeLabels: Record<string, string> = {
   npc: 'NPC',
@@ -15,6 +22,8 @@ const typeLabels: Record<string, string> = {
   lore: 'Lore',
   scene: 'Scene',
   pc: 'PC',
+  adversary: 'Adversary',
+  environment: 'Environment',
 }
 
 interface FieldDef {
@@ -142,10 +151,18 @@ async function create() {
         } else {
           data[field.key] = val
         }
+
       }
     }
 
     if (tags.value.length) data.tags = tags.value
+    if (entityType === 'pc') {
+      data.current_hp = Number(data.max_hp) || 0
+      data.current_stress = 0
+      data.armor_slots_used = 0
+      data.conditions = ''
+      data.current_hope = Number(data.current_hope) || 0
+    }
 
     await api.post('/api/vault/entities', {
       type: entityType,
@@ -153,10 +170,34 @@ async function create() {
       data,
       content: body.value,
     })
-    router.push(`/world/${entityType}/${slug}`)
+    router.push(returnTo || `/world/${entityType}/${slug}`)
   } catch (e: unknown) {
     const err = e as { data?: { statusMessage?: string } }
     error.value = err.data?.statusMessage ?? 'Failed to create'
+    saving.value = false
+  }
+}
+
+async function createEncounter(input: { data: Record<string, unknown>; body: string }) {
+  const name = String(input.data.name ?? '').trim()
+  const slug = slugify(name)
+  if (!slug) {
+    error.value = 'Use at least one letter or number in the name to create a vault slug.'
+    return
+  }
+  saving.value = true
+  error.value = ''
+  try {
+    await api.post('/api/vault/entities', {
+      type: entityType,
+      slug,
+      data: { ...input.data, name, slug },
+      content: input.body,
+    })
+    await router.push(returnTo || `/world/${entityType}/${slug}`)
+  } catch (cause) {
+    error.value = cause instanceof Error ? cause.message : 'Could not create the prepared entry.'
+  } finally {
     saving.value = false
   }
 }
@@ -165,11 +206,15 @@ async function create() {
 <template>
   <div class="new-entity-page">
     <Teleport to="#page-title">
-      <NuxtLink :to="`/world/${entityType}`" class="back-link"><ArrowLeft :size="14" /></NuxtLink>
+      <NuxtLink :to="cancelTarget" class="back-link"><ArrowLeft :size="14" /></NuxtLink>
       <h1 class="topbar-h1" :style="{ color: entityColor.color }">New {{ typeLabels[entityType] ?? entityType }}</h1>
     </Teleport>
 
-    <form class="entity-form" autocomplete="off" @submit.prevent="create">
+    <template v-if="encounterType">
+      <EncounterTemplateForm :entity-type="encounterType" :saving="saving" :submit-label="`Create ${typeLabels[entityType]?.toLowerCase()}`" @submit="createEncounter" @cancel="router.push(cancelTarget)" />
+      <p v-if="error" class="error" role="alert">{{ error }}</p>
+    </template>
+    <form v-else class="entity-form" autocomplete="off" @submit.prevent="create">
       <div class="form-group name-group">
         <input
           id="name"
@@ -254,7 +299,7 @@ async function create() {
         <button type="submit" class="btn-create" :disabled="saving || !name.trim()">
           {{ saving ? 'Creating...' : 'Create' }}
         </button>
-        <NuxtLink :to="`/world/${entityType}`" class="btn-cancel">Cancel</NuxtLink>
+        <NuxtLink :to="cancelTarget" class="btn-cancel">Cancel</NuxtLink>
       </div>
     </form>
   </div>

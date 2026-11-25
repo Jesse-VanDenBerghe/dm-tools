@@ -1,13 +1,10 @@
 <script setup lang="ts">
 const api = useApi()
 
-const { data: settings, refresh: refreshSettings } = await useAsyncData('settings', () =>
-  api.get<{ vault_path?: string; active_campaign_id?: string }>('/api/settings')
-)
-
-const { data: campaigns, refresh: refreshCampaigns } = await useAsyncData('campaigns', () =>
-  api.get<Array<{ id: number; name: string; slug: string; vaultSubPath: string }>>('/api/campaigns')
-)
+const { request: campaignRegistry, refresh: refreshRegistry } = useCampaignRegistry()
+const { data: registry, error: registryError } = await campaignRegistry
+const settings = computed(() => registry.value.settings)
+const campaigns = computed(() => registry.value.campaigns)
 
 const vaultPath = ref(settings.value?.vault_path ?? '')
 const vaultError = ref('')
@@ -18,8 +15,8 @@ async function saveVaultPath() {
   vaultSaved.value = false
   try {
     await api.put('/api/settings', { key: 'vault_path', value: vaultPath.value })
+    await refreshRegistry()
     vaultSaved.value = true
-    refreshSettings()
   } catch (e: unknown) {
     const err = e as { data?: { statusMessage?: string } }
     vaultError.value = err.data?.statusMessage ?? 'Failed to save'
@@ -27,25 +24,41 @@ async function saveVaultPath() {
 }
 
 const newCampaignName = ref('')
+const campaignError = ref('')
+const campaignPending = ref(false)
+
+async function updateCampaigns(action: () => Promise<unknown>) {
+  if (campaignPending.value) return false
+  campaignPending.value = true
+  campaignError.value = ''
+  try {
+    await action()
+    await refreshRegistry()
+    return true
+  } catch (cause) {
+    campaignError.value = cause instanceof Error ? cause.message : 'Could not update campaigns.'
+    return false
+  } finally {
+    campaignPending.value = false
+  }
+}
 
 async function createCampaign() {
   const name = newCampaignName.value.trim()
   if (!name) return
-  await api.post('/api/campaigns', { name })
-  newCampaignName.value = ''
-  refreshCampaigns()
-  refreshSettings()
+  if (await updateCampaigns(() => api.post('/api/campaigns', { name }))) {
+    newCampaignName.value = ''
+  }
 }
 
 async function activateCampaign(id: number) {
-  await api.post(`/api/campaigns/${id}/activate`, {})
-  refreshSettings()
+  if (await updateCampaigns(() => api.post(`/api/campaigns/${id}/activate`, {}))) {
+    reloadNuxtApp({ force: true })
+  }
 }
 
 async function deleteCampaign(id: number) {
-  await api.del(`/api/campaigns/${id}`)
-  refreshCampaigns()
-  refreshSettings()
+  await updateCampaigns(() => api.del(`/api/campaigns/${id}`))
 }
 </script>
 
@@ -73,6 +86,7 @@ async function deleteCampaign(id: number) {
     <section class="settings-section">
       <h2>Campaigns</h2>
       <p class="section-desc">Each campaign maps to a sub-folder in your vault.</p>
+      <p v-if="campaignError || registryError" class="error" role="alert">{{ campaignError || registryError?.message }}</p>
 
       <div v-if="!settings?.vault_path" class="hint">
         Set your vault path above before creating campaigns.
@@ -85,7 +99,7 @@ async function deleteCampaign(id: number) {
             placeholder="Campaign name"
             @keydown.enter="createCampaign"
           />
-          <button @click="createCampaign">Create</button>
+          <button :disabled="campaignPending" @click="createCampaign">Create</button>
         </div>
 
         <div class="campaign-list">
@@ -103,12 +117,13 @@ async function deleteCampaign(id: number) {
               <button
                 v-if="String(c.id) !== settings?.active_campaign_id"
                 class="btn-activate"
+                :disabled="campaignPending"
                 @click="activateCampaign(c.id)"
               >
                 Activate
               </button>
               <span v-else class="active-badge">Active</span>
-              <button class="btn-delete" @click="deleteCampaign(c.id)">Delete</button>
+              <button class="btn-delete" :disabled="campaignPending" @click="deleteCampaign(c.id)">Delete</button>
             </div>
           </div>
           <div v-if="!campaigns?.length" class="empty-state">

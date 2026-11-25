@@ -31,7 +31,7 @@ export interface AiDatabase {
   touchConversation(id: number): void
   deleteConversation(id: number): void
 
-  createProposal(input: { conversationId: number; entityType: string; slug: string; changes: string; reasoning: string; attachImage?: string }): AiProposal
+  createProposal(input: { conversationId: number | null; entityType: string; slug: string; changes: string; reasoning: string; attachImage?: string }): AiProposal
   getProposal(id: number): AiProposal | undefined
   listProposals(filters?: { status?: string; conversationId?: number }): AiProposal[]
   resolveProposal(id: number, status: 'accepted' | 'partial' | 'rejected', resolvedChanges: string): void

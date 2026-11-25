@@ -7,9 +7,15 @@ const { data: session } = await useAsyncData(`session-${sessionId}`, () =>
   api.get<Record<string, unknown>>(`/api/sessions/${sessionId}`)
 )
 
-const { step, steps, goToStep, loadRecap } = useRecap(sessionId)
+const { step, steps, completedSteps, goToStep, completeStep, loadRecap } = useRecap(sessionId)
 
 onMounted(() => loadRecap())
+
+async function completeAndContinue() {
+  await completeStep(step.value)
+  const next = steps[steps.indexOf(step.value) + 1]
+  if (next) goToStep(next)
+}
 </script>
 
 <template>
@@ -24,14 +30,14 @@ onMounted(() => loadRecap())
       </div>
     </Teleport>
 
-    <RecapStepNav :current-step="step" :steps="steps" @navigate="goToStep($event as any)" />
+    <RecapStepNav :current-step="step" :steps="steps" :completed-steps="completedSteps" @navigate="goToStep($event as any)" />
 
     <div class="recap-content">
       <RecapTimelineStep v-if="step === 'timeline'" :session-id="sessionId" />
       <RecapFollowUpInbox v-if="step === 'followups'" :session-id="sessionId" />
       <RecapSummaryStep v-if="step === 'summary'" :session-id="sessionId" />
       <RecapThreadsStep v-if="step === 'threads'" :session-id="sessionId" />
-      <RecapWorldStep v-if="step === 'world'" :session-id="sessionId" />
+      <RecapWorldStep v-if="step === 'world'" :session-id="sessionId" :completed-steps="completedSteps" />
     </div>
 
     <div class="recap-footer">
@@ -46,10 +52,16 @@ onMounted(() => loadRecap())
       <button
         v-if="step !== 'world'"
         class="nav-btn primary"
-        @click="goToStep(steps[steps.indexOf(step) + 1] as any)"
+        @click="completeAndContinue"
       >
-        Next: {{ steps[steps.indexOf(step) + 1] }} &gt;
+        Complete &amp; next: {{ steps[steps.indexOf(step) + 1] }} &gt;
       </button>
+      <button
+        v-else
+        class="nav-btn primary"
+        :disabled="completedSteps.includes('world')"
+        @click="completeStep('world')"
+      >{{ completedSteps.includes('world') ? 'World step complete' : 'Mark world step complete' }}</button>
     </div>
   </div>
 </template>

@@ -1,0 +1,46 @@
+import { readFileSync } from 'node:fs'
+import { compileScript, parse } from '@vue/compiler-sfc'
+import * as Vue from 'vue'
+import * as icons from '@lucide/vue'
+import ts from 'typescript'
+import * as marked from 'marked'
+import * as entities from '~/types/entities'
+import { markdownTableRenderer } from '~/utils/markdown'
+import * as encounter from '~/utils/encounter'
+import * as daggerheart from '~/types/daggerheart'
+import * as damage from '~/utils/daggerheart'
+import * as encounterActions from '~/utils/encounterActions'
+
+export function compileComponent(path: string, bindings: Record<string, unknown>): Vue.Component {
+  const { descriptor } = parse(readFileSync(path, 'utf8'))
+  const compiled = compileScript(descriptor, { id: path, inlineTemplate: true })
+  const js = ts.transpileModule(compiled.content, {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+  }).outputText
+  const globals = {
+    ref: Vue.ref, computed: Vue.computed, inject: Vue.inject, onMounted: Vue.onMounted,
+    onUnmounted: Vue.onUnmounted, nextTick: Vue.nextTick, watch: Vue.watch,
+    reactive: Vue.reactive, useId: Vue.useId,
+    ...bindings,
+  }
+  const module = { exports: {} }
+  const modules: Record<string, unknown> = {
+    vue: Vue,
+    '@lucide/vue': icons,
+    marked,
+    '~/types/entities': entities,
+    '~/utils/markdown': { markdownTableRenderer },
+    '~/utils/encounter': encounter,
+    '~/types/daggerheart': daggerheart,
+    '~/utils/daggerheart': damage,
+    '~/utils/encounterActions': encounterActions,
+  }
+  const load = (name: string) => {
+    if (name === '~/components/DamageSeverityPicker.vue') return compileComponent('components/DamageSeverityPicker.vue', {})
+    if (!(name in modules)) throw new Error(`Unexpected component import: ${name}`)
+    return modules[name]
+  }
+  return new Function('require', 'module', 'exports', ...Object.keys(globals), `${js}\nreturn module.exports.default`)(
+    load, module, module.exports, ...Object.values(globals),
+  )
+}

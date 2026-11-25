@@ -133,6 +133,37 @@ describe('cliHistory', () => {
     }))
   })
 
+  it('extracts proposal messages from string tool results', async () => {
+    vi.mocked(readFile).mockResolvedValue(jsonl(
+      {
+        type: 'assistant',
+        timestamp: '2026-06-17T09:01:00Z',
+        message: {
+          role: 'assistant',
+          content: [
+            { type: 'tool_use', id: 'tool_456', name: 'mcp__dm-tools__propose_entity_update', input: { entityType: 'lore', slug: 'the-mood' } },
+          ],
+        },
+      },
+      {
+        type: 'user',
+        timestamp: '2026-06-17T09:01:01Z',
+        message: {
+          role: 'user',
+          content: [
+            { type: 'tool_result', tool_use_id: 'tool_456', content: 'Proposal #8 created for lore/the-mood. The DM will review your changes in the UI.' },
+          ],
+        },
+      },
+    ))
+
+    const messages = await loadCliHistory('test-session')
+    expect(messages[1]).toEqual(expect.objectContaining({
+      role: 'proposal',
+      proposalId: 8,
+    }))
+  })
+
   it('returns empty for non-existent session file', async () => {
     const { existsSync } = await import('fs')
     vi.mocked(existsSync).mockReturnValue(false)

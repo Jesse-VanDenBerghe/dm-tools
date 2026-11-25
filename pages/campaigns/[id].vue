@@ -3,6 +3,7 @@ import { ArrowLeft, Save, RotateCcw } from '@lucide/vue'
 
 const route = useRoute()
 const api = useApi()
+const { refresh: refreshRegistry } = useCampaignRegistry()
 const id = Number(route.params.id)
 
 interface CampaignDetail {
@@ -32,6 +33,8 @@ const ENTITY_LABELS: Record<string, string> = {
   item: 'Items',
   lore: 'Lore',
   scene: 'Scenes',
+  adversary: 'Adversaries',
+  environment: 'Environments',
   session: 'Sessions',
 }
 
@@ -67,7 +70,7 @@ async function save() {
       vaultSubPath: vaultSubPath.value.trim(),
       entityPaths: entityPaths.value,
     })
-    await refresh()
+    await Promise.all([refresh(), refreshRegistry()])
     saved.value = true
   } catch (e: unknown) {
     const err = e as { data?: { statusMessage?: string } }

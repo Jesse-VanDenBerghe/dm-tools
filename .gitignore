@@ -27,6 +27,7 @@ data/
 Thumbs.db
 
 # Tool config
+.claude/
 .superpowers/
 .playwright-mcp/
 docs/superpowers/

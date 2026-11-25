@@ -13,7 +13,7 @@ export default defineEventHandler(async (event) => {
   }
 
   const proposal = db.ai.createProposal({
-    conversationId: conversationId ?? null,
+    conversationId: conversationId ?? getActiveSession(campaign.slug)?.conversationId ?? null,
     entityType,
     slug,
     changes: typeof changes === 'string' ? changes : JSON.stringify(changes),

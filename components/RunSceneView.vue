@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Search, XCircle, X } from '@lucide/vue'
+import { XCircle, X } from '@lucide/vue'
 import type { SceneBeat, SceneBeatOutcome, SceneOutcome, SessionBeatUsage } from '~/server/utils/db'
 
 import type { VaultScene, ResolvedEntity } from '~/types/entities'
@@ -20,7 +20,6 @@ const emit = defineEmits<{
   'beat-unused': [beatId: number]
   deactivate: [outcome: string]
   cancel: []
-  search: []
 }>()
 
 const showDeactivateDialog = ref(false)
@@ -146,10 +145,7 @@ function handleBeatUse(beatId: number, outcomeId?: number, customOutcome?: strin
 
     <!-- Bottom bar -->
     <div class="scene-bottom">
-      <button class="search-btn" @click="emit('search')">
-        <Search :size="14" />
-        Search Entities
-      </button>
+      <span />
       <button class="cancel-btn" @click="emit('cancel')">
         <X :size="14" />
         Cancel
@@ -241,20 +237,6 @@ function handleBeatUse(beatId: number, outcomeId?: number, customOutcome?: strin
   height: 1px;
   background: linear-gradient(90deg, rgba(208, 152, 92, 0.25), transparent 80%);
 }
-
-.search-btn {
-  background: none;
-  border: none;
-  color: var(--text-muted);
-  font-size: 12px;
-  padding: 6px 8px;
-  cursor: pointer;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  transition: color var(--transition-fast);
-}
-.search-btn:hover { color: var(--accent); }
 
 .deactivate-btn {
   background: none;

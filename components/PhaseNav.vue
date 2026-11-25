@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ChevronRight } from '@lucide/vue'
+import type { Session } from '~/server/utils/db'
 
 const props = defineProps<{
   sessionId: number
@@ -8,58 +8,58 @@ const props = defineProps<{
 
 const api = useApi()
 const router = useRouter()
+const { data: cachedSession } = useNuxtData<Session>(`session-${props.sessionId}`)
+const busy = ref(false)
+const error = ref('')
+const returningToPrep = ref(false)
 
-const phases = ['prep', 'run', 'recap', 'finished'] as const
+const phaseLabel = computed(() => props.currentPhase === 'ready' ? 'Prep complete' : props.currentPhase)
+const nextAction = computed(() => {
+  if (props.currentPhase === 'prep' || props.currentPhase === 'ready') return { label: 'Start session', phase: 'run' }
+  if (props.currentPhase === 'run') return { label: 'Begin recap', phase: 'recap' }
+  return null
+})
 
-const startError = ref('')
-
-async function goToPhase(phase: string) {
-  if (phase === props.currentPhase) return
-  startError.value = ''
-  if (phase === 'run') {
-    try {
-      await api.post(`/api/sessions/${props.sessionId}/start`, {})
-    } catch (e: unknown) {
-      startError.value = (e as { statusMessage?: string }).statusMessage ?? 'Could not start session'
-      return
+async function advance() {
+  const action = nextAction.value
+  if (!action || busy.value || returningToPrep.value) return
+  busy.value = true
+  error.value = ''
+  try {
+    if (action.phase === 'run') {
+      cachedSession.value = await api.post<Session>(`/api/sessions/${props.sessionId}/start`, {})
+    } else {
+      cachedSession.value = await api.put<Session>(`/api/sessions/${props.sessionId}`, { phase: action.phase })
     }
-  } else {
-    await api.put(`/api/sessions/${props.sessionId}`, { phase })
+
+    await router.push(`/sessions/${props.sessionId}/${action.phase}`)
+  } catch (cause) {
+    error.value = cause instanceof Error ? cause.message : 'Could not advance the session'
+  } finally {
+    busy.value = false
   }
-  router.push(`/sessions/${props.sessionId}/${phase}`)
+}
+
+async function returnedToPrep() {
+  returningToPrep.value = false
+  await router.push(`/sessions/${props.sessionId}/prep`)
 }
 </script>
 
 <template>
-  <div class="phase-nav">
-    <template v-for="(phase, i) in phases" :key="phase">
-      <ChevronRight v-if="i > 0" :size="12" class="phase-sep" />
-      <button
-        class="phase-tab"
-        :class="{ active: phase === currentPhase || (phase === 'prep' && currentPhase === 'ready') }"
-        @click="goToPhase(phase)"
-      >
-        {{ phase.charAt(0).toUpperCase() + phase.slice(1) }}
-      </button>
-    </template>
+  <div class="phase-control">
+    <span class="phase-label">{{ phaseLabel }}</span>
+    <button v-if="currentPhase === 'run'" :disabled="busy || returningToPrep" @click="returningToPrep = true">Back to prep</button>
+    <button v-if="nextAction" :disabled="busy || returningToPrep" @click="advance">{{ busy ? 'Working…' : nextAction.label }}</button>
+    <span v-if="error" class="phase-error">{{ error }}</span>
+    <ReturnToPrepDialog v-if="returningToPrep" :session-id="sessionId" @cancel="returningToPrep = false" @returned="returnedToPrep" />
   </div>
-  <span v-if="startError" class="start-error">{{ startError }}</span>
 </template>
 
 <style scoped>
-.phase-nav { display: flex; align-items: center; gap: 4px; }
-.phase-tab {
-  font-size: 9px; font-weight: 600; color: var(--text-muted);
-  text-transform: uppercase; letter-spacing: 1.5px;
-  background: none; border: none; cursor: pointer; padding: 4px 10px;
-  border-radius: var(--radius-sm);
-  transition: color var(--transition-fast), background var(--transition-fast);
-}
-.phase-tab:hover { color: var(--text-primary); background: var(--bg-hover); }
-.phase-tab.active {
-  color: var(--bg-primary); background: var(--accent);
-  cursor: default;
-}
-.phase-sep { color: var(--text-muted); flex-shrink: 0; }
-.start-error { font-size: 11px; color: var(--red); margin-left: 8px; }
+.phase-control { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.phase-label { color: var(--text-muted); font-size: 9px; font-weight: 600; text-transform: uppercase; letter-spacing: 1.5px; }
+button { padding: 4px 9px; border: 1px solid var(--accent-border); background: var(--accent-bg); color: var(--accent); font-size: 9px; }
+button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.phase-error { max-width: 220px; color: var(--red); font-size: 9px; }
 </style>

@@ -1,0 +1,75 @@
+:is(.wikilink-body, .markdown-body) .markdown-table {
+  max-width: 100%;
+  margin: 14px 0;
+  overflow-x: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--bg-secondary);
+}
+
+:is(.wikilink-body, .markdown-body) .markdown-table:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
+:is(.wikilink-body, .markdown-body) .markdown-table table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: inherit;
+  line-height: 1.6;
+}
+
+:is(.wikilink-body, .markdown-body) .markdown-table th,
+:is(.wikilink-body, .markdown-body) .markdown-table td {
+  min-width: 7rem;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--border);
+  vertical-align: top;
+  text-align: left;
+}
+
+:is(.wikilink-body, .markdown-body) .markdown-table th {
+  background: var(--bg-tertiary);
+  color: var(--accent);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+}
+
+:is(.wikilink-body, .markdown-body) .markdown-table td {
+  color: var(--text-secondary);
+  overflow-wrap: break-word;
+}
+
+:is(.wikilink-body, .markdown-body) .markdown-table [align="center"] {
+  text-align: center;
+}
+
+:is(.wikilink-body, .markdown-body) .markdown-table [align="right"] {
+  text-align: right;
+}
+
+:is(.wikilink-body, .markdown-body) .markdown-table td:first-child {
+  color: var(--text-primary);
+  font-weight: 500;
+}
+
+:is(.wikilink-body, .markdown-body) .markdown-table tbody tr:nth-child(even) {
+  background: var(--bg-primary);
+}
+
+:is(.wikilink-body, .markdown-body) .markdown-table tbody tr:hover {
+  background: var(--accent-bg);
+}
+
+:is(.wikilink-body, .markdown-body) .markdown-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+@media (max-width: 600px) {
+  :is(.wikilink-body, .markdown-body) .markdown-table th,
+  :is(.wikilink-body, .markdown-body) .markdown-table td {
+    padding: 8px 10px;
+  }
+}

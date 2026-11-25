@@ -108,13 +108,14 @@ describe('Database', () => {
   describe('combatants table', () => {
     it('adds combatants to a session', () => {
       const session = db.createSession({ vaultSessionSlug: 'session-001', phase: 'run' })
-      db.addCombatant(session.id, { name: 'Goblin', maxHp: 30, currentHp: 30, isPlayer: false })
+      db.addCombatant(session.id, { name: 'Goblin', maxHp: 30, currentHp: 30, notes: 'Smoke Bomb', isPlayer: false })
       db.addCombatant(session.id, { name: 'Fighter', maxHp: 52, currentHp: 52, maxStress: 6, armorSlots: 3, isPlayer: true })
 
       const combatants = db.getCombatants(session.id)
       expect(combatants).toHaveLength(2)
       expect(combatants[0].name).toBe('Fighter')
       expect(combatants[1].name).toBe('Goblin')
+      expect(combatants[1].notes).toBe('Smoke Bomb')
       expect(combatants[0].maxStress).toBe(6)
       expect(combatants[0].armorSlots).toBe(3)
     })
@@ -271,6 +272,27 @@ describe('Database', () => {
       expect(events).toHaveLength(2)
       expect(events[0].eventType).toBe('npc_met')
       expect(events[1].eventType).toBe('note')
+    })
+
+    it('inserts timeline events before the selected event and keeps later additions at the end', () => {
+      const session = db.createSession({ vaultSessionSlug: 'session-001', phase: 'run' })
+      db.addTimelineEvent(session.id, { eventType: 'note', content: 'First' })
+      const second = db.addTimelineEvent(session.id, { eventType: 'note', content: 'Second' })
+      db.addTimelineEvent(session.id, { eventType: 'free_note', content: 'Missed moment', insertBeforeEventId: second.id })
+      db.addTimelineEvent(session.id, { eventType: 'note', content: 'Last' })
+
+      expect(db.getTimelineEvents(session.id).map(event => event.content)).toEqual(['First', 'Missed moment', 'Second', 'Last'])
+    })
+
+    it('reorders timeline events by the supplied IDs', () => {
+      const session = db.createSession({ vaultSessionSlug: 'session-001', phase: 'run' })
+      const first = db.addTimelineEvent(session.id, { eventType: 'note', content: 'First' })
+      const second = db.addTimelineEvent(session.id, { eventType: 'note', content: 'Second' })
+      const third = db.addTimelineEvent(session.id, { eventType: 'note', content: 'Third' })
+
+      db.reorderTimelineEvents(session.id, [third.id, first.id, second.id])
+
+      expect(db.getTimelineEvents(session.id).map(event => event.content)).toEqual(['Third', 'First', 'Second'])
     })
   })
 
@@ -889,12 +911,17 @@ describe('Database', () => {
   describe('session_recap table', () => {
     it('upserts and retrieves a recap', () => {
       const session = db.createSession({ vaultSessionSlug: 's1', phase: 'recap' })
-      db.upsertSessionRecap(session.id, { playerRecap: 'The party ventured forth...', currentStep: 'summary' })
+      db.upsertSessionRecap(session.id, {
+        playerRecap: 'The party ventured forth...',
+        currentStep: 'summary',
+        completedSteps: ['timeline', 'followups'],
+      })
       const recap = db.getSessionRecap(session.id)
       expect(recap).toBeDefined()
       expect(recap!.playerRecap).toBe('The party ventured forth...')
       expect(recap!.stateSnapshot).toBeNull()
       expect(recap!.currentStep).toBe('summary')
+      expect(recap!.completedSteps).toEqual(['timeline', 'followups'])
     })
 
     it('updates existing recap without overwriting other fields', () => {

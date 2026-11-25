@@ -1,14 +1,5 @@
 <script setup lang="ts">
-import { Users, MapPin, Shield, Sword, ScrollText } from '@lucide/vue'
-import type { FunctionalComponent } from 'vue'
-
-const ENTITY_TYPE_ICONS: Record<string, FunctionalComponent> = {
-  npc: Users,
-  location: MapPin,
-  faction: Shield,
-  item: Sword,
-  lore: ScrollText,
-}
+import { ENTITY_TYPE_ICONS } from '~/types/entities'
 
 const ENTITY_ACTIONS: Record<string, string[]> = {
   npc: ['Introduced', 'Gave Quest', 'Betrayed', 'Allied', 'Killed', 'Down (0 HP)'],
@@ -16,6 +7,8 @@ const ENTITY_ACTIONS: Record<string, string[]> = {
   item: ['Given', 'Found', 'Lost', 'Kept', 'Destroyed'],
   lore: ['Revealed', 'Mentioned'],
   faction: ['Encountered', 'Allied', 'Opposed'],
+  adversary: ['Encountered', 'Defeated', 'Escaped'],
+  environment: ['Entered', 'Triggered', 'Resolved'],
 }
 
 const props = defineProps<{

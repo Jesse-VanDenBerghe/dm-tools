@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { X, Search } from '@lucide/vue'
+import { X } from '@lucide/vue'
+import type { EntitySearchResult } from '~/types/entities'
 import { SCENE_TYPE_COLORS } from '~/types/entities'
 
 interface SceneItem {
@@ -24,9 +25,8 @@ const emit = defineEmits<{
   pull: [sceneSlug: string, role: 'target' | 'backup']
 }>()
 
-type Tab = 'browse' | 'search' | 'suggested'
+type Tab = 'browse' | 'suggested'
 const activeTab = ref<Tab>('browse')
-const searchQuery = ref('')
 const api = useApi()
 
 const allScenes = ref<SceneItem[]>([])
@@ -42,30 +42,6 @@ watch(() => props.visible, async (v) => {
     }
   }
 }, { immediate: true })
-
-const availableScenes = computed(() => {
-  return allScenes.value.filter(s => {
-    if (props.existingSlugs.has(s.slug)) return false
-    const status = String(s.data.status ?? '')
-    return status !== 'retired' && status !== 'draft'
-  })
-})
-
-const filteredBrowse = computed(() => {
-  const q = searchQuery.value.toLowerCase().trim()
-  if (!q || activeTab.value !== 'search') return availableScenes.value
-  return availableScenes.value.filter(s => {
-    const name = String(s.data.name ?? s.slug).toLowerCase()
-    const hook = String(s.data.hook ?? '').toLowerCase()
-    return name.includes(q) || hook.includes(q)
-  })
-})
-
-const displayedScenes = computed<SceneItem[]>(() => {
-  if (activeTab.value === 'browse') return availableScenes.value
-  if (activeTab.value === 'search') return filteredBrowse.value
-  return []
-})
 
 // Suggested tab data
 const suggestedFromThreads = computed(() => {
@@ -98,6 +74,10 @@ function handlePull(slug: string, role: 'target' | 'backup') {
   emit('pull', slug, role)
 }
 
+function pullTarget(entity: EntitySearchResult) {
+  handlePull(entity.slug, 'target')
+}
+
 function handleOverlayClick(e: MouseEvent) {
   if (e.target === e.currentTarget) emit('close')
 }
@@ -128,7 +108,6 @@ onUnmounted(() => {
           <!-- Tabs -->
           <div class="tab-bar">
             <button class="tab-btn" :class="{ active: activeTab === 'browse' }" @click="activeTab = 'browse'">Browse</button>
-            <button class="tab-btn" :class="{ active: activeTab === 'search' }" @click="activeTab = 'search'">Search</button>
             <button class="tab-btn" :class="{ active: activeTab === 'suggested' }" @click="activeTab = 'suggested'">
               Suggested
               <span v-if="(suggestedFromThreads.length + suggestedCarryover.length) > 0" class="tab-count">
@@ -137,44 +116,24 @@ onUnmounted(() => {
             </button>
           </div>
 
-          <!-- Search input (search tab) -->
-          <div v-if="activeTab === 'search'" class="search-row">
-            <Search :size="14" class="search-icon" />
-            <input
-              v-model="searchQuery"
-              class="search-input"
-              placeholder="Search scenes..."
-              autofocus
-            />
-          </div>
-
           <!-- Scene list -->
           <div class="scene-list">
             <div v-if="loadingScenes" class="list-empty">Loading scenes...</div>
 
-            <!-- Browse / Search tabs -->
-            <template v-if="activeTab === 'browse' || activeTab === 'search'">
-              <div v-if="!loadingScenes && displayedScenes.length === 0" class="list-empty">
-                No scenes available
-              </div>
-              <div v-for="s in displayedScenes" :key="s.slug" class="scene-row">
-                <div class="scene-row-info">
-                  <span
-                    v-if="s.data.sceneType"
-                    class="type-badge"
-                    :style="{ color: typeColor(String(s.data.sceneType)), background: typeColor(String(s.data.sceneType)) + '22' }"
-                  >
-                    {{ s.data.sceneType }}
-                  </span>
-                  <span class="scene-row-name">{{ s.data.name ?? s.slug }}</span>
-                </div>
-                <div v-if="s.data.hook" class="scene-row-hook">{{ s.data.hook }}</div>
-                <div class="scene-row-actions">
-                  <button class="pull-btn target" @click="handlePull(s.slug, 'target')">Target</button>
-                  <button class="pull-btn backup" @click="handlePull(s.slug, 'backup')">Backup</button>
-                </div>
-              </div>
-            </template>
+            <EntitySearch
+              v-if="activeTab === 'browse'"
+              :entity-types="['scene']"
+              :excluded-slugs="[...existingSlugs]"
+              :excluded-statuses="['retired', 'draft']"
+              placeholder="Search or browse scenes…"
+              selection-hint="add"
+              @select="pullTarget"
+              @close="emit('close')"
+            >
+              <template #actions="{ entity }">
+                <button class="pull-btn backup" @click="handlePull(entity.slug, 'backup')">Backup</button>
+              </template>
+            </EntitySearch>
 
             <!-- Suggested tab -->
             <template v-if="activeTab === 'suggested'">
@@ -342,30 +301,12 @@ onUnmounted(() => {
   color: var(--accent);
 }
 
-.search-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 10px 16px;
-  border-bottom: 1px solid var(--border);
-  flex-shrink: 0;
-}
-.search-icon { color: var(--text-muted); flex-shrink: 0; }
-.search-input {
-  flex: 1;
-  background: none;
-  border: none;
-  outline: none;
-  color: var(--text-primary);
-  font-size: 13px;
-}
-.search-input::placeholder { color: var(--text-muted); }
-
 .scene-list {
   flex: 1;
   overflow-y: auto;
-  padding: 8px 0;
+  min-height: 0;
 }
+.scene-list > :deep(.entity-search) { height: 100%; }
 
 .list-empty {
   text-align: center;

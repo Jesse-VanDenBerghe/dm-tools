@@ -20,6 +20,11 @@ export default defineEventHandler(async (event) => {
   const timelineEvent = db.addTimelineEvent(id, {
     eventType: 'scene_closed',
     content,
+    sceneSlug: currentSlug,
+    metadata: {
+      outcome: typeof outcome === 'string' ? outcome : '',
+      sceneName: sceneName ?? currentSlug,
+    },
   })
 
   return { activeSceneSlug: null, timelineEvent }

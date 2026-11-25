@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Play, Search, Check } from '@lucide/vue'
+import { Play, Check } from '@lucide/vue'
 import type { SessionFlowBlock } from '~/server/utils/db'
 
 import type { VaultScene } from '~/types/entities'
@@ -23,7 +23,6 @@ const emit = defineEmits<{
   'activate-scene': [sceneSlug: string, sceneName: string]
   'entity-action': [payload: { eventType: string; content: string; entityRef: string }]
   'open-scene': [sceneSlug: string]
-  'search': []
 }>()
 
 function sceneName(slug: string): string {
@@ -51,9 +50,6 @@ const nextSceneIndex = computed(() => {
   <div class="sceneless-view">
     <div class="flow-header">
       <span class="flow-title">Session Flow</span>
-      <button class="search-btn" @click="emit('search')">
-        <Search :size="13" /> Search Entities
-      </button>
     </div>
 
     <div v-if="flowBlocks.length === 0" class="flow-empty">
@@ -156,21 +152,6 @@ const nextSceneIndex = computed(() => {
   font-size: 16px;
   color: var(--accent);
 }
-.search-btn {
-  background: none;
-  border: none;
-  color: var(--text-muted);
-  font-size: 12px;
-  padding: 5px 12px;
-  border-radius: var(--radius-sm);
-  cursor: pointer;
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  transition: color var(--transition-fast);
-}
-.search-btn:hover { color: var(--accent); }
-
 .flow-empty {
   color: var(--text-muted);
   font-size: 13px;

@@ -7,5 +7,5 @@ export default defineEventHandler((event) => {
   const session = db.getSession(id)
   if (!session) throw createError({ statusCode: 404, statusMessage: 'Session not found' })
 
-  return db.getSessionRecap(id) ?? { sessionId: id, playerRecap: null, stateSnapshot: null, currentStep: 'timeline' }
+  return db.getSessionRecap(id) ?? { sessionId: id, playerRecap: null, stateSnapshot: null, currentStep: 'timeline', completedSteps: [] }
 })
