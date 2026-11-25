@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { Plus, Search } from '@lucide/vue'
 import { isEncounterEntityType } from '~/utils/encounter'
+import { SCENE_TYPE_COLORS } from '~/types/entities'
+import type { TokenCrop } from '~/server/utils/db'
 import { stripBackground } from '~/utils/tokenCrop'
 import { tokenInitials } from '~/utils/tokenInitials'
 
@@ -75,7 +77,7 @@ function getSubtitle(data: Record<string, unknown>): string {
   return parts.join(' · ')
 }
 
-const isArtType = entityType === 'adversary' || entityType === 'npc'
+const isArtType = entityType === 'adversary' || entityType === 'npc' || entityType === 'scene'
 
 const rosterEl = ref<HTMLElement | null>(null)
 const strip = ref({ w: 0, h: 0 })
@@ -91,19 +93,34 @@ onMounted(() => {
 })
 onBeforeUnmount(() => ro?.disconnect())
 
-function artStyle(slug: string) {
-  const t = tokens.value[slug]
+type Row = { slug: string; image?: string | null }
+// scenes carry a plain image and no token crop; the others use the token image
+function artImage(e: Row): { url: string; crop: TokenCrop | null } | null {
+  if (entityType === 'scene') return e.image ? { url: e.image, crop: null } : null
+  return tokens.value[e.slug] ?? null
+}
+
+function artStyle(e: Row) {
+  const t = artImage(e)
   if (!t?.url) return {}
-  const bg = strip.value.w && strip.value.h ? stripBackground(t.crop, strip.value.w, strip.value.h) : { backgroundSize: 'cover', backgroundPosition: 'center 25%' }
+  const pos = entityType === 'scene' ? 'center' : 'center 25%'
+  const bg = strip.value.w && strip.value.h ? stripBackground(t.crop, strip.value.w, strip.value.h, pos) : { backgroundSize: 'cover', backgroundPosition: pos }
   return { backgroundImage: `url("${t.url}")`, ...bg }
 }
 
+function chipStyle(data: Record<string, unknown>) {
+  const c = entityType === 'scene' ? SCENE_TYPE_COLORS[String(data.sceneType)] : undefined
+  return c ? { color: c, borderColor: `color-mix(in srgb, ${c} 40%, transparent)` } : {}
+}
+
 function artChip(data: Record<string, unknown>): string {
+  if (entityType === 'scene') return data.sceneType ? capitalize(String(data.sceneType)) : ''
   if (entityType === 'adversary') return data.role ? String(data.role) : ''
   return data.combatRole ? `NPC · ${data.combatRole}` : ''
 }
 
 function artMeta(data: Record<string, unknown>): string {
+  if (entityType === 'scene') return data.status ? capitalize(String(data.status)) : ''
   const parts = entityType === 'adversary'
     ? [data.tier !== undefined && `Tier ${data.tier}`, data.difficulty !== undefined && `Difficulty ${data.difficulty}`, data.maxHp !== undefined && `${data.maxHp} HP`]
     : [data.location, data.disposition]
@@ -158,19 +175,16 @@ function getExcerpt(body?: string): string {
         :key="e.slug"
         :to="`/world/${entityType}/${e.slug}`"
         class="roster-entry"
-        :class="{ 'has-thumb': entityType === 'scene', 'art-entry': isArtType }"
+        :class="{ 'art-entry': isArtType }"
       >
-        <div v-if="entityType === 'scene'" class="roster-thumb">
-          <img v-if="e.image" :src="e.image" alt="" loading="lazy" />
-        </div>
         <template v-if="isArtType">
-          <div class="art-strip" :class="{ 'no-art': !tokens[e.slug]?.url }" :style="artStyle(e.slug)">
-            <span v-if="!tokens[e.slug]?.url" class="art-initials">{{ tokenInitials(String(e.data.name ?? e.slug)) }}</span>
+          <div class="art-strip" :class="{ 'no-art': !artImage(e)?.url }" :style="artStyle(e)">
+            <span v-if="!artImage(e)?.url" class="art-initials">{{ tokenInitials(String(e.data.name ?? e.slug)) }}</span>
           </div>
           <div class="art-text">
             <div class="art-top">
               <span class="art-name">{{ e.data.name }}</span>
-              <span v-if="artChip(e.data)" class="art-chip" :class="{ 'art-chip-accent': entityType === 'npc' }">{{ artChip(e.data) }}</span>
+              <span v-if="artChip(e.data)" class="art-chip" :class="{ 'art-chip-accent': entityType === 'npc' }" :style="chipStyle(e.data)">{{ artChip(e.data) }}</span>
             </div>
             <div v-if="artMeta(e.data)" class="art-meta">{{ artMeta(e.data) }}</div>
             <div v-if="getExcerpt(e.body)" class="art-excerpt">{{ getExcerpt(e.body) }}</div>
@@ -244,13 +258,6 @@ function getExcerpt(body?: string): string {
 .art-meta { font-size: 12px; color: var(--accent); }
 .art-excerpt { font-size: 12px; color: var(--text-secondary); display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .roster-body { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.roster-entry.has-thumb { flex-direction: row; align-items: center; gap: 16px; }
-.roster-thumb {
-  flex: 0 0 clamp(96px, 12vw, 160px); aspect-ratio: 16 / 9;
-  border-radius: var(--radius-sm, 4px); overflow: hidden;
-  background: linear-gradient(135deg, rgba(208, 152, 92, 0.12), transparent);
-}
-.roster-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
 
 .roster-top {
   display: flex; align-items: baseline; gap: 10px;

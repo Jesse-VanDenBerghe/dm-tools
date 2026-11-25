@@ -43,6 +43,9 @@ describe('stripBackground', () => {
   it('null crop is cover high', () => {
     expect(stripBackground(null, 400, 100)).toEqual({ backgroundSize: 'cover', backgroundPosition: 'center 25%' })
   })
+  it('null crop honours a custom position', () => {
+    expect(stripBackground(null, 400, 100, 'center').backgroundPosition).toBe('center')
+  })
   it('centred crop puts the centre at 30%/50% of the strip', () => {
     const r = stripBackground(c(0.5, 0.5, 2, 1), 100, 100)
     // imgH = 266.7, imgW = 266.7; left = 30 - 133.3, top = 50 - 133.3
