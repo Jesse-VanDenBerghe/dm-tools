@@ -272,6 +272,7 @@ export interface Database {
   setTableReveal(sessionId: number, reveal: TableReveal): void
   clearTableReveal(sessionId: number): void
   getTableImageCrop(type: TableImageOwnerType, ref: string): TokenCrop | null
+  listTokenImages(type: 'pc_token' | 'adversary_token'): Array<{ ref: string; filename: string; crop: TokenCrop | null }>
   setTableImageCrop(type: TableImageOwnerType, ref: string, crop: TokenCrop | null): void
   listSceneImages(sceneSlug: string): SceneImage[]
   addSceneImage(sceneSlug: string, filename: string): number
@@ -1655,6 +1656,11 @@ export function createDatabase(dbPath: string): Database {
     getTableImageCrop(type, ref) {
       const row = sqlite.prepare('SELECT crop_json FROM table_images WHERE owner_type = ? AND owner_ref = ?').get(type, ref) as { crop_json: string | null } | undefined
       try { return row?.crop_json ? JSON.parse(row.crop_json) as TokenCrop : null } catch { return null } // a corrupt row must not break table state
+    },
+
+    listTokenImages(type) {
+      return (sqlite.prepare('SELECT owner_ref, filename, crop_json FROM table_images WHERE owner_type = ?').all(type) as Array<{ owner_ref: string; filename: string; crop_json: string | null }>)
+        .map(r => ({ ref: r.owner_ref, filename: r.filename, crop: db.getTableImageCrop(type, r.owner_ref) }))
     },
 
     setTableImageCrop(type, ref, crop) {

@@ -35,6 +35,7 @@ describe('encounter library pages', () => {
     }), { data })
     return {
       useApi: () => api,
+      useTokenImages: () => ({ images: ref({}), refresh: vi.fn() }),
       useRoute: () => ({ params: { type, slug: 'raider' }, query: {} }),
       useRouter: () => ({ push }),
       useEntityColor: () => computed(() => ({ color: 'red', bg: 'navy' })),

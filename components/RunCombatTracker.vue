@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { Plus, Swords, ArrowRight, X } from '@lucide/vue'
 import type { Combatant, CombatState } from '~/server/utils/db'
+import type { TokenImage } from '~/server/utils/tableTokens'
 import { combatantLabel } from '~/utils/combatLabel'
 import { canTarget as canTargetPair } from '~/utils/combatTarget'
 import type { AdversaryInput, DeathMoveType, SessionReference } from '~/types/daggerheart'
@@ -13,7 +14,7 @@ const props = defineProps<{
   combatants: Combatant[]
   preparedAdversaries?: SessionReference[]
   profiles?: CombatProfile[]
-  tokenImages?: Record<number, { url: string }>
+  tokenImages?: Record<number, TokenImage>
 }>()
 const emit = defineEmits<{
   'start-combat': []
@@ -118,7 +119,7 @@ watch(() => targeting.value?.currentHp, hp => {
           <div class="combatant-list">
             <CombatantCard
               v-for="c in group.combatants" :key="c.id" :combatant="c" :label="label(c)"
-              :selected="selected?.id === c.id" :targetable="canTarget(c)" :targeting="targetingId === c.id"
+              :image="tokenImages?.[c.id] ?? null" :selected="selected?.id === c.id" :targetable="canTarget(c)" :targeting="targetingId === c.id"
               @select="select(c)" @act-against="beginTargeting(c)"
               @drag-start="startDrag(c, $event)" @drag-end="draggingId = null"
               @drag-over="dragOver(c, $event)" @drop="drop(c, $event)"

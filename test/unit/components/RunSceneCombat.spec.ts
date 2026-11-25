@@ -96,6 +96,7 @@ describe('starting scene combat during Run', () => {
       useBeats: () => ({ beats: ref([]), beatOutcomes: ref({}), sceneOutcomes: ref([]), beatUsage: ref([]), refresh: refreshBeats, markUsed }),
       useSessionFlow: () => ({ blocks: ref([]), refresh: vi.fn() }),
       usePartyRoster: () => ({ pcs: ref([]), refresh: vi.fn() }),
+      useTokenImages: () => ({ images: ref({}), refresh: vi.fn() }),
       useState: () => ref(0),
       useArtReveal: () => ({ reveal: ref(null), refresh: vi.fn(), show: vi.fn(), hide: vi.fn() }),
       provide: vi.fn(),

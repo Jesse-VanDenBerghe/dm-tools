@@ -25,3 +25,7 @@ export function removeSceneImage(db: Database, campaignSlug: string, sceneSlug: 
   if (deleted) { try { unlinkSync(join(tableImagesDir(campaignSlug), deleted)) } catch { /* already gone */ } }
   return deleted
 }
+
+export function tokenOwnerType(v: unknown): 'pc_token' | 'adversary_token' | null {
+  return v === 'pc_token' || v === 'adversary_token' ? v : null
+}

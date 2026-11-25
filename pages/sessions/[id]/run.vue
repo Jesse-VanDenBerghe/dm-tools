@@ -151,6 +151,7 @@ const { beats, beatOutcomes, sceneOutcomes, beatUsage, markUsed, unmarkUsed, ref
 const { blocks: flowBlocks, refresh: refreshFlow } = useSessionFlow(sessionId)
 
 const { pcs: partyPcs, refresh: refreshParty } = usePartyRoster()
+const { images: pcTokens } = useTokenImages('pc_token')
 const { state: assistState, refresh: refreshAssist, act: assistAction } = useDaggerheartAssist(sessionId)
 const preparedAdversaries = computed(() => {
   const distinct = new Map<string, SessionReference>()
@@ -509,8 +510,9 @@ function pcExperiences(pc: { data: Record<string, unknown> }): string[] {
         class="pc-slot"
         @click="slideOver.open('pc', pc.slug)"
       >
+        <TokenAvatar v-if="pcTokens[pc.slug]" :image="pcTokens[pc.slug]" :size="32" side="pc" />
         <img
-          v-if="pcImageUrl(pc)"
+          v-else-if="pcImageUrl(pc)"
           :src="pcImageUrl(pc)!"
           :alt="String(pc.data.name ?? pc.slug)"
           class="pc-avatar"

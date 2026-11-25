@@ -57,6 +57,7 @@ const worldNavItems: Array<{ label: string; to: string; icon: FunctionalComponen
   { label: 'Lore', to: '/world/lore', icon: ScrollText },
 ]
 
+const { images: pcTokens } = useTokenImages('pc_token')
 const { data: partyPcs, refresh: refreshParty } = await useAsyncData('sidebar-party', () =>
   api.get<Array<{ data: Record<string, unknown>; slug: string }>>('/api/vault/entities?type=pc'),
   { default: () => [] }
@@ -133,7 +134,9 @@ watch(() => settings.value.active_campaign_id, (id) => {
             :to="`/world/pc/${pc.slug}`"
             class="sidebar-item sidebar-item--nested"
           >
-            <UserRound :size="16" class="sidebar-icon" :style="{ color: 'var(--entity-pc)' }" />
+            <TokenAvatar :image="pcTokens[pc.slug]" :size="20" side="pc">
+              <UserRound :size="16" class="sidebar-icon" :style="{ color: 'var(--entity-pc)' }" />
+            </TokenAvatar>
             <span class="sidebar-label">
               {{ pc.data.name ?? pc.slug }}
               <span v-if="pc.data.class" class="pc-class">{{ pc.data.class }}</span>

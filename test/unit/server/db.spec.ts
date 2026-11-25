@@ -1063,6 +1063,16 @@ describe('Database', () => {
       expect(db.getTableImageCrop('adversary_token', 'whelp')).toBeNull()
     })
 
+    it('lists the token pictures and crops of one owner type', () => {
+      const crop = { x: 0.5, y: 0.5, zoom: 2, aspect: 1 }
+      db.setTableImage('adversary_token', 'whelp', 'a.png')
+      db.setTableImage('adversary_token', 'imp', 'b.png')
+      db.setTableImageCrop('adversary_token', 'imp', crop)
+      db.setTableImage('pc_token', 'mira', 'm.png')
+      const list = db.listTokenImages('adversary_token').sort((a, b) => a.ref.localeCompare(b.ref))
+      expect(list).toEqual([{ ref: 'imp', filename: 'b.png', crop }, { ref: 'whelp', filename: 'a.png', crop: null }])
+    })
+
     it('sets, replaces and clears', () => {
       expect(db.getTableImage('session', 'a')).toBeNull()
       expect(db.setTableImage('session', 'a', 'one.png')).toBeNull()

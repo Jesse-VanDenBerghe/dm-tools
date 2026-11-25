@@ -1,11 +1,13 @@
 <script setup lang="ts">
 import { computed, onUnmounted, ref, watch } from 'vue'
 import type { Combatant } from '~/server/utils/db'
+import type { TokenImage } from '~/server/utils/tableTokens'
 import type { DeathMoveType } from '~/types/daggerheart'
 
 const props = defineProps<{
   combatant: Combatant
   label: string
+  image?: TokenImage | null
   selected?: boolean
   targetable?: boolean
   targeting?: boolean
@@ -110,6 +112,7 @@ function dragEnd() {
     @drop="emit('drop', $event)"
   >
     <header class="card-header">
+      <TokenAvatar v-if="image" :image="image" :size="28" :side="combatant.isPlayer ? 'pc' : 'adversary'" />
       <button
         type="button"
         class="combatant-select"

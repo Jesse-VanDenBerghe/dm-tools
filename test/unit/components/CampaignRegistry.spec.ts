@@ -91,6 +91,7 @@ describe('shared campaign selection', () => {
     vi.stubGlobal('useAsyncData', asyncData)
     const bindings = {
       useApi: () => api,
+      useTokenImages: () => ({ images: ref({}), refresh: vi.fn() }),
       useCampaignRegistry,
       useState: (_key: string, initial: () => unknown) => ref(initial()),
       useAsyncData: asyncData,
