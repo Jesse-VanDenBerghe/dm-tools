@@ -28,7 +28,7 @@ const inspectedAction = ref<EncounterActionRecord | null>(null)
 let profileLoadId = 0
 
 const { events, addEvent, refresh: refreshTimeline } = useTimeline(sessionId, { notify: true })
-const { state: combatState, combatants, startCombat, endCombat, addCombatant, addPrepared, updateCombatant, removeCombatant, refresh: refreshCombat, ensureState, updateTokens, setPosition } = useCombat(sessionId)
+const { state: combatState, combatants, startCombat, endCombat, addCombatant, addPrepared, updateCombatant, removeCombatant, refresh: refreshCombat, ensureState, updateTokens, setPosition, tokenImages } = useCombat(sessionId)
 const { activeSceneSlug, sceneData, linkedEntities, activateScene, deactivateScene, refresh: refreshScene } = useActiveScene(sessionId)
 const attackAttacker = computed(() => combatants.value.find(c => c.id === attackPair.value?.attackerId))
 const attackTarget = computed(() => combatants.value.find(c => c.id === attackPair.value?.targetId))
@@ -248,11 +248,12 @@ let clockInterval: ReturnType<typeof setInterval> | null = null
 let timelineRefreshInterval: ReturnType<typeof setInterval> | null = null
 let timelineRefreshing = false
 
-async function refreshLiveTimeline() {
+async function refreshLiveTimeline(e?: Event) {
   if (timelineRefreshing || document.visibilityState === 'hidden') return
   timelineRefreshing = true
   try {
-    await Promise.all([refreshTimeline(), refreshBeats()])
+    // Coming back to the tab also reloads combat, so a crop edited in another tab shows up.
+    await Promise.all([refreshTimeline(), refreshBeats(), ...(e?.type === 'visibilitychange' ? [refreshCombat()] : [])])
   } catch (cause) {
     runError.value = cause instanceof Error ? cause.message : 'Could not refresh live-session updates.'
   } finally {
@@ -604,6 +605,7 @@ function pcExperiences(pc: { data: Record<string, unknown> }): string[] {
             :image="combatImage"
             :combatants="combatants"
             :selected-id="selectedCombatantId"
+            :token-images="tokenImages"
             @select="id => selectedCombatantId = id"
             @attack="handleAttack"
             @move="(id: number, x: number, y: number) => moveToken(id, x, y)"

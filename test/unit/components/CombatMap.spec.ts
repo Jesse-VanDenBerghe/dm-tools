@@ -109,6 +109,35 @@ describe('CombatMap', () => {
     wrapper.unmount()
   })
 
+  it('shows a token picture instead of initials, keeps the side ring, and a defeated one keeps its cross', async () => {
+    const list: Combatant[] = [
+      { ...base, id: 1, name: 'Mira', isPlayer: true, mapX: 0.25, mapY: 0.5 },
+      { ...base, id: 3, name: 'Dead', isPlayer: false, currentHp: 0, mapX: 0.5, mapY: 0.5 },
+    ]
+    const tokenImages = { 1: { url: '/api/table/images/a.png', crop: null }, 3: { url: '/api/table/images/b.png', crop: null } }
+    const wrapper = mount(CombatMap, { props: { image: '/x.png', combatants: list, tokenImages } })
+    await loaded(wrapper)
+    const mira = wrapper.get('[data-token="1"]')
+    expect(mira.attributes('style')).toContain('a.png')
+    expect(mira.text()).toBe('')
+    expect(mira.classes()).toEqual(expect.arrayContaining(['pic', 'pc']))
+    expect(mira.attributes('aria-label')).toBe('Mira')
+    expect(wrapper.get('[data-token="3"]').classes()).toEqual(expect.arrayContaining(['down', 'pic', 'adversary']))
+    const zoomed = mount(CombatMap, { props: { image: '/x.png', combatants: list, tokenImages: { 1: { url: '/a.png', crop: { x: 0.5, y: 0.5, zoom: 2, aspect: 1 } } } } })
+    await loaded(zoomed)
+    expect(zoomed.get('[data-token="1"]').attributes('style')).toContain('background-size: 200% 200%')
+    const el = wrapper.get('[data-token="1"]').element
+    el.getBoundingClientRect = () => ({ left: 0, top: 0, width: 52, height: 52, right: 52, bottom: 52, x: 0, y: 0, toJSON: () => ({}) })
+    el.dispatchEvent(pointer('pointerdown', 20, 20))
+    el.dispatchEvent(pointer('pointermove', 80, 80))
+    await wrapper.vm.$nextTick()
+    expect(wrapper.get('.ghost.pic').attributes('style')).toContain('a.png')
+    const noPic = mount(CombatMap, { props: { image: '/x.png', combatants: list, tokenImages: { 3: tokenImages[3] } } })
+    await loaded(noPic)
+    expect(noPic.get('[data-token="1"]').text()).toBe('MI')
+    expect(noPic.get('[data-token="1"]').attributes('style')).toBeUndefined()
+  })
+
   describe('from the map', () => {
     const map: Combatant[] = [
       { ...base, id: 1, name: 'Mira', isPlayer: true, mapX: 0.25, mapY: 0.5 },

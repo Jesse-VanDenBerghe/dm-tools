@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { RotateCcw } from '@lucide/vue'
 import type { TokenCrop } from '~/server/utils/db'
-import { clampCrop, cropToBackground, panCrop } from '~/utils/tokenCrop'
+import { clampCrop, panCrop, tokenBackground } from '~/utils/tokenCrop'
 
 const props = defineProps<{ ownerType: string; ownerRef: string }>()
 
@@ -14,7 +14,7 @@ const error = ref('')
 const aspectKnown = ref(false)
 const url = computed(() => filename.value ? `/api/table/images/${filename.value}` : '')
 const current = computed<TokenCrop>(() => crop.value ?? { x: 0.5, y: 0.5, zoom: 1, aspect: aspect.value })
-const bg = computed(() => ({ backgroundImage: `url(${url.value})`, ...cropToBackground(crop.value) }))
+const bg = computed(() => tokenBackground({ url: url.value, crop: crop.value }))
 
 // Whole image at the crop's scale (disc = FRAME px), centred so the crop centre sits on the frame centre; shown dimmed around the disc.
 const ghost = computed(() => {

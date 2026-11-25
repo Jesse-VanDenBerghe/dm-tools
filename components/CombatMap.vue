@@ -2,10 +2,15 @@
 import type { Combatant } from '~/server/utils/db'
 import { combatantLabel } from '~/utils/combatLabel'
 import { tokenInitials } from '~/utils/tokenInitials'
+import { tokenBackground } from '~/utils/tokenCrop'
+import type { TokenImage } from '~/server/utils/tableTokens'
 import { canTarget, isDown } from '~/utils/combatTarget'
 import { hitToken, insideRect, isTap, pointToFraction } from '~/utils/mapPoint'
 
-const props = defineProps<{ image: string; combatants: Combatant[]; selectedId?: number | null }>()
+const props = defineProps<{ image: string; combatants: Combatant[]; selectedId?: number | null; tokenImages?: Record<number, TokenImage> }>()
+
+// Picture disc: the image as background (the side colour stays as the ring via .pic); undefined without an image.
+const picOf = (c: Combatant) => props.tokenImages?.[c.id]
 const emit = defineEmits<{
   move: [id: number, x: number, y: number]
   unplace: [id: number]
@@ -96,7 +101,8 @@ function lost(event: PointerEvent) {
         <button
           type="button"
           class="token"
-          :class="[c.isPlayer ? 'pc' : 'adversary', { down: isDown(c), dragging: drag?.id === c.id, selected: selectedId === c.id }]"
+          :class="[c.isPlayer ? 'pc' : 'adversary', { pic: !!picOf(c), down: isDown(c), dragging: drag?.id === c.id, selected: selectedId === c.id }]"
+          :style="tokenBackground(picOf(c))"
           :aria-label="label(c)"
           :title="label(c)"
           :data-token="c.id"
@@ -105,7 +111,7 @@ function lost(event: PointerEvent) {
           @pointerup="end(c, $event)"
           @pointercancel="lost"
           @lostpointercapture="lost"
-        >{{ tokenInitials(label(c)) }}</button>
+        >{{ picOf(c) ? '' : tokenInitials(label(c)) }}</button>
         <span class="bar hp"><i :style="{ width: pct(c.currentHp, c.maxHp) }" /></span>
         <span class="bar stress"><i :style="{ width: pct(c.currentStress, c.maxStress) }" /></span>
       </span>
@@ -120,7 +126,8 @@ function lost(event: PointerEvent) {
         <button
           type="button"
           class="token"
-          :class="[c.isPlayer ? 'pc' : 'adversary', { down: isDown(c), dragging: drag?.id === c.id, selected: selectedId === c.id }]"
+          :class="[c.isPlayer ? 'pc' : 'adversary', { pic: !!picOf(c), down: isDown(c), dragging: drag?.id === c.id, selected: selectedId === c.id }]"
+          :style="tokenBackground(picOf(c))"
           :aria-label="label(c)"
           :title="label(c)"
           :data-token="c.id"
@@ -129,12 +136,12 @@ function lost(event: PointerEvent) {
           @pointerup="end(c, $event)"
           @pointercancel="lost"
           @lostpointercapture="lost"
-        >{{ tokenInitials(label(c)) }}</button>
+        >{{ picOf(c) ? '' : tokenInitials(label(c)) }}</button>
         <span class="bar hp"><i :style="{ width: pct(c.currentHp, c.maxHp) }" /></span>
         <span class="bar stress"><i :style="{ width: pct(c.currentStress, c.maxStress) }" /></span>
       </span>
     </div>
-    <div v-if="drag && dragged && !isDown(dragged)" class="token ghost" :class="dragged.isPlayer ? 'pc' : 'adversary'" :style="{ left: `${drag.x - drag.ox}px`, top: `${drag.y - drag.oy}px` }">{{ tokenInitials(label(dragged)) }}</div>
+    <div v-if="drag && dragged && !isDown(dragged)" class="token ghost" :class="[dragged.isPlayer ? 'pc' : 'adversary', { pic: !!picOf(dragged) }]" :style="{ ...tokenBackground(picOf(dragged)), left: `${drag.x - drag.ox}px`, top: `${drag.y - drag.oy}px` }">{{ picOf(dragged) ? '' : tokenInitials(label(dragged)) }}</div>
   </div>
 </template>
 
@@ -153,6 +160,11 @@ function lost(event: PointerEvent) {
 }
 .token.pc { background: var(--accent); }
 .token.adversary { background: var(--red); }
+.token.pic { padding: 0; border-width: 3px; background-color: #0d0d12; }
+.token.pic.pc { border-color: var(--accent); }
+.token.pic.adversary { border-color: var(--red); }
+.token.down.pic { opacity: 1; }
+.token.down.pic::before { content: ''; position: absolute; inset: 0; background: rgba(0, 0, 0, 0.45); } /* darkens the picture only; the ✕ (::after) stays white */
 .token-wrap { display: flex; flex-direction: column; align-items: center; gap: 2px; width: 52px; }
 .token-wrap.in-map { position: absolute; transform: translate(-50%, -26px); }
 .token-wrap.dim { opacity: 0.35; }

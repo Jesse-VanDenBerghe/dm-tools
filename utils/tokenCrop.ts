@@ -1,4 +1,5 @@
 import type { TokenCrop } from '~/server/utils/db'
+import type { TokenImage } from '~/server/utils/tableTokens'
 
 /** Image size as multiples of the disc diameter: zoom 1 makes the short side exactly fill the disc. */
 function scale(c: TokenCrop) {
@@ -21,6 +22,11 @@ export function cropToBackground(crop: TokenCrop | null): { backgroundSize: stri
     backgroundSize: `${kx * 100}% ${ky * 100}%`,
     backgroundPosition: `${pos(x, kx)}% ${pos(y, ky)}%`,
   }
+}
+
+/** Inline style for a picture disc: the quoted url, no-repeat and the crop. {} without an image. */
+export function tokenBackground(image: TokenImage | null | undefined): Record<string, string> {
+  return image ? { backgroundImage: `url("${image.url}")`, backgroundRepeat: 'no-repeat', ...cropToBackground(image.crop) } : {}
 }
 
 /**

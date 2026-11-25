@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { clampCrop, cropToBackground, panCrop } from '~/utils/tokenCrop'
+import { clampCrop, cropToBackground, panCrop, tokenBackground } from '~/utils/tokenCrop'
 
 const c = (x: number, y: number, zoom: number, aspect: number) => ({ x, y, zoom, aspect })
 
@@ -25,5 +25,15 @@ describe('tokenCrop', () => {
     expect(p.x).toBeCloseTo(0.4)
     expect(p.y).toBe(0.5)
     expect(panCrop(c(0.5, 0.5, 2, 1), -10000, 10000, 200)).toEqual(c(0.75, 0.25, 2, 1))
+  })
+})
+
+describe('tokenBackground', () => {
+  it('is empty without an image', () => {
+    expect(tokenBackground(null)).toEqual({})
+  })
+  it('quotes the url and adds the crop', () => {
+    expect(tokenBackground({ url: '/a.png', crop: null })).toEqual({ backgroundImage: 'url("/a.png")', backgroundRepeat: 'no-repeat', backgroundSize: 'cover', backgroundPosition: 'center' })
+    expect(tokenBackground({ url: '/a.png', crop: { x: 0.5, y: 0.5, zoom: 2, aspect: 1 } }).backgroundSize).toBe('200% 200%')
   })
 })

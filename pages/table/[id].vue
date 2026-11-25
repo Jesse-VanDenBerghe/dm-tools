@@ -64,7 +64,7 @@ onBeforeUnmount(() => { es?.close(); clearTimeout(timer) })
           <template v-if="ratio">
             <span v-for="t in data.map.tokens" :key="t.id" class="token" :class="[t.side, { down: t.down }]"
               :style="{ left: `${t.x * 100}%`, top: `${t.y * 100}%` }">
-              <span class="disc">{{ tokenInitials(t.label) }}</span>
+              <span class="disc" :class="{ pic: t.image }" :style="tokenBackground(t.image)">{{ t.image ? '' : tokenInitials(t.label) }}</span>
               <span class="name">{{ t.label }}</span>
             </span>
           </template>
@@ -114,6 +114,9 @@ onBeforeUnmount(() => { es?.close(); clearTimeout(timer) })
 .name { position: absolute; top: 100%; left: 50%; transform: translateX(-50%); margin-top: .2vw; white-space: nowrap; font-size: 1.2vw; color: #e8e4dc; text-shadow: 0 0 .5vw #000, 0 0 .2vw #000; }
 .token.pc .disc { background: #c9a15a; }
 .token.adversary .disc { background: #c85060; color: #fff; }
+.disc.pic { background-color: #0d0d12; border-width: .3vw; }
+.token.pc .disc.pic { border-color: #c9a15a; }
+.token.adversary .disc.pic { border-color: #c85060; }
 .token.down .disc { filter: grayscale(1) brightness(.6); }
 .token.down::after { content: '✕'; position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 3.4vw; font-weight: 700; color: #fff; text-shadow: 0 0 .5vw #000, 0 0 .2vw #000; }
 @media (prefers-reduced-motion: reduce) { .layer, .layer.show, .vignette, .pip, .token, .disc, .mapbox, .map-enter-active, .map-leave-active { transition: none; } }
