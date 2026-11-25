@@ -103,6 +103,8 @@ export interface EnvironmentFrontmatter extends Record<string, unknown> {
 export interface SceneAdversaryAttachment {
   slug: string
   count: number
+  /** Absent means a library adversary; 'npc' reads the stat block from the NPC note. */
+  type?: 'npc'
 }
 
 export interface SceneEncounterAttachments {
@@ -121,6 +123,7 @@ export interface SessionReferenceInput {
   thresholdMajor?: number
   thresholdSevere?: number
   sourceEntitySlug?: string | null
+  sourceType?: 'adversary' | 'npc' | null
   sourceSceneSlug?: string | null
   statBlock?: Record<string, unknown> | null
 }
@@ -149,6 +152,7 @@ export interface SessionReference {
   thresholdMajor: number
   thresholdSevere: number
   sourceEntitySlug: string | null
+  sourceType?: 'adversary' | 'npc'
   sourceSceneSlug: string | null
   statBlock: Record<string, unknown> | null
   createdAt: string

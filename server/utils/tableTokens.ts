@@ -14,11 +14,11 @@ export interface TableToken {
 
 export interface TokenImage { url: string; crop: TokenCrop | null }
 
-// The entity's token picture: adversary_token for adversaries, pc_token for players. Older PCs have only pcSlug.
+// The entity's token picture: adversary_token for adversaries, npc_token for NPC sources, pc_token for players. Older PCs have only pcSlug.
 export function tokenImage(db: Database, c: Combatant): TokenImage | null {
   const slug = c.sourceSlug ?? (c.isPlayer ? c.pcSlug : null)
   if (!slug) return null
-  const type: TableImageOwnerType = c.isPlayer ? 'pc_token' : 'adversary_token'
+  const type: TableImageOwnerType = c.isPlayer ? 'pc_token' : c.sourceType === 'npc' ? 'npc_token' : 'adversary_token'
   const file = db.getTableImage(type, slug)
   return file ? { url: `/api/table/images/${file}`, crop: db.getTableImageCrop(type, slug) } : null
 }

@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { ArrowLeft, ExternalLink, Trash2, ImagePlus, Loader2 } from '@lucide/vue'
-import { ENCOUNTER_STAT_FIELDS, isEncounterEntityType } from '~/utils/encounter'
+import { ArrowLeft, ExternalLink, Trash2, ImagePlus, Loader2, Swords } from '@lucide/vue'
+import { ENCOUNTER_STAT_FIELDS, NPC_STAT_FIELDS, isEncounterEntityType, npcStatBlock } from '~/utils/encounter'
 
 const route = useRoute()
 const router = useRouter()
@@ -61,6 +61,8 @@ const pcStatFields = new Set([
   'agility', 'strength', 'finesse', 'instinct', 'presence', 'knowledge',
 ])
 const hiddenFields = new Set(['name', 'slug', 'status', 'tags', 'image', ...Object.values(subtitleFields).flat(), ...(entityType === 'pc' ? pcStatFields : []), ...(encounterType.value ? ENCOUNTER_STAT_FIELDS : [])])
+const npcStats = computed(() => entityType === 'npc' && entity.value ? npcStatBlock({ ...entity.value.data, slug }) : null)
+const editingNpcStats = ref(false)
 const editingTemplate = ref(false)
 const savingTemplate = ref(false)
 const templateError = ref('')
@@ -69,10 +71,17 @@ async function saveTemplate(input: { data: Record<string, unknown>; body: string
   savingTemplate.value = true
   templateError.value = ''
   try {
-    await api.put(`/api/vault/${entityType}/${encodeURIComponent(slug)}`, { data: input.data, content: input.body })
+    if (entityType === 'npc') {
+      // Only the stat fields go in, `role` as `combatRole`; the NPC's own fields and body stay as they are.
+      const stats = Object.fromEntries(Object.entries(input.data).filter(([key]) => NPC_STAT_FIELDS.has(key) && key !== 'role'))
+      await api.put(`/api/vault/npc/${encodeURIComponent(slug)}`, { data: { ...stats, combatRole: input.data.role } })
+    } else {
+      await api.put(`/api/vault/${entityType}/${encodeURIComponent(slug)}`, { data: input.data, content: input.body })
+    }
     await refreshEntity()
     if (entityError.value) throw entityError.value
     editingTemplate.value = false
+    editingNpcStats.value = false
   } catch (cause) {
     templateError.value = cause instanceof Error ? cause.message : 'Could not save the prepared entry.'
   } finally {
@@ -99,7 +108,7 @@ function hasWikilink(value: unknown): boolean {
 function getMetadataFields(): Array<{ key: string; value: string }> {
   if (!entity.value) return []
   return Object.entries(entity.value.data)
-    .filter(([key]) => !hiddenFields.has(key))
+    .filter(([key]) => !hiddenFields.has(key) && !(npcStats.value && NPC_STAT_FIELDS.has(key)))
     .filter(([, value]) => value != null && value !== '')
     .filter(([, value]) => !hasWikilink(value))
     .map(([key, value]) => ({
@@ -167,6 +176,7 @@ async function confirmDelete() {
     <div v-if="entity" class="entity-content">
       <div class="page-actions">
         <button v-if="encounterType && !editingTemplate" class="btn-action" @click="editingTemplate = true">Edit stat block</button>
+        <button v-if="entityType === 'npc' && !editingNpcStats" class="btn-action" @click="editingNpcStats = true"><Swords :size="13" /> {{ npcStats ? 'Edit stat block' : 'Add stat block' }}</button>
         <button v-if="!entity.data.image" class="btn-action" @click="triggerImageUpload" :disabled="uploading">
           <Loader2 v-if="uploading" :size="13" class="action-spinner" />
           <ImagePlus v-else :size="13" />
@@ -186,6 +196,10 @@ async function confirmDelete() {
 
       <template v-if="editingTemplate && encounterType">
         <EncounterTemplateForm :entity-type="encounterType" :initial-data="entity.data" :initial-body="entity.body" :saving="savingTemplate" submit-label="Save stat block" @submit="saveTemplate" @cancel="editingTemplate = false" />
+        <p v-if="templateError" class="template-error" role="alert">{{ templateError }}</p>
+      </template>
+      <template v-else-if="editingNpcStats">
+        <EncounterTemplateForm entity-type="adversary" lock-name :initial-data="npcStats ?? { name: entity.data.name }" :saving="savingTemplate" submit-label="Save stat block" @submit="saveTemplate" @cancel="editingNpcStats = false" />
         <p v-if="templateError" class="template-error" role="alert">{{ templateError }}</p>
       </template>
       <template v-else>
@@ -209,6 +223,7 @@ async function confirmDelete() {
         @updated="onPcUpdated"
       />
       <EncounterStatBlock v-if="encounterType" :entity-type="encounterType" :data="entity.data" />
+      <EncounterStatBlock v-if="npcStats" entity-type="adversary" :data="npcStats" />
 
       <div v-if="tokenOwner" class="token-image">
         <div class="section-header">Art</div>

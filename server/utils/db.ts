@@ -59,6 +59,7 @@ export interface Combatant {
   thresholdSevere: number
   pcSlug: string | null
   sourceSlug: string | null
+  sourceType?: 'adversary' | 'npc'
   currentHope: number
   mapX: number | null
   mapY: number | null
@@ -223,7 +224,7 @@ export interface Database {
   updateVaultSlug(id: number, slug: string): void
   listSessions(): Session[]
 
-  addCombatant(sessionId: number, input: { name: string; maxHp: number; currentHp: number; maxStress?: number; currentStress?: number; armorSlots?: number; armorSlotsUsed?: number; conditions?: string; notes?: string; isPlayer: boolean; evasion?: number; thresholdMajor?: number; thresholdSevere?: number; pcSlug?: string; sourceSlug?: string; currentHope?: number; statBlock?: Record<string, unknown>; features?: string }): Combatant
+  addCombatant(sessionId: number, input: { name: string; maxHp: number; currentHp: number; maxStress?: number; currentStress?: number; armorSlots?: number; armorSlotsUsed?: number; conditions?: string; notes?: string; isPlayer: boolean; evasion?: number; thresholdMajor?: number; thresholdSevere?: number; pcSlug?: string; sourceSlug?: string; sourceType?: 'adversary' | 'npc'; currentHope?: number; statBlock?: Record<string, unknown>; features?: string }): Combatant
   getCombatants(sessionId: number): Combatant[]
   getCombatant(id: number): Combatant | undefined
   getActivePcCombatant(pcSlug: string): Combatant | undefined
@@ -423,6 +424,7 @@ export function createDatabase(dbPath: string): Database {
   try { sqlite.exec('ALTER TABLE combatants ADD COLUMN threshold_severe INTEGER NOT NULL DEFAULT 0') } catch {}
   try { sqlite.exec('ALTER TABLE combatants ADD COLUMN pc_slug TEXT') } catch {}
   try { sqlite.exec('ALTER TABLE combatants ADD COLUMN source_slug TEXT') } catch {}
+  try { sqlite.exec('ALTER TABLE combatants ADD COLUMN source_type TEXT') } catch {}
   try { sqlite.exec("ALTER TABLE countdowns ADD COLUMN table_visibility TEXT NOT NULL DEFAULT 'hidden'") } catch {}
   try { sqlite.exec("ALTER TABLE combatants ADD COLUMN notes TEXT NOT NULL DEFAULT ''") } catch {}
   try { sqlite.exec('ALTER TABLE combatants ADD COLUMN stat_block_json TEXT') } catch {}
@@ -777,7 +779,7 @@ export function createDatabase(dbPath: string): Database {
   `)
 
   const referenceCols = sqlite.prepare('PRAGMA table_info(session_references)').all() as Array<{ name: string }>
-  for (const column of ['source_entity_slug', 'source_scene_slug', 'stat_block']) {
+  for (const column of ['source_entity_slug', 'source_type', 'source_scene_slug', 'stat_block']) {
     if (!referenceCols.some(existing => existing.name === column)) {
       sqlite.exec(`ALTER TABLE session_references ADD COLUMN ${column} TEXT`)
     }
@@ -839,6 +841,7 @@ export function createDatabase(dbPath: string): Database {
       thresholdSevere: (row.threshold_severe as number) ?? 0,
       pcSlug: (row.pc_slug as string) ?? null,
       sourceSlug: (row.source_slug as string) ?? null,
+      sourceType: row.source_type === 'npc' ? 'npc' : 'adversary',
       currentHope: (row.current_hope as number) ?? 0,
       mapX: (row.map_x as number) ?? null,
       mapY: (row.map_y as number) ?? null,
@@ -922,6 +925,7 @@ export function createDatabase(dbPath: string): Database {
       label: row.label as string,
       details: (row.details as string) ?? null,
       sourceEntitySlug: (row.source_entity_slug as string) ?? null,
+      sourceType: row.source_type === 'npc' ? 'npc' : 'adversary',
       sourceSceneSlug: (row.source_scene_slug as string) ?? null,
       statBlock: row.stat_block ? JSON.parse(row.stat_block as string) : null,
       maxHp: (row.max_hp as number) ?? 0,
@@ -1224,9 +1228,9 @@ export function createDatabase(dbPath: string): Database {
       return [...prepRows, ...archiveRows].map(mapSession)
     },
 
-    addCombatant(sessionId, { name, maxHp, currentHp, maxStress, currentStress, armorSlots, armorSlotsUsed, conditions, notes, isPlayer, evasion, thresholdMajor, thresholdSevere, pcSlug, sourceSlug, currentHope, statBlock, features }) {
-      const stmt = sqlite.prepare('INSERT INTO combatants (session_id, name, initiative, max_hp, current_hp, max_stress, current_stress, armor_slots, armor_slots_used, conditions, notes, is_player, evasion, threshold_major, threshold_severe, pc_slug, source_slug, current_hope) VALUES (?, ?, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
-      const result = stmt.run(sessionId, name, maxHp, currentHp, maxStress ?? 0, currentStress ?? 0, armorSlots ?? 0, armorSlotsUsed ?? 0, conditions ?? '', notes ?? '', isPlayer ? 1 : 0, evasion ?? 0, thresholdMajor ?? 0, thresholdSevere ?? 0, pcSlug ?? null, sourceSlug ?? null, clampInt(currentHope ?? 0, 0, 6))
+    addCombatant(sessionId, { name, maxHp, currentHp, maxStress, currentStress, armorSlots, armorSlotsUsed, conditions, notes, isPlayer, evasion, thresholdMajor, thresholdSevere, pcSlug, sourceSlug, sourceType, currentHope, statBlock, features }) {
+      const stmt = sqlite.prepare('INSERT INTO combatants (session_id, name, initiative, max_hp, current_hp, max_stress, current_stress, armor_slots, armor_slots_used, conditions, notes, is_player, evasion, threshold_major, threshold_severe, pc_slug, source_slug, source_type, current_hope) VALUES (?, ?, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+      const result = stmt.run(sessionId, name, maxHp, currentHp, maxStress ?? 0, currentStress ?? 0, armorSlots ?? 0, armorSlotsUsed ?? 0, conditions ?? '', notes ?? '', isPlayer ? 1 : 0, evasion ?? 0, thresholdMajor ?? 0, thresholdSevere ?? 0, pcSlug ?? null, sourceSlug ?? null, sourceType === 'npc' ? 'npc' : null, clampInt(currentHope ?? 0, 0, 6))
       if (statBlock !== undefined || features !== undefined) {
         sqlite.prepare('UPDATE combatants SET stat_block_json = ?, features = ? WHERE id = ?').run(statBlock === undefined ? null : JSON.stringify(statBlock), features ?? null, result.lastInsertRowid)
       }
@@ -1715,15 +1719,15 @@ export function createDatabase(dbPath: string): Database {
       sqlite.prepare('UPDATE session_watch_items SET resolved = 1 WHERE id = ?').run(id)
     },
 
-    createSessionReference(sessionId, { referenceType, label, details, maxHp, maxStress, armorSlots, evasion, thresholdMajor, thresholdSevere, sourceEntitySlug, sourceSceneSlug, statBlock }) {
+    createSessionReference(sessionId, { referenceType, label, details, maxHp, maxStress, armorSlots, evasion, thresholdMajor, thresholdSevere, sourceEntitySlug, sourceType, sourceSceneSlug, statBlock }) {
       const safeMajor = Math.max(0, Math.trunc(thresholdMajor ?? 0))
       const safeSevere = Math.max(safeMajor, Math.trunc(thresholdSevere ?? 0))
       const result = sqlite.prepare(`
         INSERT INTO session_references (
           session_id, reference_type, label, details, max_hp, max_stress,
           armor_slots, evasion, threshold_major, threshold_severe,
-          source_entity_slug, source_scene_slug, stat_block
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          source_entity_slug, source_type, source_scene_slug, stat_block
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `).run(
         sessionId, referenceType, label, details ?? null,
         Math.max(0, Math.trunc(maxHp ?? 0)),
@@ -1731,7 +1735,7 @@ export function createDatabase(dbPath: string): Database {
         Math.max(0, Math.trunc(armorSlots ?? 0)),
         Math.max(0, Math.trunc(evasion ?? 0)),
         safeMajor, safeSevere,
-        sourceEntitySlug ?? null, sourceSceneSlug ?? null, statBlock ? JSON.stringify(statBlock) : null,
+        sourceEntitySlug ?? null, sourceType === 'npc' ? 'npc' : null, sourceSceneSlug ?? null, statBlock ? JSON.stringify(statBlock) : null,
       )
       return mapSessionReference(sqlite.prepare('SELECT * FROM session_references WHERE id = ?').get(result.lastInsertRowid) as Record<string, unknown>)
     },
@@ -1743,10 +1747,10 @@ export function createDatabase(dbPath: string): Database {
           : []
         const seen = new Map<string, number>()
         return inputs.map(input => {
-          const key = `${input.referenceType}:${input.sourceEntitySlug}`
+          const key = `${input.referenceType}:${input.sourceType ?? 'adversary'}:${input.sourceEntitySlug}`
           const index = seen.get(key) ?? 0
           seen.set(key, index + 1)
-          const previous = existing.filter(reference => reference.referenceType === input.referenceType && reference.sourceEntitySlug === input.sourceEntitySlug)[index]
+          const previous = existing.filter(reference => reference.referenceType === input.referenceType && reference.sourceType === (input.sourceType ?? 'adversary') && reference.sourceEntitySlug === input.sourceEntitySlug)[index]
           return previous ?? this.createSessionReference(sessionId, input)
         })
       })()

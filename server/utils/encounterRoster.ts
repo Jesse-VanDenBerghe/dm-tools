@@ -4,15 +4,16 @@ import type { Database } from './db'
 import type { VaultService } from './vault'
 import { readEncounterTemplate, validateEncounterCount, validateSceneAttachments } from './encounterValidation'
 
-async function snapshot(vault: VaultService, type: EncounterEntityType, slug: string, sceneSlug?: string): Promise<SessionReferenceInput> {
-  const entity = await readEncounterTemplate(vault, type, slug)
+async function snapshot(vault: VaultService, type: EncounterEntityType, slug: string, sceneSlug?: string, source: 'adversary' | 'npc' = 'adversary'): Promise<SessionReferenceInput> {
+  const entity = await readEncounterTemplate(vault, source === 'npc' ? 'npc' : type, slug)
   const data = entity.data
   return {
     referenceType: type,
     label: data.name as string,
-    details: entity.body,
+    details: source === 'npc' ? '' : entity.body, // NPC body is story prose, not features
     statBlock: { ...data, slug: entity.slug },
     sourceEntitySlug: entity.slug,
+    sourceType: source,
     sourceSceneSlug: sceneSlug ?? null,
     maxHp: type === 'adversary' ? data.maxHp as number : 0,
     maxStress: type === 'adversary' ? data.maxStress as number : 0,
@@ -52,8 +53,8 @@ export async function readSceneEncounterInputs(vault: VaultService, sceneSlug: s
   }
   await validateSceneAttachments(vault, scene.data)
   const inputs: SessionReferenceInput[] = []
-  for (const attachment of (scene.data.adversaries ?? []) as Array<{ slug: string; count: number }>) {
-    const input = await snapshot(vault, 'adversary', attachment.slug, sceneSlug)
+  for (const attachment of (scene.data.adversaries ?? []) as Array<{ slug: string; count: number; type?: 'npc' }>) {
+    const input = await snapshot(vault, 'adversary', attachment.slug, sceneSlug, attachment.type)
     inputs.push(...Array.from({ length: attachment.count }, () => input))
   }
   for (const slug of new Set((scene.data.environments ?? []) as string[])) {

@@ -10,6 +10,7 @@ const props = withDefaults(defineProps<{
   browseOnEmpty?: boolean
   autofocus?: boolean
   selectionHint?: string
+  filter?: (entity: EntitySearchResult) => boolean
 }>(), {
   entityTypes: () => [],
   excludedSlugs: () => [],
@@ -44,6 +45,7 @@ let requestId = 0
 const results = computed(() => source.value.filter((entity) => {
   if (props.entityTypes.length && !props.entityTypes.includes(entity.entityType)) return false
   if (props.excludedSlugs.includes(entity.slug)) return false
+  if (props.filter && !props.filter(entity)) return false
   const status = String(entity.data.status ?? '')
   return !props.excludedStatuses.includes(status)
 }))

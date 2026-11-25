@@ -3,7 +3,8 @@ import { existsSync, copyFileSync } from 'fs'
 import { join } from 'path'
 import { parseFrontmatter, serializeFrontmatter, type ParsedEntity } from './frontmatter'
 import { DEFAULT_ENTITY_PATHS, ENTITY_TYPES } from './entityTypes'
-import { validateEncounterTemplate, validateSceneAttachments } from './encounterValidation'
+import { NPC_STAT_FIELDS } from '~/utils/encounter'
+import { validateEncounterTemplate, validateNpcStatBlock, validateSceneAttachments } from './encounterValidation'
 
 export class VaultService {
   private typeDirs: Record<string, string>
@@ -76,6 +77,8 @@ export class VaultService {
   async writeEntity(type: string, slug: string, data: Record<string, unknown>, body?: string): Promise<void> {
     if (type === 'scene') await validateSceneAttachments(this, data)
     const existing = await this.findBySlug(type, slug)
+    // Only a write that touches the stat block validates it; story edits must not fail on a stored one.
+    const writesStats = type === 'npc' && Object.keys(data).some(key => key !== 'role' && NPC_STAT_FIELDS.has(key))
     if (existing) {
       const previous = await this.readEntity(type, slug)
       data = { ...previous.data, ...data }
@@ -83,6 +86,11 @@ export class VaultService {
     }
     data.slug = slug
     validateEncounterTemplate(type, data)
+    if (writesStats) {
+      const { actions, attackFearCost } = validateNpcStatBlock(data)
+      if (actions !== undefined) data.actions = actions
+      data.attackFearCost = attackFearCost
+    }
     const name = data.name as string
     if (!name) throw new Error('Entity data must include a name')
 

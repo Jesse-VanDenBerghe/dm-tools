@@ -26,7 +26,7 @@ export function addReferenceCombatant(db: Database, sessionId: number, reference
     thresholdMajor: reference.thresholdMajor,
     thresholdSevere: reference.thresholdSevere,
     isPlayer: false,
-    ...(reference.sourceEntitySlug ? { sourceSlug: reference.sourceEntitySlug } : {}),
+    ...(reference.sourceEntitySlug ? { sourceSlug: reference.sourceEntitySlug, sourceType: reference.sourceType } : {}),
     notes: [statNotes, reference.details].filter(Boolean).join('\n\n'),
     ...(reference.statBlock ? { statBlock: reference.statBlock } : {}),
     features: reference.details ?? '',

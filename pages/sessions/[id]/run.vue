@@ -157,7 +157,7 @@ const preparedAdversaries = computed(() => {
   const distinct = new Map<string, SessionReference>()
   for (const reference of assistState.value.references) {
     if (reference.referenceType !== 'adversary') continue
-    const key = reference.sourceEntitySlug ? `library:${reference.sourceEntitySlug}` : `reference:${reference.id}`
+    const key = reference.sourceEntitySlug ? `library:${reference.sourceType ?? 'adversary'}:${reference.sourceEntitySlug}` : `reference:${reference.id}`
     const previous = distinct.get(key)
     if (!previous || reference.id > previous.id) distinct.set(key, reference)
   }

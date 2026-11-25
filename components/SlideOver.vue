@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ExternalLink, ArrowRight, X } from '@lucide/vue'
-import { ENCOUNTER_STAT_FIELDS, isEncounterEntityType } from '~/utils/encounter'
+import { ENCOUNTER_STAT_FIELDS, NPC_STAT_FIELDS, isEncounterEntityType, npcStatBlock } from '~/utils/encounter'
 
 const TYPE_LABELS: Record<string, string> = {
   npc: 'NPC',
@@ -31,6 +31,7 @@ const entity = ref<{ data: Record<string, unknown>; body: string; obsidianUri?: 
 const api = useApi()
 const route = useRoute()
 const encounterType = computed(() => isEncounterEntityType(state.value.entityType) ? state.value.entityType : null)
+const npcStats = computed(() => state.value.entityType === 'npc' && entity.value ? npcStatBlock({ ...entity.value.data, slug: state.value.entitySlug }) : null)
 const sceneEditable = computed(() => /^\/sessions\/\d+\/prep\/?$/.test(route.path) || route.path.startsWith('/world/'))
 
 function handleKeydown(event: KeyboardEvent) {
@@ -79,7 +80,7 @@ const pcStatFields = new Set([
 ])
 const hiddenFieldSet = computed(() => {
   const subs = SUBTITLE_FIELDS[state.value.entityType ?? ''] ?? []
-  const extra = state.value.entityType === 'pc' ? pcStatFields : encounterType.value ? ENCOUNTER_STAT_FIELDS : new Set<string>()
+  const extra = state.value.entityType === 'pc' ? pcStatFields : encounterType.value ? ENCOUNTER_STAT_FIELDS : state.value.entityType === 'npc' && npcStats.value ? NPC_STAT_FIELDS : new Set<string>()
   return new Set(['name', 'slug', 'status', 'tags', 'image', 'experiences', 'adversaries', 'environments', ...subs, ...extra])
 })
 
@@ -144,6 +145,7 @@ const pcExperiences = computed(() => {
             @updated="d => { if (entity) entity.data = d }"
           />
           <EncounterStatBlock v-if="encounterType" :entity-type="encounterType" :data="entity.data" compact />
+          <EncounterStatBlock v-if="npcStats" entity-type="adversary" :data="npcStats" compact />
           <SceneEncounterPanel v-if="state.entityType === 'scene' && state.entitySlug" :scene-slug="state.entitySlug" :scene-data="entity.data" :editable="sceneEditable" @updated="data => { if (entity) entity.data = data }" />
 
           <div v-if="pcExperiences.length" class="pc-experiences">

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { Plus, Trash2 } from '@lucide/vue'
 import type { EntitySearchResult } from '~/types/entities'
-import { isEncounterEntityType, readSceneEncounterLinks, type SceneEncounterLinks } from '~/utils/encounter'
+import { isEncounterEntityType, npcStatBlock, readSceneEncounterLinks, type SceneEncounterLinks } from '~/utils/encounter'
 
 const props = withDefaults(defineProps<{
   sceneSlug: string
@@ -33,6 +33,8 @@ const attachmentState = computed(() => {
   }
 })
 const links = computed(() => attachmentState.value.links)
+// The same slug can be both an adversary and an NPC.
+const entryKey = (entry: { slug: string; type?: 'npc' }) => `${entry.type ?? 'adversary'}:${entry.slug}`
 const hasReferences = computed(() => !!(links.value?.adversaries.length || links.value?.environments.length))
 
 watch(links, async (value) => {
@@ -41,7 +43,7 @@ watch(links, async (value) => {
   if (!value) return
   try {
     const references = [
-      ...value.adversaries.map(entry => ({ type: 'adversary', slug: entry.slug })),
+      ...value.adversaries.map(entry => ({ type: entry.type ?? 'adversary', slug: entry.slug })),
       ...value.environments.map(slug => ({ type: 'environment', slug })),
     ]
     const entries = await Promise.all(references.map(async ({ type, slug }) => {
@@ -60,17 +62,18 @@ let artLoadId = 0
 async function loadArt() {
   if (!artReveal) return
   const id = ++artLoadId
-  const slugs = [...new Set(links.value?.adversaries.map(a => a.slug) ?? [])]
-  const found = await Promise.all(slugs.map(async (slug) => {
+  const keys = [...new Set(links.value?.adversaries.map(entryKey) ?? [])]
+  const found = await Promise.all(keys.map(async (key) => {
+    const [type, slug] = key.split(':') as ['adversary' | 'npc', string]
     try {
-      const r = await api.get<{ filename: string | null }>(`/api/table/images?ownerType=adversary_token&ownerRef=${encodeURIComponent(slug)}`)
-      return [slug, r.filename ? `/api/table/images/${r.filename}` : ''] as const
-    } catch { return [slug, ''] as const }
+      const r = await api.get<{ filename: string | null }>(`/api/table/images?ownerType=${type}_token&ownerRef=${encodeURIComponent(slug)}`)
+      return [key, r.filename ? `/api/table/images/${r.filename}` : ''] as const
+    } catch { return [key, ''] as const }
   }))
   if (id === artLoadId) artUrls.value = Object.fromEntries(found.filter(([, url]) => url))
 }
 const onVisible = () => { if (document.visibilityState !== 'hidden') loadArt() }
-watch(() => links.value?.adversaries.map(a => a.slug).join('|'), loadArt, { immediate: true })
+watch(() => links.value?.adversaries.map(entryKey).join('|'), loadArt, { immediate: true })
 onMounted(() => document.addEventListener('visibilitychange', onVisible))
 onUnmounted(() => document.removeEventListener('visibilitychange', onVisible))
 
@@ -92,25 +95,26 @@ async function save(next: SceneEncounterLinks) {
 }
 
 async function attach(entity: EntitySearchResult) {
-  if (!links.value || !isEncounterEntityType(entity.entityType)) return
+  if (!links.value || !(isEncounterEntityType(entity.entityType) || entity.entityType === 'npc')) return
   const next = {
     adversaries: links.value.adversaries.map(entry => ({ ...entry })),
     environments: [...links.value.environments],
   }
-  if (entity.entityType === 'adversary') {
-    const existing = next.adversaries.find(entry => entry.slug === entity.slug)
+  if (entity.entityType === 'adversary' || entity.entityType === 'npc') {
+    const type = entity.entityType === 'npc' ? 'npc' as const : undefined
+    const existing = next.adversaries.find(entry => entry.slug === entity.slug && entry.type === type)
     if (existing) existing.count++
-    else next.adversaries.push({ slug: entity.slug, count: 1 })
+    else next.adversaries.push({ slug: entity.slug, count: 1, ...(type ? { type } : {}) })
   } else if (!next.environments.includes(entity.slug)) {
     next.environments.push(entity.slug)
   }
   if (await save(next)) pickerOpen.value = false
 }
 
-async function changeCount(slug: string, event: Event) {
+async function changeCount(key: string, event: Event) {
   if (!links.value) return
   const input = event.target as HTMLInputElement
-  const previous = links.value.adversaries.find(entry => entry.slug === slug)
+  const previous = links.value.adversaries.find(entry => entryKey(entry) === key)
   const count = Number(input.value)
   if (previous) input.value = String(previous.count)
   if (!Number.isInteger(count) || count < 1 || count > 100) {
@@ -119,14 +123,14 @@ async function changeCount(slug: string, event: Event) {
   }
   await save({
     ...links.value,
-    adversaries: links.value.adversaries.map(entry => entry.slug === slug ? { ...entry, count } : entry),
+    adversaries: links.value.adversaries.map(entry => entryKey(entry) === key ? { ...entry, count } : entry),
   })
 }
 
-async function remove(type: 'adversary' | 'environment', slug: string) {
+async function remove(type: 'adversary' | 'environment', slug: string, npc = false) {
   if (!links.value) return
   await save({
-    adversaries: links.value.adversaries.filter(entry => type !== 'adversary' || entry.slug !== slug),
+    adversaries: links.value.adversaries.filter(entry => type !== 'adversary' || entry.slug !== slug || (entry.type === 'npc') !== npc),
     environments: links.value.environments.filter(entry => type !== 'environment' || entry !== slug),
   })
 }
@@ -144,13 +148,13 @@ async function remove(type: 'adversary' | 'environment', slug: string) {
     </header>
     <p v-if="error || referenceError || attachmentState.error" class="error" role="alert">{{ error || referenceError || attachmentState.error }}</p>
     <template v-if="links">
-      <div v-for="entry in links.adversaries" :key="`adversary:${entry.slug}`" class="attached-row">
-        <span class="kind adversary">Adversary</span>
-        <button class="reference-name" type="button" @click="open('adversary', entry.slug)">{{ names[`adversary:${entry.slug}`] ?? entry.slug }}</button>
-        <input v-if="editable" type="number" min="1" max="100" :value="entry.count" :disabled="pending" :aria-label="`Count for ${names[`adversary:${entry.slug}`] ?? entry.slug}`" @change="changeCount(entry.slug, $event)" />
+      <div v-for="entry in links.adversaries" :key="entryKey(entry)" class="attached-row">
+        <span class="kind adversary">{{ entry.type === 'npc' ? 'NPC' : 'Adversary' }}</span>
+        <button class="reference-name" type="button" @click="open(entry.type ?? 'adversary', entry.slug)">{{ names[entryKey(entry)] ?? entry.slug }}</button>
+        <input v-if="editable" type="number" min="1" max="100" :value="entry.count" :disabled="pending" :aria-label="`Count for ${names[entryKey(entry)] ?? entry.slug}`" @change="changeCount(entryKey(entry), $event)" />
         <span v-else class="count">&times; {{ entry.count }}</span>
-        <RevealToggle :owner="{ ownerType: 'adversary_token', ownerRef: entry.slug }" :art-url="artUrls[entry.slug]" :name="names[`adversary:${entry.slug}`]" />
-        <button v-if="editable" type="button" class="remove-btn" :disabled="pending" :aria-label="`Detach ${entry.slug}`" @click="remove('adversary', entry.slug)"><Trash2 :size="12" /></button>
+        <RevealToggle :owner="{ ownerType: entry.type === 'npc' ? 'npc_token' : 'adversary_token', ownerRef: entry.slug }" :art-url="artUrls[entryKey(entry)]" :name="names[entryKey(entry)]" />
+        <button v-if="editable" type="button" class="remove-btn" :disabled="pending" :aria-label="`Detach ${entry.slug}`" @click="remove('adversary', entry.slug, entry.type === 'npc')"><Trash2 :size="12" /></button>
       </div>
       <div v-for="slug in links.environments" :key="`environment:${slug}`" class="attached-row">
         <span class="kind environment">Environment</span>
@@ -159,7 +163,7 @@ async function remove(type: 'adversary' | 'environment', slug: string) {
       </div>
       <p v-if="!hasReferences" class="empty">Attach reusable stat blocks without copying them into the scene text.</p>
       <div v-if="pickerOpen && editable && !pending" class="library-picker">
-        <EntitySearch :entity-types="['adversary', 'environment']" :excluded-statuses="['retired', 'draft']" placeholder="Find an adversary or environment..." selection-hint="attach" @select="attach" @close="pickerOpen = false" />
+        <EntitySearch :entity-types="['adversary', 'environment', 'npc']" :filter="e => e.entityType !== 'npc' || !!npcStatBlock({ ...e.data, slug: e.slug })" :excluded-statuses="['retired', 'draft']" placeholder="Find an adversary, NPC with a stat block, or environment..." selection-hint="attach" @select="attach" @close="pickerOpen = false" />
       </div>
       <button v-if="sessionId && hasReferences" type="button" class="start-combat-btn" :disabled="pending || combatStarting" @click="emit('startCombat', sceneSlug)">{{ combatStarting ? 'Starting combat...' : 'Start combat' }}</button>
     </template>

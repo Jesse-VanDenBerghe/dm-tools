@@ -8,6 +8,7 @@ const props = withDefaults(defineProps<{
   initialBody?: string
   saving?: boolean
   submitLabel?: string
+  lockName?: boolean
 }>(), { initialBody: '', saving: false, submitLabel: 'Save template' })
 
 const emit = defineEmits<{
@@ -117,7 +118,7 @@ function submit() {
       <div class="identity-grid">
         <label class="wide">
           Name
-          <input v-model="form.name" name="name" required :aria-invalid="!!errors.name" :aria-describedby="errors.name ? `${id}-name-error` : undefined" />
+          <input v-model="form.name" name="name" required :readonly="lockName" :aria-invalid="!!errors.name" :aria-describedby="errors.name ? `${id}-name-error` : undefined" />
           <span v-if="errors.name" :id="`${id}-name-error`" class="field-error">{{ errors.name }}</span>
         </label>
         <label v-if="isAdversary" class="wide">

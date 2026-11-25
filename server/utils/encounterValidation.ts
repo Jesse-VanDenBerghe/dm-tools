@@ -1,6 +1,7 @@
 import { createError } from 'h3'
 import { ADVERSARY_ROLES, ATTACK_RANGES, ENVIRONMENT_TYPES } from '~/types/daggerheart'
 import type { VaultService } from './vault'
+import { NPC_STAT_FIELDS } from '~/utils/encounter'
 import { readEncounterActions } from '~/utils/encounterActions'
 
 function invalid(field: string): never {
@@ -59,16 +60,27 @@ export function validateEncounterTemplate(type: string, data: Record<string, unk
   text('experiences', true)
 }
 
-export async function readEncounterTemplate(vault: VaultService, type: 'adversary' | 'environment', slug: string) {
+/** An NPC note's stat block as adversary data (`combatRole` becomes `role`); throws unless it is a valid adversary. */
+export function validateNpcStatBlock(data: Record<string, unknown>): Record<string, unknown> {
+  // Only stat keys: story fields (status, disposition, ...) must not leak into snapshots. Cycle with utils/encounter is safe: used at call time only.
+  const adversary: Record<string, unknown> = { name: data.name, slug: data.slug }
+  for (const key of NPC_STAT_FIELDS) if (key !== 'role' && key !== 'combatRole' && data[key] !== undefined) adversary[key] = data[key]
+  adversary.role = data.combatRole
+  validateEncounterTemplate('adversary', adversary)
+  return adversary
+}
+
+export async function readEncounterTemplate(vault: VaultService, type: 'adversary' | 'environment' | 'npc', slug: string) {
   let entity
   try {
     entity = await vault.readEntity(type, slug)
   } catch {
     throw createError({ statusCode: 404, statusMessage: `Encounter template not found: ${type}/${slug}` })
   }
-  const data: Record<string, unknown> = { ...entity.data, slug: entity.slug }
-  validateEncounterTemplate(type, data)
-  return { ...entity, data }
+  const source: Record<string, unknown> = { ...entity.data, slug: entity.slug }
+  if (type === 'npc') return { ...entity, data: validateNpcStatBlock(source) }
+  validateEncounterTemplate(type, source)
+  return { ...entity, data: source }
 }
 
 export async function validateSceneAttachments(vault: VaultService, data: Record<string, unknown>): Promise<void> {
@@ -77,7 +89,8 @@ export async function validateSceneAttachments(vault: VaultService, data: Record
     for (const attachment of data.adversaries) {
       if (!attachment || typeof attachment !== 'object' || typeof attachment.slug !== 'string' || !attachment.slug.trim()) invalid('adversaries.slug')
       validateEncounterCount(attachment.count)
-      await readEncounterTemplate(vault, 'adversary', attachment.slug)
+      if (attachment.type !== undefined && attachment.type !== 'npc') invalid('adversaries.type')
+      await readEncounterTemplate(vault, attachment.type ?? 'adversary', attachment.slug)
     }
   }
   if (data.environments !== undefined) {
