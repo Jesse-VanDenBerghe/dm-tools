@@ -61,8 +61,9 @@ onBeforeUnmount(() => { es?.close(); clearTimeout(timer) })
 .table { position: fixed; inset: 0; overflow: hidden; background: #0d0d12; color: #e8e4dc; font-family: var(--font-body, sans-serif); }
 .layer { position: absolute; inset: 0; background-size: cover; background-position: center; opacity: 0; transition: opacity 1s 1s; }
 .layer.show { opacity: 1; z-index: 1; transition: opacity 1s; }
-.vignette { z-index: 2; position: absolute; inset: 0; pointer-events: none; transition: opacity 1s;
-  background: radial-gradient(ellipse at center, transparent 40%, rgba(200, 80, 96, .85) 130%); }
+/* Fear glow sits behind the fear pips only, growing with fear via opacity. */
+.vignette { z-index: 2; position: absolute; top: 0; left: 15%; right: 15%; height: 9vw; pointer-events: none; transition: opacity 1s;
+  background: radial-gradient(ellipse 50% 70% at 50% 35%, rgba(200, 80, 96, .5), transparent 70%); }
 .pips { display: flex; }
 .fear { z-index: 2; position: absolute; top: 2vw; left: 0; right: 0; justify-content: center; gap: 1.2vw; }
 .pip { width: 3vw; height: 3vw; border-radius: 50%; border: 2px solid #c85060; background: rgba(0, 0, 0, .35); transition: all .4s; }
