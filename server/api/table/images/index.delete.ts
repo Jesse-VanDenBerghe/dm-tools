@@ -1,0 +1,15 @@
+import { unlinkSync } from 'fs'
+import { join } from 'path'
+import { tableImagesDir, TABLE_IMAGE_OWNER_TYPES } from '~/server/utils/tableImages'
+import type { TableImageOwnerType } from '~/server/utils/db'
+
+export default defineEventHandler((event) => {
+  const { db, campaign } = event.context
+  const { ownerType, ownerRef } = getQuery(event) as Record<string, string>
+  if (!TABLE_IMAGE_OWNER_TYPES.includes(ownerType as TableImageOwnerType)) throw createError({ statusCode: 400, statusMessage: 'Invalid ownerType' })
+  if (!ownerRef) throw createError({ statusCode: 400, statusMessage: 'ownerRef is required' })
+
+  const cleared = db.clearTableImage(ownerType as TableImageOwnerType, ownerRef)
+  if (cleared) { try { unlinkSync(join(tableImagesDir(campaign.slug), cleared)) } catch { /* already gone */ } }
+  return { ok: true }
+})
