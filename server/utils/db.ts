@@ -59,6 +59,8 @@ export interface Combatant {
   thresholdSevere: number
   pcSlug: string | null
   currentHope: number
+  mapX: number | null
+  mapY: number | null
   statBlock?: Record<string, unknown>
   features?: string
 }
@@ -223,6 +225,7 @@ export interface Database {
   getActivePcCombatant(pcSlug: string): Combatant | undefined
   updateCombatant(id: number, updates: Partial<Pick<Combatant, 'currentHp' | 'currentStress' | 'armorSlotsUsed' | 'conditions' | 'currentHope'>>): void
   removeCombatant(id: number): void
+  setCombatantPosition(id: number, x: number | null, y?: number | null): void
   syncPcCombatant(pcSlug: string, data: { maxHp?: number; maxStress?: number; armorSlots?: number; evasion?: number; thresholdMajor?: number; thresholdSevere?: number; currentHope?: number }): Combatant | null
 
   ensureCombatState(sessionId: number, initialFear?: number): void
@@ -413,6 +416,8 @@ export function createDatabase(dbPath: string): Database {
   try { sqlite.exec("ALTER TABLE combatants ADD COLUMN notes TEXT NOT NULL DEFAULT ''") } catch {}
   try { sqlite.exec('ALTER TABLE combatants ADD COLUMN stat_block_json TEXT') } catch {}
   try { sqlite.exec('ALTER TABLE combatants ADD COLUMN features TEXT') } catch {}
+  try { sqlite.exec('ALTER TABLE combatants ADD COLUMN map_x REAL') } catch {}
+  try { sqlite.exec('ALTER TABLE combatants ADD COLUMN map_y REAL') } catch {}
   try { sqlite.exec('ALTER TABLE combat_state ADD COLUMN generation INTEGER NOT NULL DEFAULT 0') } catch {}
   sqlite.exec(`
     CREATE TABLE IF NOT EXISTS combat_attacks (
@@ -813,6 +818,8 @@ export function createDatabase(dbPath: string): Database {
       thresholdSevere: (row.threshold_severe as number) ?? 0,
       pcSlug: (row.pc_slug as string) ?? null,
       currentHope: (row.current_hope as number) ?? 0,
+      mapX: (row.map_x as number) ?? null,
+      mapY: (row.map_y as number) ?? null,
       ...(row.stat_block_json ? { statBlock: JSON.parse(row.stat_block_json as string) } : {}),
       ...(row.features !== null && row.features !== undefined ? { features: row.features as string } : {}),
     }
@@ -1236,6 +1243,12 @@ export function createDatabase(dbPath: string): Database {
       if (sets.length === 0) return
       values.push(id)
       sqlite.prepare(`UPDATE combatants SET ${sets.join(', ')} WHERE id = ?`).run(...values)
+    },
+
+    setCombatantPosition(id, x, y) {
+      // null x clears both (back in the tray); otherwise both clamp to the 0..1 map.
+      const pos = x === null ? [null, null] : [Math.min(1, Math.max(0, x)), Math.min(1, Math.max(0, y ?? 0))]
+      sqlite.prepare('UPDATE combatants SET map_x = ?, map_y = ? WHERE id = ?').run(pos[0], pos[1], id)
     },
 
     removeCombatant(id) {

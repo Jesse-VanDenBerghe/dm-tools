@@ -180,6 +180,24 @@ describe('Database', () => {
       const combatants = db.getCombatants(session.id)
       expect(combatants).toHaveLength(0)
     })
+
+    it('starts in the tray, clamps map positions and clears them', () => {
+      const session = db.createSession({ vaultSessionSlug: 'session-001', phase: 'run' })
+      const c = db.addCombatant(session.id, { name: 'Goblin', maxHp: 30, currentHp: 30, isPlayer: false })
+      expect([c.mapX, c.mapY]).toEqual([null, null])
+
+      db.setCombatantPosition(c.id, 0.25, 0.75)
+      expect([db.getCombatant(c.id)!.mapX, db.getCombatant(c.id)!.mapY]).toEqual([0.25, 0.75])
+
+      db.setCombatantPosition(c.id, -0.5, 1.7)
+      expect([db.getCombatant(c.id)!.mapX, db.getCombatant(c.id)!.mapY]).toEqual([0, 1])
+
+      db.setCombatantPosition(c.id, null)
+      expect([db.getCombatant(c.id)!.mapX, db.getCombatant(c.id)!.mapY]).toEqual([null, null])
+
+      db.removeCombatant(c.id)
+      expect(db.getCombatants(session.id)).toHaveLength(0)
+    })
   })
 
   describe('combat state', () => {

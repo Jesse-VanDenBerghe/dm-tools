@@ -10,7 +10,7 @@ const fixture: Combatant = {
   maxStress: 5, currentStress: 2, armorSlots: 3, armorSlotsUsed: 0,
   conditions: '', notes: 'Raw metadata must not appear', isPlayer: false,
   evasion: 12, thresholdMajor: 8, thresholdSevere: 16,
-  pcSlug: null, currentHope: 3,
+  pcSlug: null, currentHope: 3, mapX: null, mapY: null,
 }
 
 describe('CombatantCard', () => {
