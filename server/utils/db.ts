@@ -941,11 +941,14 @@ export function createDatabase(dbPath: string): Database {
     },
 
     deleteSession(id) {
-      // These tables reference sessions without ON DELETE CASCADE; the rest cascade.
+      // Clear every table whose FK to sessions doesn't cascade. Read from the DB itself, since
+      // older campaign DBs keep legacy tables and pre-cascade definitions (CREATE IF NOT EXISTS never updates them).
+      const blocking = sqlite.prepare(`
+        SELECT m.name AS tbl, f."from" AS col FROM sqlite_master m, pragma_foreign_key_list(m.name) f
+        WHERE m.type = 'table' AND f."table" = 'sessions' AND f.on_delete NOT IN ('CASCADE', 'SET NULL')
+      `).all() as { tbl: string; col: string }[]
       sqlite.transaction(() => {
-        for (const table of ['combatants', 'combat_state', 'timeline_events', 'thread_developments']) {
-          sqlite.prepare(`DELETE FROM ${table} WHERE session_id = ?`).run(id)
-        }
+        for (const { tbl, col } of blocking) sqlite.prepare(`DELETE FROM "${tbl}" WHERE "${col}" = ?`).run(id)
         sqlite.prepare('DELETE FROM sessions WHERE id = ?').run(id)
       })()
     },

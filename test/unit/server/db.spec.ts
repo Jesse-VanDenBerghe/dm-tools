@@ -1,5 +1,9 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest'
 import { createDatabase, type Database } from '~/server/utils/db'
+import BetterSqlite3 from 'better-sqlite3'
+import { mkdtempSync } from 'fs'
+import { tmpdir } from 'os'
+import { join } from 'path'
 
 describe('Database', () => {
   let db: Database
@@ -25,6 +29,22 @@ describe('Database', () => {
       expect(db.getTimelineEvents(s.id)).toEqual([])
       expect(db.getCombatState(s.id)).toBeUndefined()
       expect(db.getTimelineEvents(keep.id)).toHaveLength(1)
+    })
+
+    it('deleteSession also clears legacy tables without ON DELETE CASCADE', () => {
+      const file = join(mkdtempSync(join(tmpdir(), 'dm-db-')), 'legacy.db')
+      createDatabase(file).close()
+      const raw = new BetterSqlite3(file)
+      raw.exec('CREATE TABLE legacy_attacks (id INTEGER PRIMARY KEY, session_id INTEGER REFERENCES sessions(id))')
+      raw.close()
+      const legacy = createDatabase(file)
+      const s = legacy.createSession()
+      const check = new BetterSqlite3(file)
+      check.prepare('INSERT INTO legacy_attacks (session_id) VALUES (?)').run(s.id)
+      check.close()
+      legacy.deleteSession(s.id)
+      expect(legacy.getSession(s.id)).toBeUndefined()
+      legacy.close()
     })
 
     it('creates a session', () => {
