@@ -113,9 +113,9 @@ function reset() {
     <div v-if="filename" class="tic-side">
       <input type="range" class="tic-zoom" min="1" max="4" step="0.01" :value="current.zoom" aria-label="Zoom" :aria-valuetext="`${current.zoom.toFixed(1)}×`" :disabled="!aspectKnown" @input="zoom" @change="commitZoom" />
       <div class="tic-preview" :style="bg" />
-      <button type="button" class="tic-reset" @click="reset"><RotateCcw :size="12" /> Reset</button>
+      <button type="button" class="tic-reset ui-text-btn" @click="reset"><RotateCcw :size="12" /> Reset</button>
     </div>
-    <span v-if="error" class="tic-error">{{ error }}</span>
+    <span v-if="error" class="tic-error ui-error">{{ error }}</span>
   </div>
 </template>
 
@@ -129,8 +129,7 @@ function reset() {
 .tic-side { display: flex; flex-direction: column; gap: 10px; align-items: flex-start; }
 .tic-zoom { width: 160px; accent-color: var(--accent); }
 .tic-preview { width: 52px; height: 52px; border-radius: 50%; border: 1px solid var(--accent-border); }
-.tic-reset { display: inline-flex; align-items: center; gap: 5px; background: none; border: none; color: var(--text-muted); font-size: 12px; padding: 0; cursor: pointer; }
+.tic-reset { font-size: 12px; } /* text button look from .ui-text-btn */
 .tic-reset:hover { color: var(--accent); }
 .tic-frame.disabled { opacity: 0.5; cursor: default; }
-.tic-error { color: var(--red); font-size: 12px; }
 </style>

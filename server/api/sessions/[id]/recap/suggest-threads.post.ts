@@ -7,7 +7,7 @@ export default defineEventHandler(async (event) => {
   const sessionId = Number(getRouterParam(event, 'id'))
 
   const allEvents = db.getTimelineEvents(sessionId)
-  const timelineText = formatTimelineForAi(allEvents)
+  const timelineText = formatTimelineForAi(db, allEvents)
 
   // Get existing threads to avoid duplicating them
   const existingThreads = db.listThreads()

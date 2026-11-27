@@ -16,7 +16,7 @@ describe('combat attack timeline links', () => {
   function createTimeline(collapsed = false) {
     wrapper = mount(compileComponent('components/RunTimeline.vue', {}), {
       props: { events: [event], collapsed },
-      global: { stubs: { Teleport: true, EntityPickerPopover: true } },
+      global: { stubs: { Teleport: true, EntityPickerPopover: { name: 'EntityPickerPopover', template: '<div />' } } },
     })
   }
   it('opens the saved attack from its readable timeline entry', async () => {
@@ -41,5 +41,23 @@ describe('combat attack timeline links', () => {
     await wrapper.get('.attack-link').trigger('click')
     expect(wrapper.emitted('inspect-action')).toEqual([[12]])
     expect(wrapper.emitted('inspect-attack')).toBeUndefined()
+  })
+  it('opens the picker on @ and inserts the chosen entity into the text, refocused', async () => {
+    createTimeline()
+    const input = wrapper.get<HTMLInputElement>('.note-input')
+    document.body.appendChild(wrapper.element)
+    await input.setValue('Asked ')
+    input.element.setSelectionRange(6, 6)
+    await input.trigger('keydown', { key: '@' })
+    wrapper.getComponent({ name: 'EntityPickerPopover' }).vm.$emit('select', { entityType: 'npc', entitySlug: 'thorbjorg', name: 'Thorbjörg' })
+    await wrapper.vm.$nextTick()
+    await wrapper.vm.$nextTick()
+    expect(input.element.value).toBe('Asked @Thorbjörg ')
+    expect(document.activeElement).toBe(input.element)
+    await input.trigger('keydown', { key: 'Enter' })
+    expect(wrapper.emitted('add-note')![0]![0]).toMatchObject({
+      content: 'Asked @Thorbjörg',
+      entities: [{ entityType: 'npc', entitySlug: 'thorbjorg' }],
+    })
   })
 })

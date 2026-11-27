@@ -40,6 +40,7 @@ describe('encounter library pages', () => {
       useApi: () => api,
       useCampaignRegistry: () => ({ request: { data: ref({ settings: {}, campaigns: [] }) } }),
       useTokenImages: () => ({ images: ref({}), refresh: vi.fn() }),
+      useEntityTokens: () => ({ tokenFor: () => undefined }),
       artOwnerType,
       useRoute: () => ({ params: { type, slug: 'raider' }, query: {} }),
       useRouter: () => ({ push }),
@@ -108,8 +109,57 @@ describe('encounter library pages', () => {
     await wrapper.get('.search-input').setValue('solo')
     expect(wrapper.findAll('.roster-entry')).toHaveLength(1)
     expect(wrapper.get('.roster-entry').text()).toContain('Champion')
-    expect(wrapper.get('.art-meta').text()).toContain('Tier 2')
+    expect(wrapper.get('.ui-art-meta').text()).toContain('Tier 2')
     await wrapper.get('.search-input').setValue('no match')
-    expect(wrapper.text()).toContain('No adversaries match your search.')
+    expect(wrapper.text()).toContain('No stat blocks match your search.')
+  })
+
+  it('lists NPCs with a stat block among the stat blocks, linking to their own page', async () => {
+    const raider = { slug: 'raider', data: { name: 'Raider', tier: 1, role: 'standard', difficulty: 10, maxHp: 5, maxStress: 3, thresholdMajor: 6, thresholdSevere: 10, attackModifier: 1, attackName: 'Seax', attackRange: 'melee', attackDamage: '1d8', attackDamageType: 'physical', motivesTactics: '', experiences: '' } }
+    const { role, ...stats } = raider.data
+    const reeve = { slug: 'reeve', data: { ...stats, name: 'Ari the Reeve', combatRole: role } }
+    const baker = { slug: 'baker', data: { name: 'Baker' } }
+    const get = vi.fn(async (url: string) => url.endsWith('type=npc') ? [reeve, baker] : [raider])
+    const context = { ...bindings('adversary', { get }), useAsyncData: async (_key: string, fn: () => Promise<unknown>) => ({ data: shallowRef(await fn()) }) }
+    await mountAsync(compileComponent('pages/world/[type]/index.vue', context))
+    expect(wrapper.findAll('.roster-entry').map(row => [row.get('.ui-art-name').text(), row.attributes('href')])).toEqual([
+      ['Ari the Reeve', '/world/npc/reeve'], ['Raider', '/world/adversary/raider'],
+    ])
+    expect(wrapper.text()).toContain('NPC · standard')
+  })
+})
+
+describe('scene list archive', () => {
+  let wrapper: VueWrapper
+  afterEach(() => wrapper?.unmount())
+
+  it('hides archived scenes until the Archived filter is on, and archives a scene', async () => {
+    const scenes = [
+      { slug: 'raid', data: { name: 'Raid', status: 'available' } },
+      { slug: 'feast', data: { name: 'Feast', status: 'archived' } },
+    ]
+    const put = vi.fn(async () => ({}))
+    const component = compileComponent('pages/world/[type]/index.vue', {
+      useApi: () => ({ get: vi.fn(async () => null), put }),
+      useCampaignRegistry: () => ({ request: { data: ref({ settings: {}, campaigns: [] }) } }),
+      useTokenImages: () => ({ images: ref({}), refresh: vi.fn() }),
+      artOwnerType,
+      useRoute: () => ({ params: { type: 'scene' }, query: {} }),
+      useEntityColor: () => computed(() => ({ color: 'red', bg: 'navy' })),
+      useAsyncData: async () => ({ data: shallowRef(scenes) }),
+    })
+    wrapper = mount(defineComponent({ setup: () => () => h(Suspense, null, { default: () => h(component) }) }), { global: { stubs } })
+    await flushPromises()
+    const names = () => wrapper.findAll('.ui-art-name').map(n => n.text())
+    expect(names()).toEqual(['Raid'])
+
+    await wrapper.findAll('.ui-pill').find(p => p.text() === 'Archived')!.trigger('click')
+    expect(names()).toEqual(['Feast'])
+
+    await wrapper.findAll('.ui-pill').find(p => p.text() === 'Any')!.trigger('click')
+    await wrapper.get('[aria-label="Archive Raid"]').trigger('click')
+    await flushPromises()
+    expect(put).toHaveBeenCalledWith('/api/vault/scene/raid', { data: { status: 'archived' } })
+    expect(names()).toEqual([])
   })
 })

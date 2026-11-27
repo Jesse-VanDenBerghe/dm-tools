@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Play, Square, Swords, CheckCircle, MessageSquare, Zap, Pencil, Trash2, Undo2, Link, X, Plus, GripVertical } from '@lucide/vue'
+import { Play, Square, Swords, CheckCircle, MessageSquare, Zap, Pencil, Trash2, Undo2, Link, X, Plus, GripVertical, HeartPulse, Gauge } from '@lucide/vue'
 import type { TimelineEvent, TimelineEventEntity } from '~/server/utils/db'
 
 const props = defineProps<{ sessionId: number }>()
@@ -108,7 +108,13 @@ const EVENT_STYLES: Record<string, { icon: unknown; colorClass: string }> = {
   combat_started: { icon: Swords, colorClass: 'event-combat-start' },
   combat_ended: { icon: CheckCircle, colorClass: 'event-combat-end' },
   combatant_down: { icon: Swords, colorClass: 'event-combat-down' },
+  combat_attack: { icon: Swords, colorClass: 'event-default' },
+  combat_action: { icon: Zap, colorClass: 'event-default' },
+  combatant_changed: { icon: HeartPulse, colorClass: 'event-default' },
+  condition_changed: { icon: HeartPulse, colorClass: 'event-default' },
+  fear_changed: { icon: Gauge, colorClass: 'event-default' },
 }
+
 
 function getStyle(eventType: string) {
   return EVENT_STYLES[eventType] ?? { icon: MessageSquare, colorClass: 'event-default' }
@@ -181,13 +187,13 @@ async function removeEntity(eventId: number, entity: TimelineEventEntity) {
 <template>
   <div class="timeline-cleanup">
     <div class="timeline-list">
-      <div v-if="events.length === 0" class="timeline-empty">
+      <div v-if="events.length === 0" class="timeline-empty ui-muted">
         No timeline events captured for this session.
       </div>
 
       <template v-for="event in events" :key="event.id">
         <div
-          class="event-row"
+          class="event-row ui-divider"
           draggable="true"
           :class="[
             getStyle(event.eventType).colorClass,
@@ -221,12 +227,12 @@ async function removeEntity(eventId: number, entity: TimelineEventEntity) {
           <template v-if="editingId === event.id">
             <input
               v-model="editDraft"
-              class="edit-input"
+              class="edit-input ui-underline-input"
               @keydown="onEditKeydown($event, event.id)"
             />
             <div class="edit-actions">
-              <button class="btn-save" @click="saveEdit(event.id)">Save</button>
-              <button class="btn-cancel" @click="cancelEdit">Cancel</button>
+              <button class="btn-save ui-text-btn" @click="saveEdit(event.id)">Save</button>
+              <button class="btn-cancel ui-text-btn" @click="cancelEdit">Cancel</button>
             </div>
           </template>
 
@@ -234,7 +240,7 @@ async function removeEntity(eventId: number, entity: TimelineEventEntity) {
           <template v-else>
             <span class="event-content" :class="{ 'is-struck': event.deleted }">
               {{ event.editedContent ?? event.content }}
-              <span v-if="event.editedContent" class="edited-badge">edited</span>
+              <span v-if="event.editedContent" class="edited-badge ui-label ui-label-accent">edited</span>
             </span>
 
             <!-- entity tags -->
@@ -242,7 +248,7 @@ async function removeEntity(eventId: number, entity: TimelineEventEntity) {
               <span
                 v-for="ent in eventEntities[event.id]"
                 :key="`${ent.entityType}-${ent.entitySlug}`"
-                class="entity-tag"
+                class="entity-tag ui-chip"
                 :class="ent.entityType"
               >
                 {{ ent.entitySlug }}
@@ -279,10 +285,11 @@ async function removeEntity(eventId: number, entity: TimelineEventEntity) {
         </div>
 
         <div v-if="addingBelowEventId === event.id" class="add-event-form add-below-form">
-          <label :for="`recap-new-event-${event.id}`">Add a missed moment below this event</label>
+          <label class="ui-label" :for="`recap-new-event-${event.id}`">Add a missed moment below this event</label>
           <div class="add-event-controls">
             <textarea
               :id="`recap-new-event-${event.id}`"
+              class="ui-writing"
               v-model="newEventContent"
               rows="2"
               placeholder="What happened next?"
@@ -291,24 +298,25 @@ async function removeEntity(eventId: number, entity: TimelineEventEntity) {
               @keydown.ctrl.enter="submitNewEvent(event.id)"
             />
             <div class="add-event-buttons">
-              <button :disabled="!newEventContent.trim() || addingEvent" @click="submitNewEvent(event.id)">
+              <button class="ui-btn-outline" :disabled="!newEventContent.trim() || addingEvent" @click="submitNewEvent(event.id)">
                 {{ addingEvent ? 'Adding…' : 'Add below' }}
               </button>
-              <button class="add-event-cancel" :disabled="addingEvent" @click="cancelAddBelow">Cancel</button>
+              <button class="add-event-cancel ui-text-btn" :disabled="addingEvent" @click="cancelAddBelow">Cancel</button>
             </div>
           </div>
-          <p v-if="addEventError" class="add-event-error" role="alert">{{ addEventError }}</p>
+          <p v-if="addEventError" class="add-event-error ui-error" role="alert">{{ addEventError }}</p>
         </div>
       </template>
     </div>
 
-    <p v-if="reorderError" class="add-event-error" role="alert">{{ reorderError }}</p>
+    <p v-if="reorderError" class="add-event-error ui-error" role="alert">{{ reorderError }}</p>
 
     <div v-if="addingBelowEventId === null" class="add-event-form add-event-end">
-      <label for="recap-new-event">Add a missed moment</label>
+      <label class="ui-label" for="recap-new-event">Add a missed moment</label>
       <div class="add-event-controls">
         <textarea
           id="recap-new-event"
+          class="ui-writing"
           v-model="newEventContent"
           rows="2"
           placeholder="What happened next?"
@@ -316,11 +324,11 @@ async function removeEntity(eventId: number, entity: TimelineEventEntity) {
           @keydown.meta.enter="submitNewEvent"
           @keydown.ctrl.enter="submitNewEvent"
         />
-        <button :disabled="!newEventContent.trim() || addingEvent" @click="submitNewEvent">
+        <button class="ui-btn-outline" :disabled="!newEventContent.trim() || addingEvent" @click="submitNewEvent">
           {{ addingEvent ? 'Adding…' : 'Add to timeline' }}
         </button>
       </div>
-      <p v-if="addEventError" class="add-event-error" role="alert">{{ addEventError }}</p>
+      <p v-if="addEventError" class="add-event-error ui-error" role="alert">{{ addEventError }}</p>
     </div>
 
     <!-- status footer -->
@@ -340,195 +348,58 @@ async function removeEntity(eventId: number, entity: TimelineEventEntity) {
 </template>
 
 <style scoped>
-.timeline-cleanup {
-  display: flex;
-  flex-direction: column;
-  gap: 0;
-}
+.timeline-cleanup { display: flex; flex-direction: column; gap: 0; }
 
-.add-event-form {
-  display: flex;
-  flex-direction: column;
-  gap: 7px;
-  padding: 16px 0 0;
-}
-.add-event-end {
-  border-top: 1px solid var(--border);
-}
-.add-event-form label {
-  color: var(--text-secondary);
-  font-size: 12px;
-}
-.add-event-controls {
-  display: flex;
-  align-items: stretch;
-  gap: 8px;
-}
-.add-event-controls textarea {
-  flex: 1;
-  min-width: 0;
-  resize: vertical;
-  background: var(--bg-tertiary);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  color: var(--text-primary);
-  font: inherit;
-  font-size: 12px;
-  padding: 7px 9px;
-}
-.add-event-controls textarea:focus {
-  border-color: var(--accent);
-  outline: none;
-}
-.add-event-controls button {
-  align-self: flex-end;
-  white-space: nowrap;
-  padding: 7px 10px;
-  border: 1px solid var(--accent-border);
-  border-radius: var(--radius-sm);
-  background: var(--accent-bg);
-  color: var(--accent);
-  font-size: 11px;
-  cursor: pointer;
-}
-.add-event-controls button:disabled {
-  opacity: 0.45;
-  cursor: default;
-}
-.add-event-buttons {
-  display: flex;
-  flex-direction: column;
-  justify-content: flex-end;
-  align-items: stretch;
-  gap: 4px;
-}
-.add-event-controls .add-event-cancel {
-  border-color: transparent;
-  background: transparent;
-  color: var(--text-muted);
-}
-.add-event-controls .add-event-cancel:hover {
-  color: var(--text-secondary);
-}
-.add-below-form {
-  margin: 0 0 8px 50px;
-  padding: 8px 10px;
-  border-left: 2px solid var(--accent-border);
-  background: var(--bg-secondary);
-}
-.add-event-error {
-  margin: 0;
-  color: var(--red);
-  font-size: 11px;
-}
+/* add a missed moment: .ui-label, .ui-writing, .ui-btn-outline / .ui-text-btn; here only layout */
+.add-event-form { display: flex; flex-direction: column; gap: 8px; padding: 18px 0 0; }
+.add-event-controls { display: flex; align-items: flex-end; gap: 14px; }
+.add-event-controls textarea { flex: 1; min-width: 0; min-height: 0; } /* rows="2" sets the height */
+.add-event-buttons { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+.add-below-form { margin: 4px 0 12px 50px; padding: 0 0 10px; }
 
-.timeline-list {
-  display: flex;
-  flex-direction: column;
-}
+.timeline-list { display: flex; flex-direction: column; }
+.timeline-empty { padding: 40px 0; text-align: center; font-size: 13px; font-style: italic; }
 
-.timeline-empty {
-  padding: 40px 0;
-  text-align: center;
-  color: var(--text-muted);
-  font-size: 13px;
-  font-style: italic;
-}
-
-/* event row */
+/* event row: hairline from .ui-divider */
 .event-row {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
-  padding: 7px 0;
-  border-bottom: 1px solid transparent;
+  position: relative;
+  display: flex; align-items: flex-start; gap: 8px;
+  padding: 10px 4px;
   transition: background var(--transition-fast);
-  border-radius: var(--radius-sm);
   cursor: grab;
 }
 .event-row:active { cursor: grabbing; }
-.event-row:hover {
-  background: rgba(208, 152, 92, 0.04);
-}
-.event-row { position: relative; }
-.event-row.is-dragging {
-  opacity: 0.4;
-}
+.event-row:hover { background: linear-gradient(90deg, var(--accent-bg), transparent 85%); }
+.event-row.is-dragging { opacity: 0.4; }
 .drop-indicator {
-  position: absolute;
-  left: 50px;
-  right: 0;
-  height: 2px;
-  border-radius: 2px;
+  position: absolute; left: 50px; right: 0; height: 2px; border-radius: 2px;
   background: linear-gradient(90deg, var(--accent), color-mix(in srgb, var(--accent) 45%, transparent) 72%, transparent);
   box-shadow: 0 0 7px color-mix(in srgb, var(--accent) 45%, transparent);
-  pointer-events: none;
-  z-index: 2;
+  pointer-events: none; z-index: 2;
 }
 .event-row.is-drop-before .drop-indicator { top: -2px; }
 .event-row.is-drop-after .drop-indicator { bottom: -2px; }
-.event-row:hover .event-actions {
-  opacity: 1;
-}
-.event-row:focus-within .event-actions {
-  opacity: 1;
-}
-@media (hover: none) {
-  .event-actions {
-    opacity: 1;
-  }
-}
+.event-row:hover .event-actions,
+.event-row:focus-within .event-actions { opacity: 1; }
+@media (hover: none) { .event-actions { opacity: 1; } }
 
 /* deleted state */
-.event-row.is-deleted {
-  opacity: 0.45;
-}
-.event-row.is-deleted:hover {
-  opacity: 0.65;
-}
+.event-row.is-deleted { opacity: 0.45; }
+.event-row.is-deleted:hover { opacity: 0.65; }
 
 .event-time {
-  color: var(--text-muted);
-  font-size: 10px;
-  min-width: 42px;
-  padding-top: 2px;
-  flex-shrink: 0;
+  color: var(--text-muted); font-size: 11px; font-variant-numeric: tabular-nums;
+  min-width: 42px; padding-top: 2px; flex-shrink: 0;
 }
-
-.event-icon {
-  flex-shrink: 0;
-  margin-top: 1px;
-}
+.event-icon { flex-shrink: 0; margin-top: 2px; }
 .drag-handle {
-  display: inline-flex;
-  flex-shrink: 0;
-  margin: 0 -5px 0 -3px;
-  padding-top: 1px;
-  color: var(--text-muted);
-  pointer-events: none;
-}
-.drag-handle:hover,
-.drag-handle:focus-visible {
-  color: var(--accent);
+  display: inline-flex; flex-shrink: 0; margin: 0 -5px 0 -3px; padding-top: 2px;
+  color: var(--text-muted); pointer-events: none;
 }
 
-.event-body {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.event-content {
-  font-size: 12px;
-  line-height: 1.5;
-  color: var(--text-secondary);
-}
-.event-content.is-struck {
-  text-decoration: line-through;
-  color: var(--text-muted);
-}
+.event-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 5px; }
+.event-content { font-size: 13px; line-height: 1.55; color: var(--text-secondary); }
+.event-content.is-struck { text-decoration: line-through; color: var(--text-muted); }
 
 /* event type color rules */
 .event-scene-active .event-icon,
@@ -544,134 +415,54 @@ async function removeEntity(eventId: number, entity: TimelineEventEntity) {
 .event-combat-end .event-content { color: var(--green); }
 .event-combat-down .event-icon { color: var(--red); }
 
-/* edited badge */
-.edited-badge {
-  margin-left: 6px;
-  font-size: 9px;
-  text-transform: uppercase;
-  letter-spacing: 0.5px;
-  color: var(--accent);
-  opacity: 0.7;
-  vertical-align: middle;
-}
+/* combat / outside-Fear fold toggles: text button look from .ui-text-btn */
 
-/* entity tags */
-.entity-tags {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-}
+.edited-badge { margin-left: 6px; vertical-align: middle; } /* text style from .ui-label */
 
-.entity-tag {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-  font-size: 10px;
-  padding: 1px 6px;
-  border-radius: 10px;
-  border: 1px solid transparent;
-  transition: opacity var(--transition-fast), border-color var(--transition-fast);
-  opacity: 0.85;
-}
-.entity-tag:hover {
-  opacity: 1;
-}
+/* entity tags: chip look from .ui-chip, tinted per entity type */
+.entity-tags { display: flex; flex-wrap: wrap; gap: 5px; }
+.entity-tag { display: inline-flex; align-items: center; gap: 3px; font-size: 11px; }
 .entity-remove {
-  display: none;
-  background: none;
-  border: none;
-  padding: 0;
-  margin: 0 -2px 0 0;
-  cursor: pointer;
-  color: currentColor;
-  opacity: 0.6;
-  line-height: 1;
+  display: none; padding: 0; margin: 0 -2px 0 0; background: none; border: none;
+  cursor: pointer; color: currentColor; opacity: 0.6; line-height: 1;
   transition: opacity var(--transition-fast);
 }
-.entity-remove:hover {
-  opacity: 1;
-}
-.entity-tag:hover .entity-remove {
-  display: inline-flex;
-}
+.entity-remove:hover { opacity: 1; }
+.entity-tag:hover .entity-remove { display: inline-flex; }
+.entity-tag.npc { color: var(--entity-npc); border-color: color-mix(in srgb, var(--entity-npc) 40%, transparent); }
+.entity-tag.location { color: var(--entity-location); border-color: color-mix(in srgb, var(--entity-location) 40%, transparent); }
+.entity-tag.faction { color: var(--entity-faction); border-color: color-mix(in srgb, var(--entity-faction) 40%, transparent); }
+.entity-tag.item { color: var(--entity-item); border-color: color-mix(in srgb, var(--entity-item) 40%, transparent); }
+.entity-tag.lore { color: var(--entity-lore); border-color: color-mix(in srgb, var(--entity-lore) 40%, transparent); }
+.entity-tag.scene { color: var(--entity-scene, var(--accent)); border-color: color-mix(in srgb, var(--entity-scene, var(--accent)) 40%, transparent); }
+.entity-tag.pc { color: var(--entity-pc); border-color: color-mix(in srgb, var(--entity-pc) 40%, transparent); }
 
-.entity-tag.npc { color: var(--entity-npc); background: color-mix(in srgb, var(--entity-npc) 12%, transparent); }
-.entity-tag.location { color: var(--entity-location); background: color-mix(in srgb, var(--entity-location) 12%, transparent); }
-.entity-tag.faction { color: var(--entity-faction); background: color-mix(in srgb, var(--entity-faction) 12%, transparent); }
-.entity-tag.item { color: var(--entity-item); background: color-mix(in srgb, var(--entity-item) 12%, transparent); }
-.entity-tag.lore { color: var(--entity-lore); background: color-mix(in srgb, var(--entity-lore) 12%, transparent); }
-.entity-tag.scene { color: var(--entity-scene, var(--accent)); background: color-mix(in srgb, var(--entity-scene, var(--accent)) 12%, transparent); }
-.entity-tag.pc { color: var(--entity-pc); background: color-mix(in srgb, var(--entity-pc) 12%, transparent); }
+/* inline edit: .ui-underline-input + .ui-text-btn */
+.edit-input { font-size: 13px; }
+.edit-actions { display: flex; gap: 16px; }
+.btn-save { color: var(--accent); font-size: 12px; }
+.btn-save:hover { color: var(--accent-hover); }
+.btn-cancel { font-size: 12px; }
 
-/* inline edit */
-.edit-input {
-  width: 100%;
-  background: var(--bg-tertiary);
-  border: 1px solid var(--accent);
-  border-radius: var(--radius-sm);
-  color: var(--text-primary);
-  font-size: 12px;
-  padding: 4px 8px;
-  font-family: inherit;
-  outline: none;
-}
-
-.edit-actions {
-  display: flex;
-  gap: 6px;
-}
-
-.btn-save,
-.btn-cancel {
-  background: none;
-  border: none;
-  font-size: 11px;
-  cursor: pointer;
-  padding: 2px 6px;
-  border-radius: var(--radius-sm);
-  transition: color var(--transition-fast), background var(--transition-fast);
-}
-.btn-save { color: var(--accent); }
-.btn-save:hover { background: rgba(208, 152, 92, 0.12); }
-.btn-cancel { color: var(--text-muted); }
-.btn-cancel:hover { color: var(--text-secondary); }
-
-/* action buttons */
+/* hover actions: bare icon buttons */
 .event-actions {
-  display: flex;
-  gap: 2px;
-  opacity: 0;
-  transition: opacity var(--transition-fast);
-  flex-shrink: 0;
-  align-items: center;
+  display: flex; gap: 4px; align-items: center; flex-shrink: 0;
+  opacity: 0; transition: opacity var(--transition-fast);
 }
-
 .action-btn {
-  background: none;
-  border: none;
-  cursor: pointer;
-  padding: 3px;
-  color: var(--text-muted);
-  border-radius: var(--radius-sm);
-  transition: color var(--transition-fast), background var(--transition-fast);
+  display: inline-flex; padding: 3px; background: none; border: none; cursor: pointer;
+  color: var(--text-muted); transition: color var(--transition-fast);
 }
-.action-btn:hover { color: var(--text-secondary); background: var(--bg-hover); }
+.action-btn:hover { color: var(--text-primary); }
 .delete-btn:hover { color: var(--red); }
-.undo-btn:hover { color: var(--accent); }
-.edit-btn:hover { color: var(--accent); }
-.link-btn:hover { color: var(--entity-npc); }
+.undo-btn:hover,
+.edit-btn:hover,
 .add-below-btn:hover { color: var(--accent); }
+.link-btn:hover { color: var(--entity-npc); }
 
 /* status footer */
-.status-footer {
-  display: flex;
-  gap: 6px;
-  align-items: center;
-  padding-top: 14px;
-  font-size: 11px;
-  color: var(--text-muted);
-}
-.status-sep { color: var(--border); }
-.deleted-count { color: var(--red); opacity: 0.8; }
-.edited-count { color: var(--accent); opacity: 0.8; }
+.status-footer { display: flex; gap: 6px; align-items: center; padding-top: 14px; font-size: 12px; color: var(--text-muted); }
+.status-sep { color: var(--text-muted); }
+.deleted-count { color: var(--red); }
+.edited-count { color: var(--accent); }
 </style>

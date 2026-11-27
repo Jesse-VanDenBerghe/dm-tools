@@ -18,11 +18,14 @@ const props = defineProps<{
   sessionScenes: SessionScene[]
   threadSceneMap: Record<number, string[]>
   sceneNames: Record<string, string>
+  error?: string
 }>()
 
 const emit = defineEmits<{
   createThread: []
   createScene: [threadId: number]
+  linkScene: [threadId: number]
+  unlinkScene: [threadId: number, sceneSlug: string]
 }>()
 
 const coveredCount = computed(() => {
@@ -34,27 +37,20 @@ const coveredCount = computed(() => {
 
 const uncoveredCount = computed(() => props.threads.length - coveredCount.value)
 
-function getLinkedScenes(threadId: number): Array<{ slug: string; name: string; role: 'target' | 'backup' }> {
-  const slugs = props.threadSceneMap[threadId] ?? []
-  const results: Array<{ slug: string; name: string; role: 'target' | 'backup' }> = []
-  for (const slug of slugs) {
-    const sessionScene = props.sessionScenes.find(s => s.sceneSlug === slug)
-    if (sessionScene) {
-      results.push({
-        slug,
-        name: props.sceneNames[slug] ?? slug,
-        role: sessionScene.role as 'target' | 'backup',
-      })
-    }
-  }
-  return results
+// every scene linked to the thread; role is null when the scene isn't in this session's flow
+function getLinkedScenes(threadId: number): Array<{ slug: string; name: string; role: 'target' | 'backup' | null }> {
+  return (props.threadSceneMap[threadId] ?? []).map(slug => ({
+    slug,
+    name: props.sceneNames[slug] ?? slug,
+    role: (props.sessionScenes.find(s => s.sceneSlug === slug)?.role as 'target' | 'backup' | undefined) ?? null,
+  }))
 }
 </script>
 
 <template>
   <aside class="thread-sidebar">
     <div class="sidebar-header">
-      <span class="sidebar-title">Open Threads</span>
+      <h2 class="sidebar-title ui-section-heading">Open threads</h2>
       <div class="sidebar-summary">
         <span class="covered">{{ coveredCount }} covered</span>
         <span class="summary-sep">&middot;</span>
@@ -62,6 +58,7 @@ function getLinkedScenes(threadId: number): Array<{ slug: string; name: string; 
       </div>
     </div>
 
+    <p v-if="error" class="ui-error" role="alert">{{ error }}</p>
     <div class="thread-list">
       <ThreadCard
         v-for="thread in threads"
@@ -69,14 +66,16 @@ function getLinkedScenes(threadId: number): Array<{ slug: string; name: string; 
         :thread="thread"
         :linked-scenes="getLinkedScenes(thread.id)"
         @create-scene="emit('createScene', $event)"
+        @link-scene="emit('linkScene', $event)"
+        @unlink-scene="(id: number, slug: string) => emit('unlinkScene', id, slug)"
       />
-      <div v-if="!threads.length" class="empty-threads">
+      <div v-if="!threads.length" class="empty-threads ui-muted">
         No open threads
       </div>
     </div>
 
-    <button class="add-thread-btn" @click="emit('createThread')">
-      <Plus :size="13" /> Add thread
+    <button type="button" class="add-thread-btn ui-text-btn" @click="emit('createThread')">
+      <Plus :size="14" /> Add thread
     </button>
   </aside>
 </template>
@@ -101,39 +100,19 @@ function getLinkedScenes(threadId: number): Array<{ slug: string; name: string; 
   left: 0;
   bottom: 0;
   width: 1px;
-  background: linear-gradient(180deg, rgba(208, 152, 92, 0.35), transparent 80%);
+  background: linear-gradient(180deg, var(--accent-line-strong), transparent 80%);
 }
 
-.sidebar-header {
-  padding: 16px 0 12px;
-  flex-shrink: 0;
-  position: relative;
-}
-.sidebar-header::after {
-  content: '';
-  position: absolute;
-  bottom: 0;
-  left: 0;
-  right: 0;
-  height: 1px;
-  background: linear-gradient(90deg, rgba(208, 152, 92, 0.25), transparent 80%);
-}
-.sidebar-title {
-  display: block;
-  font-family: var(--font-display);
-  font-size: 15px;
-  font-weight: 400;
-  color: var(--accent);
-  margin-bottom: 4px;
-}
+.sidebar-header { flex-shrink: 0; }
+.sidebar-title { margin-bottom: 6px; }
 .sidebar-summary {
   display: flex;
   align-items: center;
   gap: 6px;
-  font-size: 11px;
+  font-size: 12px;
 }
 .covered { color: var(--accent); }
-.summary-sep { color: var(--text-muted); font-size: 8px; }
+.summary-sep { color: var(--text-muted); }
 .uncovered { color: var(--text-muted); }
 
 .thread-list {
@@ -145,28 +124,8 @@ function getLinkedScenes(threadId: number): Array<{ slug: string; name: string; 
   overflow-y: auto;
 }
 
-.empty-threads {
-  font-size: 12px;
-  color: var(--text-muted);
-  font-style: italic;
-  padding: 8px 0;
-}
+.empty-threads { padding: 8px 0; }
 
-.add-thread-btn {
-  margin: 0 0 14px;
-  background: none;
-  border: 1px dashed var(--border);
-  border-radius: var(--radius-md);
-  color: var(--text-muted);
-  font-size: 12px;
-  padding: 8px 0;
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 5px;
-  transition: border-color var(--transition-fast), color var(--transition-fast);
-  flex-shrink: 0;
-}
-.add-thread-btn:hover { border-color: var(--accent); color: var(--accent); }
+.add-thread-btn { margin: 0 0 14px; color: var(--accent); flex-shrink: 0; }
+.add-thread-btn:hover { color: var(--accent-hover); }
 </style>

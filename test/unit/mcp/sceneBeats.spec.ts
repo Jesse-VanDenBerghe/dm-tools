@@ -153,3 +153,38 @@ describe('MCP scene beats and outcomes', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1)
   })
 })
+
+describe('MCP beat and outcome edits', () => {
+  const fetchMock = vi.fn<typeof fetch>()
+  beforeEach(() => { fetchMock.mockReset(); vi.stubGlobal('fetch', fetchMock) })
+  afterEach(() => vi.unstubAllGlobals())
+  const ok = (value: unknown) => fetchMock.mockResolvedValueOnce(new Response(JSON.stringify(value)))
+  async function call(name: string, input: Record<string, unknown>) {
+    const tool = tools.get(name)!
+    return tool.handler(z.object(tool.schema).parse(input))
+  }
+  const sent = (i: number) => [String(fetchMock.mock.calls[i]![0]).replace(/^https?:\/\/[^/]+/, ''), fetchMock.mock.calls[i]![1]?.method, fetchMock.mock.calls[i]![1]?.body]
+
+  it('edits a beat only after checking it belongs to the scene, sending only the given fields', async () => {
+    ok([{ id: 4 }]); ok({ ok: true })
+    await call('update_scene_beat', { sceneSlug: 'the-howe', beatId: 4, description: 'The stone wakes' })
+    expect(sent(1)).toEqual(['/api/scenes/the-howe/beats/4', 'PUT', JSON.stringify({ description: 'The stone wakes' })])
+    ok([{ id: 4 }])
+    await expect(call('update_scene_beat', { sceneSlug: 'the-howe', beatId: 9, description: 'x' })).rejects.toThrow('does not belong')
+  })
+
+  it('needs confirm to delete, and checks the outcome belongs to the beat', async () => {
+    const tool = tools.get('delete_scene_beat')!
+    expect(() => z.object(tool.schema).parse({ sceneSlug: 'the-howe', beatId: 4 })).toThrow()
+    ok([{ id: 4 }]); ok([{ id: 7 }]); ok({ ok: true })
+    await call('delete_beat_outcome', { sceneSlug: 'the-howe', beatId: 4, outcomeId: 7, confirm: true })
+    expect(sent(2).slice(0, 2)).toEqual(['/api/scenes/the-howe/beats/4/outcomes/7', 'DELETE'])
+    ok([{ id: 4 }]); ok([{ id: 8 }])
+    await expect(call('delete_beat_outcome', { sceneSlug: 'the-howe', beatId: 4, outcomeId: 7, confirm: true })).rejects.toThrow('not found')
+  })
+
+  it('refuses an edit with nothing to change', async () => {
+    ok([{ id: 2 }])
+    await expect(call('update_scene_outcome', { sceneSlug: 'the-howe', outcomeId: 2 })).rejects.toThrow('Nothing to change')
+  })
+})

@@ -151,27 +151,27 @@ const bodyExcerpt = computed(() => {
 
 <template>
   <div
-    class="scene-card"
+    class="scene-card ui-divider"
     :class="{ backup: role === 'backup' }"
-    :style="{ borderLeftColor: leftBorderColor }"
+    :style="{ '--scene-rule': leftBorderColor }"
     @click="handleCardClick"
   >
     <!-- Header row -->
     <div class="card-header">
       <div class="card-meta">
-        <span v-if="sceneType" class="type-label" :style="{ color: typeColor }">{{ sceneType }}</span>
+        <span v-if="sceneType" class="ui-label type-label" :style="{ color: typeColor }">{{ sceneType }}</span>
       </div>
       <div ref="menuRef" class="card-header-right" @click.stop>
-        <button class="menu-btn" :class="{ active: menuOpen }" @click="toggleMenu">
+        <button class="menu-btn" :class="{ active: menuOpen }" aria-label="Scene actions" @click="toggleMenu">
           <MoreHorizontal :size="15" />
         </button>
         <Transition name="fade">
-          <div v-if="menuOpen" class="menu-dropdown">
-            <button class="menu-item" @click.stop="switchRole">
+          <div v-if="menuOpen" class="ui-menu menu-dropdown">
+            <button class="ui-menu-item menu-item" @click.stop="switchRole">
               Move to {{ role === 'target' ? 'Backup' : 'Target' }}
             </button>
-            <button class="menu-item" @click.stop="startEditAnnotation">Edit annotation</button>
-            <button class="menu-item danger" @click.stop="handleRemove">Remove from session</button>
+            <button class="ui-menu-item menu-item" @click.stop="startEditAnnotation">Edit annotation</button>
+            <button class="ui-menu-item menu-item danger" @click.stop="handleRemove">Remove from session</button>
           </div>
         </Transition>
       </div>
@@ -208,217 +208,68 @@ const bodyExcerpt = computed(() => {
         <textarea
           ref="annotationInput"
           v-model="annotationDraft"
-          class="annotation-textarea"
+          class="ui-writing annotation-textarea"
           placeholder="Add a note for this session..."
           rows="2"
           @keydown.enter.ctrl="saveAnnotation"
           @keydown.escape="cancelAnnotation"
         />
         <div class="annotation-actions">
-          <button class="anno-save" @click="saveAnnotation"><Check :size="12" /> Save</button>
-          <button class="anno-cancel" @click="cancelAnnotation">Cancel</button>
+          <button class="ui-btn-outline anno-save" @click="saveAnnotation"><Check :size="12" /> Save</button>
+          <button class="ui-text-btn anno-cancel" @click="cancelAnnotation">Cancel</button>
         </div>
       </div>
       <div v-else-if="annotation" class="annotation-display" @click="startEditAnnotation">
-        <span class="annotation-label">Note:</span> {{ annotation }}
+        <span class="ui-label annotation-label">Note</span> {{ annotation }}
       </div>
-      <button v-else class="add-annotation-btn" @click="startEditAnnotation">+ Add note</button>
+      <button v-else class="ui-text-btn add-annotation-btn" @click="startEditAnnotation">+ Add note</button>
     </div>
   </div>
 </template>
 
 <style scoped>
+/* open row: hairline below, a thin rule in the scene-type colour on the left; backups sit dimmer */
 .scene-card {
-  background: var(--bg-secondary);
-  border: 1px solid var(--border);
-  border-left: 3px solid var(--accent);
-  border-radius: var(--radius-md);
-  padding: 16px;
-  cursor: pointer;
-  position: relative;
-  transition: border-color var(--transition-fast), background var(--transition-fast);
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
+  position: relative; display: flex; flex-direction: column; gap: 6px; cursor: pointer;
+  padding: 14px 8px 14px 14px; box-shadow: inset 2px 0 0 var(--scene-rule, var(--accent));
+  transition: background var(--transition-fast);
 }
-.scene-card:hover {
-  border-color: var(--border-hover);
-  background: var(--bg-hover);
-}
-.scene-card.backup {
-  background: var(--bg-primary);
-  border-color: var(--border);
-}
+.scene-card:hover { background: var(--accent-bg); }
+.scene-card.backup { opacity: 0.75; }
+.scene-card.backup:hover { opacity: 1; }
 
-.card-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-}
-.card-meta {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-.type-label {
-  font-size: 9px;
-  text-transform: uppercase;
-  letter-spacing: 1.5px;
-  font-family: var(--font-body);
-}
+.card-header { display: flex; justify-content: space-between; align-items: center; }
+.card-meta { display: flex; align-items: center; gap: 6px; }
 .card-header-right { position: relative; }
 
-.card-name {
-  font-family: var(--font-display);
-  font-size: 15px;
-  font-weight: 400;
-  color: var(--text-primary);
-  line-height: 1.3;
-}
-.card-hook {
-  font-size: 12px;
-  color: var(--text-muted);
-  font-style: italic;
-}
-.card-body {
-  font-size: 12px;
-  color: var(--text-secondary);
-  line-height: 1.6;
-}
+.card-name { font-family: var(--font-display); font-size: 17px; font-weight: 400; line-height: 1.3; color: var(--text-primary); }
+.card-hook { font-size: 12px; color: var(--text-muted); font-style: italic; }
+.card-body { font-size: 13px; line-height: 1.6; color: var(--text-secondary); }
 
-.entity-footer {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 14px;
-  font-size: 11px;
-  color: var(--text-muted);
-  border-top: 1px solid var(--border);
-  padding-top: 8px;
-  margin-top: 2px;
-}
-.entity-group {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-}
-.entity-group-icon {
-  opacity: 0.7;
-  flex-shrink: 0;
-}
+.entity-footer { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 2px; font-size: 11px; color: var(--text-muted); }
+.entity-group { display: inline-flex; align-items: center; gap: 4px; }
+.entity-group-icon { opacity: 0.7; flex-shrink: 0; }
 .entity-ref { color: var(--text-secondary); }
 .entity-sep { color: var(--text-muted); }
 
-.thread-refs {
-  font-size: 10px;
-  color: var(--text-muted);
-}
+.thread-refs { font-size: 11px; color: var(--text-muted); }
 .thread-ref { color: var(--purple); }
 
-.menu-btn {
-  background: none;
-  border: none;
-  color: var(--text-muted);
-  cursor: pointer;
-  padding: 4px 5px;
-  border-radius: var(--radius-sm);
-  display: inline-flex;
-  align-items: center;
-  transition: color var(--transition-fast), background var(--transition-fast);
-}
-.menu-btn:hover, .menu-btn.active { color: var(--text-primary); background: var(--bg-tertiary); }
+.menu-btn { display: inline-flex; align-items: center; padding: 0; background: none; border: none; color: var(--text-muted); cursor: pointer; transition: color var(--transition-fast); }
+.menu-btn:hover, .menu-btn.active { color: var(--accent); }
 
-.menu-dropdown {
-  position: absolute;
-  right: 0;
-  top: calc(100% + 4px);
-  background: var(--bg-secondary);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  box-shadow: var(--shadow-overlay);
-  z-index: 100;
-  min-width: 170px;
-  overflow: hidden;
-}
-.menu-item {
-  display: block;
-  width: 100%;
-  text-align: left;
-  background: none;
-  border: none;
-  color: var(--text-secondary);
-  font-size: 13px;
-  padding: 9px 14px;
-  cursor: pointer;
-  transition: background var(--transition-fast), color var(--transition-fast);
-}
-.menu-item:hover { background: var(--bg-tertiary); color: var(--text-primary); }
+.menu-dropdown { right: 0; top: calc(100% + 4px); }
 .menu-item.danger:hover { color: var(--red); }
 
-.annotation-section {
-  border-top: 1px solid var(--border);
-  padding-top: 8px;
-  margin-top: 2px;
-}
-.annotation-display {
-  font-size: 12px;
-  color: var(--text-secondary);
-  cursor: text;
-  line-height: 1.5;
-}
-.annotation-label { color: var(--text-muted); font-weight: 600; text-transform: uppercase; font-size: 10px; letter-spacing: 0.3px; }
-.add-annotation-btn {
-  background: none;
-  border: none;
-  color: var(--text-muted);
-  font-size: 12px;
-  cursor: pointer;
-  padding: 0;
-  transition: color var(--transition-fast);
-}
+.annotation-section { margin-top: 2px; }
+.annotation-display { font-size: 12px; line-height: 1.5; color: var(--text-secondary); cursor: text; }
+.annotation-label { margin-right: 4px; }
+.add-annotation-btn { font-size: 12px; }
 .add-annotation-btn:hover { color: var(--accent); }
 
-.annotation-edit { display: flex; flex-direction: column; gap: 6px; }
-.annotation-textarea {
-  width: 100%;
-  background: var(--bg-tertiary);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  color: var(--text-primary);
-  font-size: 12px;
-  padding: 6px 8px;
-  resize: none;
-  font-family: inherit;
-  line-height: 1.5;
-  outline: none;
-  box-sizing: border-box;
-}
-.annotation-textarea:focus { border-color: var(--accent); }
-.annotation-actions { display: flex; gap: 6px; }
-.anno-save {
-  background: var(--accent-bg);
-  border: 1px solid var(--accent-border);
-  color: var(--accent);
-  font-size: 11px;
-  padding: 4px 10px;
-  border-radius: var(--radius-sm);
-  cursor: pointer;
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  transition: border-color var(--transition-fast);
-}
-.anno-save:hover { border-color: var(--accent); }
-.anno-cancel {
-  background: none;
-  border: 1px solid var(--border);
-  color: var(--text-muted);
-  font-size: 11px;
-  padding: 4px 10px;
-  border-radius: var(--radius-sm);
-  cursor: pointer;
-  transition: border-color var(--transition-fast), color var(--transition-fast);
-}
-.anno-cancel:hover { border-color: var(--text-muted); color: var(--text-primary); }
+.annotation-edit { display: flex; flex-direction: column; gap: 8px; }
+.annotation-textarea { min-height: 60px; font-size: 14px; resize: none; }
+.annotation-actions { display: flex; align-items: center; gap: 14px; }
 
 .fade-enter-active, .fade-leave-active { transition: opacity 0.1s; }
 .fade-enter-from, .fade-leave-to { opacity: 0; }

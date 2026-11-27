@@ -4,6 +4,7 @@ import { join } from 'path'
 import { parseFrontmatter, serializeFrontmatter, type ParsedEntity } from './frontmatter'
 import { DEFAULT_ENTITY_PATHS, ENTITY_TYPES } from './entityTypes'
 import { NPC_STAT_FIELDS } from '~/utils/encounter'
+import { findMatch, type SearchMatch } from '~/utils/searchMatch'
 import { validateEncounterTemplate, validateNpcStatBlock, validateSceneAttachments } from './encounterValidation'
 
 export class VaultService {
@@ -185,26 +186,18 @@ export class VaultService {
     await unlink(filePath).catch(() => {})
   }
 
-  async search(query: string): Promise<Array<ParsedEntity & { slug: string; entityType: string }>> {
-    const q = query.toLowerCase()
-    const results: Array<ParsedEntity & { slug: string; entityType: string }> = []
+  async search(query: string): Promise<Array<ParsedEntity & { slug: string; entityType: string; match: SearchMatch }>> {
+    const results: Array<ParsedEntity & { slug: string; entityType: string; match: SearchMatch }> = []
 
     for (const type of ENTITY_TYPES) {
       const entities = await this.listEntities(type)
       for (const entity of entities) {
-        const name = String(entity.data.name ?? '').toLowerCase()
-        const slug = entity.slug.toLowerCase()
-        const tags = (entity.data.tags as string[] ?? []).map(t => t.toLowerCase())
-        const metadata = Object.values(entity.data)
-          .filter(value => typeof value === 'string' || typeof value === 'number')
-          .map(value => String(value).toLowerCase())
-        const body = entity.body.toLowerCase()
-        if (name.includes(q) || slug.includes(q) || tags.some(t => t.includes(q)) || metadata.some(value => value.includes(q)) || body.includes(q)) {
-          results.push({ ...entity, entityType: type })
-        }
+        const match = findMatch(entity, query)
+        if (match) results.push({ ...entity, entityType: type, match })
       }
     }
 
-    return results
+    // name hits first, then tags/fields, then body; stable within each rank
+    return results.sort((a, b) => a.match.rank - b.match.rank)
   }
 }

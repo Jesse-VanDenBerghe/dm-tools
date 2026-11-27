@@ -7,14 +7,18 @@ import { ENTITY_TYPE_ICONS } from '~/types/entities'
 
 // Art strip homed on the token crop, then eyebrow, name, subtitle and chips. Bleeds to the edges of a container
 // that sets --pad-x / --pad-y to its padding. The default slot holds the actions (page only, never in compact).
-const props = defineProps<{ entityType: string; slug: string; data: Record<string, unknown>; compact?: boolean }>()
+// image: a plain art URL for types without token art (scenes); token art wins when both exist
+// readonly: no "Add art" button (e.g. previewing a proposed entity)
+const props = defineProps<{ entityType: string; slug: string; data: Record<string, unknown>; compact?: boolean; image?: string | null; readonly?: boolean }>()
 
 const emit = defineEmits<{ 'add-art': [] }>()
 const typeColor = useEntityColor(props.entityType)
 const icon = ENTITY_TYPE_ICONS[props.entityType]
 const owner = artOwnerType(props.entityType)
 const tokens = owner ? useTokenImages(owner) : null
-const art = computed(() => tokens?.images.value[props.slug] ?? null)
+// scenes: their scene image (the scene page passes it; elsewhere, e.g. the slide-over, it is looked up)
+const { tokenFor } = useEntityTokens()
+const art = computed(() => tokens?.images.value[props.slug] ?? (props.image ? { url: props.image, crop: null } : null) ?? (props.entityType === 'scene' ? tokenFor('scene', props.slug) ?? null : null))
 
 const root = ref<HTMLElement | null>(null)
 const strip = ref({ w: 0, h: 0 })
@@ -47,7 +51,7 @@ defineExpose({ art, refresh: () => tokens?.refresh() })
     <div class="banner-art" :style="artStyle">
       <div v-if="!art?.url" class="banner-empty">
         <component :is="icon" v-if="icon" :size="compact ? 64 : 96" :stroke-width="1.25" class="banner-icon" />
-        <button v-if="!compact && owner" type="button" class="add-art" @click="emit('add-art')"><ImagePlus :size="13" /> Add art</button>
+        <button v-if="!compact && owner && !readonly" type="button" class="add-art" @click="emit('add-art')"><ImagePlus :size="13" /> Add art</button>
       </div>
     </div>
     <div class="banner-text">

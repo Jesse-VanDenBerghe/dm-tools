@@ -43,7 +43,7 @@ function selectResult(result: EntitySearchResult) {
   display: flex; justify-content: center; padding-top: 18vh; z-index: 100;
 }
 .palette {
-  background: var(--bg-secondary); border: 1px solid var(--border);
+  background: var(--bg-secondary); border: 1px solid var(--accent-line);
   border-radius: var(--radius-xl); width: 520px; max-height: 420px;
   overflow: hidden; display: flex; flex-direction: column;
   box-shadow: var(--shadow-overlay);

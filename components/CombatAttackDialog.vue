@@ -26,6 +26,7 @@ const error = ref('')
 const actionId = ref('standard')
 const actionName = ref('Attack')
 const advantage = ref<'normal' | 'advantage' | 'disadvantage'>('normal')
+const ROLL_MODES = [{ value: 'disadvantage', label: 'Disadvantage' }, { value: 'normal', label: 'Normal' }, { value: 'advantage', label: 'Advantage' }]
 const attackTotal = ref<number | string>('')
 const damage = ref<number | string>('')
 const critical = ref(false)
@@ -157,24 +158,24 @@ onUnmounted(() => {
 
 <template>
   <Teleport to="body">
-    <div class="attack-overlay" @click.self="close">
-      <section ref="dialog" class="attack-dialog" role="dialog" aria-modal="true" :aria-labelledby="headingId">
-        <header>
-          <span class="eyebrow"><Swords :size="14" /> {{ readOnly ? 'Recorded attack' : 'Resolve an attack' }}</span>
-          <button class="close-btn" aria-label="Close attack" :data-initial-focus="readOnly && !needsSync ? '' : undefined" :disabled="pending" @click="close"><X :size="19" /></button>
+    <div class="ui-dialog-backdrop under-toasts" @click.self="close">
+      <section ref="dialog" class="ui-dialog" role="dialog" aria-modal="true" :aria-labelledby="headingId">
+        <header class="ui-dialog-head">
+          <span class="ui-label"><Swords :size="13" /> {{ readOnly ? 'Recorded attack' : 'Resolve an attack' }}</span>
+          <button class="ui-dialog-close" aria-label="Close attack" :data-initial-focus="readOnly && !needsSync ? '' : undefined" :disabled="pending" @click="close"><X :size="18" /></button>
         </header>
-        <h2 :id="headingId" class="attack-pair">
+        <h2 :id="headingId" class="ui-dialog-title attack-pair">
           <span>{{ draft?.attacker.name ?? attackerLabel ?? attacker?.name }}</span>
           <ArrowRight :size="22" />
           <span>{{ draft?.target.name ?? targetLabel ?? target?.name }}</span>
         </h2>
-        <p v-if="error" class="attack-error" role="alert">{{ error }}</p>
+        <p v-if="error" class="ui-error attack-error" role="alert">{{ error }}</p>
         <div v-if="!attacker?.isPlayer && fearCost > 0 && (!readOnly || draft?.fearCost !== undefined)" class="fear-summary">
           <strong>{{ fearCost }} Fear</strong>
           <span v-if="readOnly && draft?.fearBefore !== undefined">{{ draft.fearBefore }} <ArrowRight :size="13" /> {{ draft.fearAfter }}</span>
           <span v-else>{{ fear ?? 0 }} available · spent only on Apply</span>
         </div>
-        <p v-if="!readOnly && !sufficientFear" class="attack-error" role="alert">Not enough Fear. This attack needs {{ fearCost }}; {{ fear ?? 0 }} available.</p>
+        <p v-if="!readOnly && !sufficientFear" class="ui-error attack-error" role="alert">Not enough Fear. This attack needs {{ fearCost }}; {{ fear ?? 0 }} available.</p>
         <template v-if="!draft">
           <div class="target-stats">
             <div><span>{{ target?.isPlayer ? 'Target evasion' : 'Target difficulty' }}</span><strong>{{ target?.evasion }}</strong></div>
@@ -183,32 +184,32 @@ onUnmounted(() => {
           </div>
           <form class="attack-form" @submit.prevent="resolveAttack">
             <template v-if="attacker?.isPlayer">
-              <p class="form-help">Use the player's rolls from the table. Enter final damage including proficiency, critical damage, and any bonuses.</p>
-              <label>Weapon or action<input v-model="actionName" :disabled="pending" maxlength="120" /></label>
-              <label>Attack total<input v-model="attackTotal" data-initial-focus type="number" step="1" required :disabled="pending" /></label>
+              <p class="ui-help">Use the player's rolls from the table. Enter final damage including proficiency, critical damage, and any bonuses.</p>
+              <label class="ui-field"><span class="ui-label">Weapon or action</span><input v-model="actionName" class="ui-underline-input" :disabled="pending" maxlength="120" /></label>
+              <label class="ui-field"><span class="ui-label">Attack total</span><input v-model="attackTotal" class="ui-underline-input" data-initial-focus type="number" step="1" required :disabled="pending" /></label>
               <label class="checkbox-label"><input v-model="critical" type="checkbox" :disabled="pending" /> Critical success</label>
-              <label v-if="manualHit">Final rolled damage<input v-model="damage" type="number" min="0" step="1" required :disabled="pending" /></label>
+              <label v-if="manualHit" class="ui-field"><span class="ui-label">Final rolled damage</span><input v-model="damage" class="ui-underline-input" type="number" min="0" step="1" required :disabled="pending" /></label>
               <p v-if="hasNumber(attackTotal)" class="manual-outcome">{{ manualHit ? 'Hit: enter the final damage.' : 'Miss: no damage will be applied.' }}</p>
             </template>
             <template v-else>
-              <label v-if="attackerProfile?.actions.length">Attack
-                <select v-model="actionId" :disabled="pending"><option v-for="action in attackerProfile.actions" :key="action.id" :value="action.id">{{ action.name }}</option></select>
+              <label v-if="attackerProfile?.actions.length" class="ui-field"><span class="ui-label">Attack</span>
+                <select v-model="actionId" class="ui-underline-input" :disabled="pending"><option v-for="action in attackerProfile.actions" :key="action.id" :value="action.id">{{ action.name }}</option></select>
               </label>
-              <p v-else class="attack-error">No structured standard attack is available. Add this adversary from the library, or use its Damage controls for a manually resolved action.</p>
+              <p v-else class="ui-error attack-error">No structured standard attack is available. Add this adversary from the library, or use its Damage controls for a manually resolved action.</p>
               <div v-if="chosenAction" class="action-summary">
                 <strong>{{ chosenAction.name }}</strong>
                 <span>{{ chosenAction.modifier >= 0 ? '+' : '' }}{{ chosenAction.modifier }} to hit · {{ chosenAction.damage }} {{ chosenAction.damageType }} · {{ chosenAction.range }}</span>
               </div>
-              <label>Roll mode<select v-model="advantage" :disabled="pending"><option value="normal">Normal</option><option value="advantage">Advantage</option><option value="disadvantage">Disadvantage</option></select></label>
-              <p class="form-help"><template v-if="fearCost > 0">Applying spends this attack's Fear cost, even on a miss. </template>Additional actions are available below; other effects are adjudicated at the table.</p>
+              <div class="ui-field"><span class="ui-label">Roll mode</span><ChoiceChips v-model="advantage" label="Roll mode" :options="ROLL_MODES" :disabled="pending" /></div>
+              <p class="ui-help"><template v-if="fearCost > 0">Applying spends this attack's Fear cost, even on a miss. </template>Additional actions are available below; other effects are adjudicated at the table.</p>
               <CombatActionList
                 v-if="attackerProfile?.statBlock"
                 :data="attackerProfile.statBlock" :fear="fear ?? 0" :disabled="pending"
                 @use="action => emit('use-action', action)"
               />
             </template>
-            <details v-if="featureText" class="attack-features"><summary>Relevant features (manual)</summary><WikilinkBody :text="featureText" /></details>
-            <footer><button type="button" :disabled="pending" @click="close">Cancel</button><button class="primary-action" data-initial-focus type="submit" :disabled="pending || !canResolve">{{ pending ? 'Resolving...' : attacker?.isPlayer ? 'Resolve attack' : 'Roll attack & damage' }}</button></footer>
+            <details v-if="featureText" class="attack-features"><summary class="ui-label">Relevant features (manual)</summary><WikilinkBody :text="featureText" /></details>
+            <footer class="ui-dialog-foot"><button type="button" class="ui-text-btn" :disabled="pending" @click="close">Cancel</button><button class="ui-btn-outline" data-initial-focus type="submit" :disabled="pending || !canResolve">{{ pending ? 'Resolving...' : attacker?.isPlayer ? 'Resolve attack' : 'Roll attack & damage' }}</button></footer>
           </form>
         </template>
         <template v-else>
@@ -229,16 +230,16 @@ onUnmounted(() => {
               <span :class="{ current: effectiveTier === 'severe' }">Severe ≥ {{ draft.target.thresholdSevere }}<strong>3 HP</strong></span>
             </div>
             <label v-if="canUseArmor && !readOnly" class="armor-choice"><input v-model="useArmor" type="checkbox" :disabled="pending" /><ShieldHalf :size="16" /> Player uses armor for this hit</label>
-            <p v-if="canUseArmor && !readOnly" class="form-help">Confirm with the player. Armor slots are managed at the table, not tracked here.</p>
+            <p v-if="canUseArmor && !readOnly" class="ui-help">Confirm with the player. Armor slots are managed at the table, not tracked here.</p>
             <p v-if="draft.useArmor && readOnly" class="armor-used"><ShieldHalf :size="16" /> Armor used at the table</p>
             <p v-if="preview?.armorUsed" class="mitigation-note">{{ preview.tier }} damage → Armor → {{ effectiveTier === 'none' ? 'no damage' : `${effectiveTier} (${preview.hpLoss} HP)` }}</p>
             <div class="hp-result"><span>{{ draft.target.name }}</span><strong>HP {{ draft.target.currentHp }} <ArrowRight :size="17" /> {{ resultingHp }}</strong></div>
           </div>
-          <p v-else class="form-help">The attack missed. No HP or armor changes.</p>
-          <p class="record-status">{{ needsSync ? 'Saved to the timeline. Character sheet sync is still pending.' : readOnly ? 'Saved to the timeline. These are the recorded rolls and values.' : `Nothing has changed yet. Apply to ${fearCost > 0 ? `spend ${fearCost} Fear, ` : ''}update the target and record the attack.` }}</p>
-          <footer v-if="!readOnly || needsSync">
-            <button v-if="!readOnly" :disabled="pending" @click="close">Cancel</button>
-            <button class="primary-action" data-initial-focus :disabled="pending || (!readOnly && !sufficientFear)" @click="applyResult">{{ pending ? needsSync ? 'Syncing...' : 'Applying...' : needsSync ? 'Retry character sync' : draft.hit ? 'Apply result' : 'Record miss' }}</button>
+          <p v-else class="ui-help">The attack missed. No HP or armor changes.</p>
+          <p class="ui-help record-status">{{ needsSync ? 'Saved to the timeline. Character sheet sync is still pending.' : readOnly ? 'Saved to the timeline. These are the recorded rolls and values.' : `Nothing has changed yet. Apply to ${fearCost > 0 ? `spend ${fearCost} Fear, ` : ''}update the target and record the attack.` }}</p>
+          <footer v-if="!readOnly || needsSync" class="ui-dialog-foot">
+            <button v-if="!readOnly" class="ui-text-btn" :disabled="pending" @click="close">Cancel</button>
+            <button class="ui-btn-outline" data-initial-focus :disabled="pending || (!readOnly && !sufficientFear)" @click="applyResult">{{ pending ? needsSync ? 'Syncing...' : 'Applying...' : needsSync ? 'Retry character sync' : draft.hit ? 'Apply result' : 'Record miss' }}</button>
           </footer>
         </template>
       </section>
@@ -247,60 +248,51 @@ onUnmounted(() => {
 </template>
 
 <style scoped>
-.attack-overlay { position: fixed; inset: 0; z-index: 250; background: rgba(3, 9, 15, .78); display: flex; align-items: center; justify-content: center; padding: 20px; }
-.attack-dialog { width: 560px; max-width: 100%; max-height: 90dvh; overflow-y: auto; background: var(--bg-secondary); border: 1px solid var(--accent-border); border-radius: var(--radius-lg); box-shadow: var(--shadow-overlay); padding: 24px; }
-header, .eyebrow, footer, .attack-pair, .attack-roll, .damage-heading, .armor-choice, .armor-used, .hp-result, .hp-result strong { display: flex; align-items: center; gap: 10px; }
-header { justify-content: space-between; }
-.eyebrow { color: var(--text-secondary); font-size: 11px; text-transform: uppercase; letter-spacing: 1px; }
-.close-btn { border: none; background: none; padding: 4px; color: var(--text-secondary); }
-.attack-pair { margin: 20px 0; font-family: var(--font-display); font-size: 26px; font-weight: 400; align-items: start; }
+.attack-pair, .attack-roll, .damage-heading, .armor-choice, .armor-used, .hp-result, .hp-result strong { display: flex; align-items: center; gap: 10px; }
+.attack-pair { align-items: start; margin-bottom: 4px; }
 .attack-pair span { flex: 1; overflow-wrap: anywhere; }
-.attack-pair svg { color: var(--accent); flex-shrink: 0; margin-top: 5px; }
-.target-stats { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 12px; padding: 14px 0; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); margin-bottom: 20px; }
-.target-stats span { display: block; font-size: 11px; color: var(--text-secondary); }
-.target-stats strong { font-size: 23px; font-weight: 500; font-variant-numeric: tabular-nums; }
+.attack-pair svg { color: var(--accent); flex-shrink: 0; margin-top: 4px; }
+.target-stats { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--accent-line); margin-bottom: 18px; }
+.target-stats span { display: block; font-size: 10px; text-transform: uppercase; letter-spacing: 1.2px; color: var(--text-muted); }
+.target-stats strong { font-size: 23px; font-weight: 400; font-variant-numeric: tabular-nums; }
 .attack-form { display: flex; flex-direction: column; gap: 14px; }
-.attack-form > label { display: flex; flex-direction: column; gap: 5px; font-size: 12px; color: var(--text-secondary); }
-.attack-form .checkbox-label { flex-direction: row; align-items: center; }
-.attack-form input, .attack-form select { font-size: 14px; color: var(--text-primary); }
-.attack-form input[type="checkbox"] { width: 16px; height: 16px; }
-.form-help, .record-status { font-size: 12px; line-height: 1.6; color: var(--text-secondary); }
-.record-status { padding-top: 16px; }
-.action-summary { padding: 14px; border-left: 2px solid var(--accent); background: var(--accent-bg); }
+.attack-form .checkbox-label { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text-secondary); }
+.attack-form input[type="checkbox"], .armor-choice input { width: 16px; height: 16px; accent-color: var(--accent); }
+.attack-form select option { background: var(--bg-secondary); }
+.record-status { padding-top: 14px; }
+.action-summary { padding: 2px 0 2px 14px; border-left: 1px solid var(--accent); }
 .action-summary strong, .action-summary span { display: block; }
-.action-summary span { margin-top: 5px; color: var(--text-secondary); font-size: 12px; }
+.action-summary strong { font-weight: 500; }
+.action-summary span { margin-top: 4px; color: var(--text-secondary); font-size: 12px; }
 .fear-summary, .fear-summary > span { display: flex; align-items: center; gap: 8px; }
-.fear-summary { justify-content: space-between; flex-wrap: wrap; margin: 14px 0; font-size: 12px; font-variant-numeric: tabular-nums; }
-.fear-summary strong { color: var(--accent); font-size: 16px; }
+.fear-summary { justify-content: space-between; flex-wrap: wrap; margin: 12px 0; font-size: 12px; font-variant-numeric: tabular-nums; }
+.fear-summary strong { color: var(--accent); font-size: 16px; font-weight: 500; }
 .fear-summary span { color: var(--text-secondary); }
-.attack-features { font-size: 13px; border-top: 1px solid var(--border); padding-top: 12px; }
-.attack-features summary { color: var(--text-secondary); cursor: pointer; margin-bottom: 10px; }
-footer { justify-content: flex-end; margin-top: 20px; }
-footer button { min-height: 36px; font-size: 13px; }
-.primary-action { color: var(--accent); background: var(--accent-bg); border-color: var(--accent-border); }
-.attack-error { color: var(--red); padding: 10px 12px; border-left: 2px solid var(--red); background: var(--red-bg); font-size: 13px; }
-.action-title { font-size: 15px; font-weight: 500; margin: 18px 0; }
+.attack-error { margin: 10px 0; }
+.attack-features { font-size: 13px; padding-top: 12px; border-top: 1px solid var(--accent-line); }
+.attack-features summary { cursor: pointer; margin-bottom: 10px; }
+.action-title { font-family: var(--font-display); font-size: 18px; font-weight: 400; margin: 14px 0; }
 .attack-roll { flex-wrap: wrap; font-size: 13px; }
-.attack-roll > strong { font-size: 27px; font-variant-numeric: tabular-nums; }
+.attack-roll > strong { font-size: 27px; font-weight: 400; font-variant-numeric: tabular-nums; }
 .attack-roll > span { color: var(--text-secondary); }
-.hit-label { margin-left: auto; color: var(--green); font-size: 14px; }
+.hit-label { margin-left: auto; color: var(--green); font-size: 14px; font-weight: 500; }
 .hit-label.miss { color: var(--text-secondary); }
 .dice-values, .dice-values > span { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
-.dice-values b { min-width: 30px; border: 1px solid var(--border-hover); background: var(--bg-tertiary); border-radius: 4px; padding: 4px 6px; text-align: center; font-size: 15px; font-weight: 500; }
-.dice-values small { display: block; font-size: 9px; color: var(--text-secondary); }
+.dice-values b { min-width: 30px; border: 1px solid var(--accent-line); border-radius: 4px; padding: 3px 6px; text-align: center; font-size: 15px; font-weight: 500; }
+.dice-values small { display: block; font-size: 9px; color: var(--text-muted); }
 .dice-values em { font-style: normal; color: var(--text-secondary); }
-.damage-result { border-top: 1px solid var(--border); margin-top: 20px; padding-top: 16px; }
+.damage-result { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--accent-line); }
 .damage-heading { justify-content: space-between; margin-bottom: 12px; font-size: 14px; }
 .damage-heading > span { color: var(--text-secondary); }
-.threshold-guide { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; margin: 16px 0; }
-.threshold-guide > span { padding: 10px; border: 1px solid var(--border); border-radius: 4px; font-size: 11px; color: var(--text-secondary); }
-.threshold-guide strong { display: block; font-size: 16px; font-weight: 500; color: var(--text-primary); }
-.threshold-guide .current { border-color: var(--accent); background: var(--accent-bg); }
+.threshold-guide { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 14px; margin: 16px 0; }
+.threshold-guide > span { padding-top: 8px; border-top: 1px solid var(--border); font-size: 11px; color: var(--text-muted); }
+.threshold-guide strong { display: block; font-size: 16px; font-weight: 400; color: var(--text-secondary); }
+.threshold-guide .current { border-top-color: var(--accent); color: var(--accent); }
+.threshold-guide .current strong { color: var(--text-primary); }
 .armor-choice, .armor-used { font-size: 13px; padding: 10px 0; color: var(--blue); }
 .mitigation-note { font-size: 12px; color: var(--blue); text-transform: capitalize; }
-.armor-choice input { width: 16px; height: 16px; }
-.hp-result { justify-content: space-between; padding-top: 16px; margin-top: 10px; border-top: 1px solid var(--border); font-size: 13px; }
-.hp-result strong { font-size: 19px; font-weight: 500; font-variant-numeric: tabular-nums; }
+.hp-result { justify-content: space-between; padding-top: 14px; margin-top: 10px; border-top: 1px solid var(--accent-line); font-size: 13px; }
+.hp-result strong { font-size: 19px; font-weight: 400; font-variant-numeric: tabular-nums; }
 .manual-outcome { font-size: 12px; color: var(--accent); }
-@media (max-width: 600px) { .attack-overlay { padding: 10px; } .attack-dialog { padding: 18px; } .attack-pair { font-size: 22px; } .target-stats { gap: 8px; } .target-stats span { font-size: 10px; } }
+@media (max-width: 600px) { .attack-pair { font-size: 22px; } .target-stats { gap: 8px; } }
 </style>

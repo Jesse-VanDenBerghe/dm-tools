@@ -13,7 +13,7 @@ const toggle = () => showing.value ? ctl?.hide() : props.owner && ctl?.show(prop
 </script>
 
 <template>
-  <button v-if="ctl && owner && artUrl" type="button" class="reveal-toggle" :class="{ on: showing }" :aria-pressed="showing" :aria-label="`${showing ? 'Hide' : 'Show'} ${name ?? owner.ownerRef} art`" @click="toggle">
+  <button v-if="ctl && (ctl.live?.value ?? true) && owner && artUrl" type="button" class="reveal-toggle" :class="{ on: showing }" :aria-pressed="showing" :aria-label="`${showing ? 'Hide' : 'Show'} ${name ?? owner.ownerRef} art`" @click="toggle">
     <EyeOff v-if="showing" :size="13" />
     <Eye v-else :size="13" />
     {{ showing ? 'Hide art' : 'Show art' }}

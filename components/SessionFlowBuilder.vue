@@ -51,7 +51,7 @@ function cardFor(slug: string, blockId?: number): SceneCard {
 }
 
 const unusedScenes = computed(() => allScenes.value
-  .filter(scene => !selectedSlugs.value.has(scene.slug) && !['draft', 'retired'].includes(String(scene.data.status)))
+  .filter(scene => !selectedSlugs.value.has(scene.slug) && !['draft', 'retired', 'archived'].includes(String(scene.data.status)))
   .map(scene => cardFor(scene.slug))
   .sort((a, b) => a.name.localeCompare(b.name)),
 )
@@ -166,15 +166,15 @@ function dropScene(lane: Lane, beforeBlockId?: number) {
 <template>
   <div ref="board" class="scene-planning" :aria-busy="loading || saving">
     <div class="board-toolbar">
-      <p>Drag scenes between columns. Click a title to preview.</p>
-      <span v-if="saving" class="save-status" role="status">Saving...</span>
+      <p class="ui-help">Drag scenes between columns. Click a title to preview.</p>
+      <span v-if="saving" class="ui-label ui-label-accent save-status" role="status">Saving…</span>
     </div>
 
     <div v-if="error" class="board-error" role="alert">
-      <span>{{ error }}</span>
-      <button type="button" :disabled="loading || saving" @click="loadScenes">Reload scenes</button>
+      <span class="ui-error">{{ error }}</span>
+      <button type="button" class="ui-text-btn" :disabled="loading || saving" @click="loadScenes">Reload scenes</button>
     </div>
-    <p v-if="loading" class="board-loading" role="status">Loading scenes...</p>
+    <p v-if="loading" class="ui-muted board-loading" role="status">Loading scenes…</p>
 
     <div v-else class="scene-board">
       <section
@@ -191,28 +191,28 @@ function dropScene(lane: Lane, beforeBlockId?: number) {
         @drop.prevent="dropScene(column.key)"
       >
         <header class="column-header">
-          <div class="column-heading">
-            <h3>{{ column.title }}</h3>
-            <span class="column-count">{{ column.key === 'unused' ? unusedScenes.length : laneCards[column.key].length }}</span>
-          </div>
-          <p>{{ column.description }}</p>
+          <h3 class="ui-section-heading column-heading">
+            {{ column.title }}
+            <span class="ui-section-meta column-count">{{ column.key === 'unused' ? unusedScenes.length : laneCards[column.key].length }}</span>
+          </h3>
+          <p class="ui-help">{{ column.description }}</p>
         </header>
 
         <label v-if="column.key === 'unused'" class="scene-search">
           <Search :size="13" aria-hidden="true" />
-          <input v-model="search" type="search" placeholder="Find unused scenes..." aria-label="Find unused scenes" />
+          <input v-model="search" type="search" class="ui-underline-input" placeholder="Find unused scenes…" aria-label="Find unused scenes" />
         </label>
 
         <div class="column-cards">
           <article
             v-for="(card, index) in laneCards[column.key]"
             :key="card.blockId ?? card.slug"
-            class="planning-card"
+            class="planning-card ui-divider"
             :class="{
               'card-dragging': draggedSlug === card.slug,
               'card-drop-before': column.key !== 'unused' && dropTarget?.lane === column.key && dropTarget.beforeBlockId === card.blockId,
             }"
-            :style="{ borderLeftColor: SCENE_TYPE_COLORS[card.sceneType] ?? 'var(--border-hover)' }"
+            :style="{ '--scene-rule': SCENE_TYPE_COLORS[card.sceneType] ?? 'var(--border-hover)' }"
             :draggable="!saving"
             @dragstart="startDrag(card.slug, $event)"
             @dragend="endDrag"
@@ -221,7 +221,7 @@ function dropScene(lane: Lane, beforeBlockId?: number) {
           >
             <div class="card-meta">
               <span v-if="column.key === 'scene'" class="run-position" :aria-label="`Run position ${index + 1}`">{{ index + 1 }}</span>
-              <span class="scene-type" :style="{ color: SCENE_TYPE_COLORS[card.sceneType] }">{{ card.sceneType || 'Scene' }}</span>
+              <span class="ui-label scene-type" :style="{ color: SCENE_TYPE_COLORS[card.sceneType] }">{{ card.sceneType || 'Scene' }}</span>
               <GripVertical :size="13" class="drag-grip" aria-hidden="true" />
               <div v-if="column.key !== 'unused' && laneCards[column.key].length > 1" class="order-actions" @dragstart.stop.prevent>
                 <button type="button" :disabled="saving || index === 0" :aria-label="`Move ${card.name} up`" @click="moveUp(column.key, index)">
@@ -248,7 +248,7 @@ function dropScene(lane: Lane, beforeBlockId?: number) {
 
           </article>
 
-          <p v-if="laneCards[column.key].length === 0" class="column-empty">
+          <p v-if="laneCards[column.key].length === 0" class="ui-muted column-empty">
             {{ column.key === 'unused' && search.trim() ? 'No unused scenes match your search.' : column.empty }}
           </p>
         </div>
@@ -257,65 +257,68 @@ function dropScene(lane: Lane, beforeBlockId?: number) {
 
     <details v-if="existingNotes.length" class="existing-notes">
       <summary>Existing flow notes <span>{{ existingNotes.length }}</span></summary>
-      <p class="notes-hint">Preserved in the run flow. Note editing is no longer available in prep.</p>
+      <p class="ui-help notes-hint">Preserved in the run flow. Note editing is no longer available in prep.</p>
       <p v-for="note in existingNotes" :key="note.id" class="preserved-note">{{ note.content || 'Empty note' }}</p>
     </details>
   </div>
 </template>
 
 <style scoped>
+/* open columns of hairline rows; shared looks live in assets/css/ui.css */
 .scene-planning { min-width: 0; }
-.board-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
-.board-toolbar p, .board-loading { color: var(--text-secondary); font-size: 12px; }
-.save-status { color: var(--accent); font-size: 11px; white-space: nowrap; }
-.board-error { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 12px; margin-bottom: 12px; background: var(--red-bg); border: 1px solid var(--red); border-radius: var(--radius-md); color: var(--red); font-size: 12px; }
-.board-error button { flex-shrink: 0; padding: 4px 8px; font-size: 11px; }
-.scene-board { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; align-items: start; }
-.board-column { min-width: 0; min-height: 280px; padding: 12px; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--bg-secondary); transition: border-color var(--transition-fast); }
-.column-scene { border-top: 2px solid var(--accent); }
-.column-backup { border-top: 2px solid var(--blue); }
-.column-unused { border-top: 2px solid var(--border-hover); }
-.column-drop { border-color: var(--accent); background: var(--accent-bg); }
-.column-heading { display: flex; align-items: center; gap: 8px; }
-.column-heading h3 { font-family: var(--font-display); font-weight: 400; font-size: 18px; color: var(--text-primary); }
-.column-scene h3 { color: var(--accent); }
-.column-backup h3 { color: var(--blue); }
-.column-count { padding: 1px 6px; border-radius: var(--radius-sm); background: var(--bg-tertiary); color: var(--text-secondary); font-size: 10px; }
-.column-header > p { color: var(--text-secondary); font-size: 10px; margin-top: 3px; }
-.scene-search { display: flex; align-items: center; gap: 6px; margin-top: 12px; padding: 0 8px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--bg-primary); color: var(--text-secondary); }
-.scene-search input { width: 100%; min-width: 0; padding: 7px 0; font-size: 11px; border: none; background: transparent; }
-.column-cards { display: flex; flex-direction: column; gap: 10px; min-height: 170px; padding-top: 12px; }
-.planning-card { position: relative; padding: 12px; border: 1px solid var(--border); border-left: 3px solid; border-radius: var(--radius-md); background: var(--bg-primary); cursor: grab; }
-.planning-card:hover { border-top-color: var(--border-hover); border-right-color: var(--border-hover); border-bottom-color: var(--border-hover); }
+.board-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 4px; }
+.save-status { white-space: nowrap; }
+.board-error { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+.board-error .ui-text-btn { flex-shrink: 0; color: var(--accent); }
+
+.scene-board { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 28px; align-items: start; }
+.board-column { min-width: 0; min-height: 280px; transition: background var(--transition-fast); }
+.column-drop { background: linear-gradient(180deg, var(--accent-bg), transparent 85%); }
+.column-heading { justify-content: flex-start; margin-bottom: 4px; }
+.column-unused .column-heading { color: var(--text-secondary); border-bottom-color: var(--border); }
+.column-backup .column-heading { color: var(--blue); }
+.scene-search { display: flex; align-items: center; gap: 8px; margin-top: 10px; color: var(--accent); }
+.scene-search :deep(svg) { opacity: 0.5; flex-shrink: 0; }
+.scene-search input::-webkit-search-cancel-button { -webkit-appearance: none; appearance: none; }
+
+.column-cards { display: flex; flex-direction: column; min-height: 170px; padding-top: 6px; }
+/* each scene: an open row, thin scene-type rule on the left, hairline below */
+.planning-card {
+  position: relative; padding: 12px 8px 12px 14px; cursor: grab;
+  box-shadow: inset 2px 0 0 var(--scene-rule, var(--border-hover)); transition: background var(--transition-fast);
+}
+.planning-card:hover { background: var(--accent-bg); }
 .card-dragging { opacity: 0.4; }
-.card-drop-before::before { content: ''; position: absolute; top: -7px; left: -3px; right: 0; height: 2px; background: var(--accent); }
-.card-meta { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; }
-.run-position { display: inline-flex; align-items: center; justify-content: center; min-width: 18px; height: 18px; border: 1px solid var(--accent-border); border-radius: var(--radius-sm); color: var(--accent); font-size: 10px; font-variant-numeric: tabular-nums; }
-.scene-type { font-size: 9px; text-transform: uppercase; letter-spacing: 0.8px; color: var(--text-secondary); }
+.card-drop-before::before { content: ''; position: absolute; top: -1px; left: 0; right: 0; height: 2px; background: var(--accent); }
+.card-meta { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; }
+.run-position { min-width: 14px; font-family: var(--font-display); font-size: 14px; color: var(--accent); font-variant-numeric: tabular-nums; }
+.scene-type { color: var(--text-secondary); }
 .drag-grip { margin-left: auto; color: var(--text-muted); flex-shrink: 0; }
-.scene-name-link { display: block; padding: 0; background: none; border: none; text-align: left; font-family: var(--font-display); font-size: 15px; line-height: 1.35; color: var(--text-primary); overflow-wrap: anywhere; cursor: pointer; }
+.scene-name-link {
+  display: block; padding: 0; background: none; border: none; border-radius: 0; text-align: left; cursor: pointer;
+  font-family: var(--font-display); font-size: 17px; line-height: 1.35; color: var(--text-primary); overflow-wrap: anywhere;
+}
 .scene-name-link:hover { color: var(--accent); }
-.scene-hook { margin-top: 6px; font-size: 11px; line-height: 1.5; color: var(--text-secondary); overflow-wrap: anywhere; }
-.order-actions { display: flex; gap: 2px; }
-.order-actions button { display: inline-flex; align-items: center; justify-content: center; padding: 3px; background: none; border: none; color: var(--text-secondary); }
-.order-actions button:hover:not(:disabled) { color: var(--accent); background: var(--accent-bg); }
+.scene-hook { margin: 4px 0 0; font-size: 12px; line-height: 1.5; color: var(--text-secondary); overflow-wrap: anywhere; }
+.order-actions { display: flex; gap: 4px; }
+.order-actions button { display: inline-flex; align-items: center; justify-content: center; padding: 0; background: none; border: none; color: var(--text-muted); }
+.order-actions button:hover:not(:disabled) { color: var(--accent); }
 button:disabled { opacity: 0.4; cursor: not-allowed; }
 button:focus-visible, input:focus-visible, summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
-.column-empty { padding: 18px 4px; color: var(--text-secondary); font-size: 11px; line-height: 1.6; }
-.existing-notes { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--border); }
+.column-empty { padding: 14px 8px; line-height: 1.6; }
+
+.existing-notes { margin-top: 20px; }
 .existing-notes summary { color: var(--text-secondary); font-size: 12px; cursor: pointer; }
 .existing-notes summary span { color: var(--text-muted); margin-left: 5px; }
-.notes-hint { color: var(--text-secondary); font-size: 11px; margin-top: 8px; }
-.preserved-note { margin-top: 8px; padding: 10px 12px; border-left: 2px solid var(--border-hover); background: var(--bg-secondary); color: var(--text-secondary); font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.notes-hint { margin-top: 8px; }
+.preserved-note { margin: 8px 0 0; padding: 2px 0 2px 14px; border-left: 1px solid var(--accent-line); color: var(--text-secondary); font-size: 13px; white-space: pre-wrap; overflow-wrap: anywhere; }
 @media (max-width: 1050px) {
-  .scene-board { gap: 8px; }
-  .board-column { padding: 8px; }
-  .planning-card { padding: 9px; }
+  .scene-board { gap: 16px; }
 }
 @media (max-width: 760px) {
   .scene-board { grid-template-columns: 1fr; }
-  .board-column { min-height: 180px; padding: 12px; }
-  .column-cards { min-height: 90px; }
+  .board-column { min-height: 120px; }
+  .column-cards { min-height: 60px; }
   .board-toolbar { align-items: flex-start; }
 }
 @media (prefers-reduced-motion: reduce) {

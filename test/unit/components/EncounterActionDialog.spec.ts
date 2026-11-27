@@ -26,7 +26,7 @@ describe('encounter action dialog', () => {
     }
     wrapper = mount(compileComponent('components/EncounterActionDialog.vue', { useApi: () => api }), {
       props: { sessionId: 42, fear: 5, combatants: [pc, enemy], source, sourceName: 'Outlaw', action, ...props },
-      global: { stubs: { Teleport: true, WikilinkBody: true } },
+      global: { stubs: { Teleport: true, WikilinkBody: true }, components: { FeatureLines: compileComponent('components/FeatureLines.vue', {}), ChoiceChips: compileComponent('components/ChoiceChips.vue', {}) } },
       attachTo: document.body,
     })
     await flushPromises()
@@ -38,43 +38,94 @@ describe('encounter action dialog', () => {
     return result
   }
 
-  it('previews manual effects without spending Fear, then applies the saved action', async () => {
+  it('applies a non-attack in one step and spends Fear only then', async () => {
     const api = await createDialog()
     expect(wrapper.text()).toContain('spent only on Apply')
-    expect(wrapper.text()).toContain('does not infer HP')
+    expect(wrapper.text()).toContain('Resolve the rest at the table')
     await wrapper.get('form').trigger('submit')
     await flushPromises()
-    expect(api.post).toHaveBeenCalledWith('/api/combat/actions', { sessionId: 42, source, actionId: 'rally' })
-    expect(api.post).toHaveBeenCalledTimes(1)
-    expect(wrapper.text()).toContain('Nothing has changed yet')
-    await button('Apply action').trigger('click')
-    await flushPromises()
+    expect(api.post).toHaveBeenNthCalledWith(1, '/api/combat/actions', { sessionId: 42, source, actionId: 'rally', steps: [], targetIds: [] })
     expect(api.post).toHaveBeenLastCalledWith('/api/combat/actions/15/apply', { sessionId: 42, useArmor: false })
     expect(wrapper.emitted('applied')).toEqual([[appliedRecord]])
-    expect(wrapper.get('.fear-summary').text()).toContain('5')
-    expect(wrapper.get('.fear-summary').text()).toContain('4')
     expect(wrapper.emitted('close')).toEqual([[]])
-    expect(wrapper.find('footer').exists()).toBe(false)
   })
 
-  it('can record an environment reaction with an optional selected target', async () => {
+  it('records an environment reaction against the chosen targets', async () => {
     const environment: EncounterActionSource = { kind: 'environment', referenceId: 8 }
     const api = await createDialog({ source: environment, sourceName: 'Raging river', action: { ...action, type: 'reaction', trigger: 'A hero enters the water' } })
     expect(wrapper.text()).toContain('A hero enters the water')
-    await wrapper.get('select').setValue('1')
+    const boxes = wrapper.findAll('.target-choice input')
+    expect(boxes).toHaveLength(2)
+    await boxes[0]!.setValue(true)
+    await boxes[1]!.setValue(true)
     await wrapper.get('form').trigger('submit')
     await flushPromises()
-    expect(api.post).toHaveBeenCalledWith('/api/combat/actions', { sessionId: 42, source: environment, actionId: 'rally', targetId: 1 })
+    expect(api.post).toHaveBeenNthCalledWith(1, '/api/combat/actions', { sessionId: 42, source: environment, actionId: 'rally', steps: [], targetIds: [1, 2] })
+  })
+
+  it('prefills saved steps, sends them, and shows what they did', async () => {
+    const tactician: EncounterAction = { ...action, cost: { stress: 1 }, steps: [{ do: 'spotlight', who: 'targets' }] }
+    const api = await createDialog({ action: tactician, combatants: [pc, enemy, { ...enemy, id: 3, name: 'Whelp' }] })
+    api.post.mockResolvedValueOnce({ ...pendingRecord, action: tactician, steps: tactician.steps })
+      .mockResolvedValueOnce({ ...appliedRecord, action: tactician, steps: tactician.steps, effectResults: ['Outlaw marks 1 Stress', 'Spotlight: Whelp'] })
+    expect(wrapper.get('.plan-lines').text()).toContain('Cost: mark 1 Stress')
+    expect(wrapper.get('.plan-lines').text()).toContain('Spotlight the targets')
+    // the source is not offered as its own target
+    expect(wrapper.findAll('.target-choice').map(item => item.text())).toEqual(['BarnaclePC', 'Whelp'])
+    await wrapper.findAll('.target-choice input')[1]!.setValue(true)
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(api.post).toHaveBeenNthCalledWith(1, '/api/combat/actions', { sessionId: 42, source, actionId: 'rally', steps: [{ do: 'spotlight', who: 'targets' }], targetIds: [3] })
+    expect(wrapper.emitted('applied')?.[0]?.[0]).toMatchObject({ effectResults: ['Outlaw marks 1 Stress', 'Spotlight: Whelp'] })
+  })
+
+  it('asks for reaction-roll results and choices before applying, and sends them', async () => {
+    const eruption: EncounterAction = { ...action, fearCost: 0, check: { trait: 'Agility' }, targets: { pick: 'all', side: 'pc' }, steps: [
+      { do: 'onFail', then: [{ do: 'condition', who: 'targets', add: 'Vulnerable' }] },
+      { do: 'choose', prompt: 'Knock them down?', options: [{ label: 'Yes', then: [] }, { label: 'No', then: [] }] },
+    ] }
+    const api = await createDialog({ action: eruption, combatants: [pc, { ...pc, id: 4, name: 'Garrick' }, enemy] })
+    expect(wrapper.findAll('.target-choice input').map(i => (i.element as HTMLInputElement).checked)).toEqual([true, true])
+    expect(button('Apply').attributes('disabled')).toBeDefined()
+    const rows = wrapper.findAll('.outcome-row')
+    await rows[0]!.findAll('button')[1]!.trigger('click')
+    await rows[1]!.findAll('button')[0]!.trigger('click')
+    await wrapper.get('.decisions select').setValue('1')
+    expect(button('Apply').attributes('disabled')).toBeUndefined()
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(api.post).toHaveBeenLastCalledWith('/api/combat/actions/15/apply', { sessionId: 42, useArmor: false, outcomes: { 1: 'fail', 4: 'success' }, choices: { 1: 1 } })
+  })
+
+  it('lists reminders as a plain line in what happens', async () => {
+    await createDialog({ action: { ...action, steps: [{ do: 'ask', prompt: 'Disadvantage on their next Agility roll' }] } })
+    expect(wrapper.get('.plan-lines').text()).toBe('Remember: Disadvantage on their next Agility roll')
+  })
+
+  it('asks for no targets when the steps never touch one, even when offered after a hit', async () => {
+    const flee: EncounterAction = { ...action, type: 'reaction', fearCost: 0, steps: [{ do: 'ask', prompt: 'She flees to the ledge' }] }
+    const api = await createDialog({ action: flee, initialTargetId: 1 })
+    expect(wrapper.find('.targets').exists()).toBe(false)
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(api.post).toHaveBeenNthCalledWith(1, '/api/combat/actions', { sessionId: 42, source, actionId: 'rally', steps: [{ do: 'ask', prompt: 'She flees to the ledge' }], targetIds: [] })
+  })
+
+  it('warns when the feature condition is not met but still allows it', async () => {
+    const coup: EncounterAction = { ...action, if: 'target:condition:vulnerable' }
+    await createDialog({ action: coup, initialTargetId: 1 })
+    expect(wrapper.get('.if-warning').text()).toContain('Only if the target is Vulnerable: not true for Barnacle')
+    expect(button('Apply').attributes('disabled')).toBeUndefined()
   })
 
   it('requires a living player for attacks and preserves the dropped target', async () => {
     const strike: EncounterAction = { ...action, id: 'strike', type: 'attack', modifier: 3, damage: '1d8+2', damageType: 'magic', range: 'close' }
     const api = await createDialog({ action: strike, initialTargetId: 1, combatants: [pc, enemy, { ...pc, id: 3, currentHp: 0 }] })
-    expect(wrapper.get('select').element.value).toBe('1')
-    expect(wrapper.findAll('select')[0].findAll('option').map(option => option.attributes('value'))).toEqual(['', '1'])
-    await wrapper.findAll('select')[1].setValue('advantage')
+    const groups = wrapper.findAll('[role=radiogroup]')
+    expect(groups[0].findAll('[role=radio]').map(chip => [chip.text(), chip.attributes('aria-checked')])).toEqual([['Barnacle 1', 'true']])
+    await groups[1].findAll('[role=radio]').find(chip => chip.text() === 'Advantage')!.trigger('click')
     await wrapper.get('form').trigger('submit')
-    expect(api.post).toHaveBeenCalledWith('/api/combat/actions', { sessionId: 42, source, actionId: 'strike', targetId: 1, advantage: 'advantage' })
+    expect(api.post).toHaveBeenCalledWith('/api/combat/actions', { sessionId: 42, source, actionId: 'strike', steps: [], targetId: 1, advantage: 'advantage' })
   })
 
   it('previews player armor without relying on stored armor slots', async () => {
@@ -94,8 +145,10 @@ describe('encounter action dialog', () => {
   })
 
   it('blocks insufficient Fear before preparation and when the pool changes before Apply', async () => {
-    const api = await createDialog({ fear: 0 })
-    expect(button('Review action').attributes('disabled')).toBeDefined()
+    const strike: EncounterAction = { ...action, id: 'strike', type: 'attack', modifier: 3, damage: '1d8+2', damageType: 'magic', range: 'close' }
+    const api = await createDialog({ fear: 0, action: strike, initialTargetId: 1 })
+    api.post.mockResolvedValue({ ...pendingRecord, action: strike })
+    expect(button('Roll attack & damage').attributes('disabled')).toBeDefined()
     await wrapper.get('form').trigger('submit')
     expect(api.post).not.toHaveBeenCalled()
     await wrapper.setProps({ fear: 1 })
@@ -109,7 +162,7 @@ describe('encounter action dialog', () => {
 
   it('allows zero-cost actions and keeps passives unactivatable', async () => {
     const api = await createDialog({ fear: 0, action: { ...action, fearCost: 0 } })
-    expect(button('Review action').attributes('disabled')).toBeUndefined()
+    expect(button('Apply').attributes('disabled')).toBeUndefined()
     expect(wrapper.find('.fear-summary').exists()).toBe(false)
     expect(wrapper.text()).not.toContain('0 Fear')
     await wrapper.setProps({ action: { ...action, type: 'passive' } })
@@ -121,7 +174,9 @@ describe('encounter action dialog', () => {
     const prior = document.createElement('button')
     document.body.append(prior)
     prior.focus()
-    const api = await createDialog()
+    const swing: EncounterAction = { ...action, type: 'attack', modifier: 1, damage: '1d6', damageType: 'physical' }
+    const api = await createDialog({ action: swing, initialTargetId: 1 })
+    api.post.mockResolvedValue({ ...pendingRecord, action: swing })
     await wrapper.get('form').trigger('submit')
     await flushPromises()
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
@@ -134,10 +189,8 @@ describe('encounter action dialog', () => {
 
   it('surfaces server errors without rerolling or claiming success', async () => {
     const api = await createDialog()
+    api.post.mockResolvedValueOnce(pendingRecord).mockRejectedValueOnce(new Error('Not enough Fear'))
     await wrapper.get('form').trigger('submit')
-    await flushPromises()
-    api.post.mockRejectedValueOnce(new Error('Not enough Fear'))
-    await button('Apply action').trigger('click')
     await flushPromises()
     expect(wrapper.get('[role="alert"]').text()).toContain('Not enough Fear')
     expect(wrapper.emitted('applied')).toBeUndefined()
@@ -147,10 +200,9 @@ describe('encounter action dialog', () => {
 
   it('retries PC sync using the saved action without spending Fear again', async () => {
     const api = await createDialog()
+    api.post.mockResolvedValueOnce(pendingRecord)
+      .mockRejectedValueOnce(Object.assign(new Error('Sync failed'), { data: { data: { applied: true, actionId: 15 } } }))
     await wrapper.get('form').trigger('submit')
-    await flushPromises()
-    api.post.mockRejectedValueOnce(Object.assign(new Error('Sync failed'), { data: { data: { applied: true, actionId: 15 } } }))
-    await button('Apply action').trigger('click')
     await flushPromises()
     expect(api.get).toHaveBeenCalledWith('/api/combat/actions/15?sessionId=42')
     expect(wrapper.text()).toContain('HP and Fear will not be applied again')
@@ -178,11 +230,10 @@ describe('encounter action dialog', () => {
     const free = { ...action, fearCost: 0 }
     const api = await createDialog({ fear: 0, action: free })
     api.post.mockResolvedValueOnce({ ...pendingRecord, action: free })
+    expect(wrapper.find('.fear-summary').exists()).toBe(false)
+    expect(wrapper.text()).not.toContain('spends Fear')
     await wrapper.get('form').trigger('submit')
     await flushPromises()
-    expect(wrapper.find('.fear-summary').exists()).toBe(false)
-    expect(wrapper.text()).not.toContain('spend Fear')
-    await button('Apply action').trigger('click')
     expect(api.post).toHaveBeenLastCalledWith('/api/combat/actions/15/apply', { sessionId: 42, useArmor: false })
     wrapper.unmount()
     await createDialog({ record: { ...appliedRecord, action: free, fearAfter: 5 } })

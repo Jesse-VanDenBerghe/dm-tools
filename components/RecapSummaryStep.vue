@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { isStoryEvent } from '~/utils/narrativeTimeline'
 import { Sparkles, ChevronDown, ChevronRight, WandSparkles, Loader2 } from '@lucide/vue'
 
 const props = defineProps<{ sessionId: number }>()
@@ -9,14 +10,15 @@ const {
   load, save, saveTitle, suggestTitle, generateAll, refineSection,
 } = useRecapSummary(props.sessionId)
 
-const { events, refresh: refreshTimeline } = useRecapTimeline(props.sessionId)
+const { events, eventEntities, refresh: refreshTimeline } = useRecapTimeline(props.sessionId)
 
 onMounted(async () => {
   await Promise.all([load(), refreshTimeline()])
 })
 
 const timelineExpanded = ref(false)
-const activeEvents = computed(() => events.value.filter(e => !e.deleted))
+// exactly what Quill gets: story events with their linked entities
+const activeEvents = computed(() => events.value.filter(isStoryEvent))
 
 function formatTime(dateStr: string): string {
   const d = new Date(dateStr + 'Z')
@@ -54,484 +56,137 @@ function onRefineKeydown(e: KeyboardEvent, section: 'playerRecap' | 'stateSnapsh
 </script>
 
 <template>
-  <div class="summary-step">
-    <!-- Collapsible timeline reference -->
-    <div class="timeline-reference">
-      <button class="timeline-toggle" @click="timelineExpanded = !timelineExpanded">
-        <component :is="timelineExpanded ? ChevronDown : ChevronRight" :size="13" />
-        <span>Cleaned Timeline Reference</span>
-        <span class="event-count">{{ activeEvents.length }} events</span>
-      </button>
-      <div v-if="timelineExpanded" class="timeline-events">
-        <div v-if="activeEvents.length === 0" class="timeline-empty">
-          No timeline events.
+  <div class="ui-two-col summary-step">
+    <div>
+      <div class="ui-field">
+        <div class="field-head">
+          <label for="session-title" class="ui-label">Session title <span class="hint">· names the vault file when you finish</span></label>
+          <button class="ui-text-btn small" :disabled="isGenerating || isSuggestingTitle" @click="suggestTitle()">
+            <Loader2 v-if="isSuggestingTitle" :size="12" class="spin" />
+            <Sparkles v-else :size="12" />
+            {{ isSuggestingTitle ? 'Suggesting…' : 'Suggest' }}
+          </button>
         </div>
-        <div v-for="ev in activeEvents" :key="ev.id" class="tl-row">
-          <span class="tl-time">{{ formatTime(ev.createdAt) }}</span>
-          <span class="tl-content">{{ ev.editedContent ?? ev.content }}</span>
-        </div>
-      </div>
-    </div>
-
-    <!-- Session title -->
-    <div class="title-section">
-      <div class="section-header">
-        <span class="section-title">Session Title</span>
-        <span class="section-badge title-badge">names the vault file on finish</span>
-        <button
-          class="refine-trigger"
+        <input
+          id="session-title"
+          v-model="title"
+          class="ui-underline-input title-input"
+          placeholder="e.g. The Siege of Emberfall"
           :disabled="isGenerating || isSuggestingTitle"
-          @click="suggestTitle()"
-        >
-          <Loader2 v-if="isSuggestingTitle" :size="12" class="spin" />
-          <Sparkles v-else :size="12" />
-          {{ isSuggestingTitle ? 'Suggesting...' : 'Suggest' }}
-        </button>
+          @blur="saveTitle()"
+        />
       </div>
-      <input
-        v-model="title"
-        class="title-input"
-        placeholder="e.g. The Siege of Emberfall (optional)"
-        :disabled="isGenerating || isSuggestingTitle"
-        @blur="saveTitle()"
-      />
-    </div>
 
-    <!-- Generate all button -->
-    <div class="generate-bar">
-      <button
-        class="generate-btn"
-        :disabled="isGenerating"
-        @click="generateAll()"
-      >
-        <Loader2 v-if="isGenerating" :size="14" class="spin" />
-        <Sparkles v-else :size="14" />
-        {{ isGenerating ? 'Generating...' : 'Generate with Quill' }}
-      </button>
-      <span class="generate-hint">Drafts both sections from the timeline</span>
-    </div>
-
-    <!-- Player Recap section -->
-    <div class="summary-section">
-      <div class="section-header">
-        <span class="section-title">Player Recap</span>
-        <span class="section-badge player-badge">player-facing</span>
-        <button
-          class="refine-trigger"
-          :disabled="isGenerating"
-          @click="openRefine('playerRecap')"
-        >
-          <WandSparkles :size="12" />
-          Refine
-        </button>
-      </div>
+      <h2 class="ui-section-heading">
+        Player recap
+        <span class="heading-tools">
+          <span class="ui-section-meta">Read out to the players</span>
+          <button class="ui-text-btn small" :disabled="isGenerating" @click="openRefine('playerRecap')"><WandSparkles :size="12" /> Refine</button>
+        </span>
+      </h2>
       <textarea
         v-model="playerRecap"
-        class="summary-textarea"
-        placeholder="Write a player-facing recap of this session..."
-        rows="8"
+        class="ui-writing"
+        placeholder="What happened, told to the players…"
+        rows="10"
         :disabled="isGenerating"
         @blur="save()"
       />
       <div v-if="refineOpen === 'playerRecap'" class="refine-panel">
         <input
           v-model="refineInstruction"
-          class="refine-input"
+          class="ui-underline-input"
           placeholder="Instruction, e.g. 'make it shorter and punchier'"
           :disabled="isGenerating"
           @keydown="onRefineKeydown($event, 'playerRecap')"
           autofocus
         />
-        <div class="refine-actions">
-          <button
-            class="refine-submit"
-            :disabled="isGenerating || !refineInstruction.trim()"
-            @click="submitRefine('playerRecap')"
-          >
-            <Loader2 v-if="isGenerating" :size="12" class="spin" />
-            <WandSparkles v-else :size="12" />
-            {{ isGenerating ? 'Refining...' : 'Refine' }}
-          </button>
-          <button class="refine-cancel" :disabled="isGenerating" @click="closeRefine">Cancel</button>
-        </div>
-      </div>
-    </div>
-
-    <!-- State Snapshot section -->
-    <div class="summary-section">
-      <div class="section-header">
-        <span class="section-title">State Snapshot</span>
-        <span class="section-badge prep-badge">feeds next prep</span>
-        <button
-          class="refine-trigger"
-          :disabled="isGenerating"
-          @click="openRefine('stateSnapshot')"
-        >
-          <WandSparkles :size="12" />
-          Refine
+        <button class="ui-btn-outline" :disabled="isGenerating || !refineInstruction.trim()" @click="submitRefine('playerRecap')">
+          <Loader2 v-if="isGenerating" :size="12" class="spin" />
+          <WandSparkles v-else :size="12" />
+          {{ isGenerating ? 'Refining…' : 'Refine' }}
         </button>
+        <button class="ui-text-btn" :disabled="isGenerating" @click="closeRefine">Cancel</button>
       </div>
+
+      <h2 class="ui-section-heading">
+        State snapshot
+        <span class="heading-tools">
+          <span class="ui-section-meta">Feeds the next prep · one "- Label: text" line per fact</span>
+          <button class="ui-text-btn small" :disabled="isGenerating" @click="openRefine('stateSnapshot')"><WandSparkles :size="12" /> Refine</button>
+        </span>
+      </h2>
       <textarea
         v-model="stateSnapshot"
-        class="summary-textarea"
-        placeholder="Bullet-point world state after this session (NPC changes, items found, threads advanced)..."
-        rows="8"
+        class="ui-writing snapshot"
+        placeholder="- Pink the pony: left behind, condition unknown"
+        rows="10"
         :disabled="isGenerating"
         @blur="save()"
       />
       <div v-if="refineOpen === 'stateSnapshot'" class="refine-panel">
         <input
           v-model="refineInstruction"
-          class="refine-input"
+          class="ui-underline-input"
           placeholder="Instruction, e.g. 'add more detail about NPC relationships'"
           :disabled="isGenerating"
           @keydown="onRefineKeydown($event, 'stateSnapshot')"
           autofocus
         />
-        <div class="refine-actions">
-          <button
-            class="refine-submit"
-            :disabled="isGenerating || !refineInstruction.trim()"
-            @click="submitRefine('stateSnapshot')"
-          >
-            <Loader2 v-if="isGenerating" :size="12" class="spin" />
-            <WandSparkles v-else :size="12" />
-            {{ isGenerating ? 'Refining...' : 'Refine' }}
-          </button>
-          <button class="refine-cancel" :disabled="isGenerating" @click="closeRefine">Cancel</button>
-        </div>
+        <button class="ui-btn-outline" :disabled="isGenerating || !refineInstruction.trim()" @click="submitRefine('stateSnapshot')">
+          <Loader2 v-if="isGenerating" :size="12" class="spin" />
+          <WandSparkles v-else :size="12" />
+          {{ isGenerating ? 'Refining…' : 'Refine' }}
+        </button>
+        <button class="ui-text-btn" :disabled="isGenerating" @click="closeRefine">Cancel</button>
       </div>
     </div>
+
+    <aside class="ui-rail">
+      <div class="ui-field">
+        <div class="ui-label ui-label-accent">Quill</div>
+        <button class="ui-btn-outline generate" :disabled="isGenerating" @click="generateAll()">
+          <Loader2 v-if="isGenerating" :size="14" class="spin" />
+          <Sparkles v-else :size="14" />
+          {{ isGenerating ? 'Generating…' : 'Draft both from the timeline' }}
+        </button>
+        <p class="ui-help">Writes the player recap and the state snapshot from the cleaned timeline, replacing what is there.</p>
+      </div>
+
+      <div class="ui-field">
+        <button class="ui-label timeline-toggle" :aria-expanded="timelineExpanded" @click="timelineExpanded = !timelineExpanded">
+          <component :is="timelineExpanded ? ChevronDown : ChevronRight" :size="11" />
+          Cleaned timeline · {{ activeEvents.length }} events
+        </button>
+        <ol v-if="timelineExpanded" class="timeline-events">
+          <li v-if="activeEvents.length === 0" class="ui-help">No timeline events.</li>
+          <li v-for="ev in activeEvents" :key="ev.id">
+            <span class="tl-time">{{ formatTime(ev.createdAt) }}</span>
+            <span>{{ ev.editedContent ?? ev.content }}<span v-for="link in eventEntities[ev.id] ?? []" :key="`${link.entityType}:${link.entitySlug}`" class="ui-chip tl-link">{{ link.entitySlug.replace(/-/g, ' ') }}</span></span>
+          </li>
+        </ol>
+      </div>
+    </aside>
   </div>
 </template>
 
 <style scoped>
-.summary-step {
-  display: flex;
-  flex-direction: column;
-  gap: 24px;
-}
-
-/* Timeline reference */
-.timeline-reference {
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  overflow: hidden;
-}
-
-.timeline-toggle {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  width: 100%;
-  background: none;
-  border: none;
-  padding: 10px 14px;
-  cursor: pointer;
-  color: var(--text-secondary);
-  font-size: 12px;
-  font-family: inherit;
-  text-align: left;
-  transition: background var(--transition-fast), color var(--transition-fast);
-}
-
-.timeline-toggle:hover {
-  background: rgba(208, 152, 92, 0.05);
-  color: var(--text-primary);
-}
-
-.event-count {
-  margin-left: auto;
-  font-size: 11px;
-  color: var(--text-muted);
-}
-
-.timeline-events {
-  border-top: 1px solid var(--border);
-  padding: 8px 14px 12px;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  max-height: 240px;
-  overflow-y: auto;
-}
-
-.timeline-empty {
-  color: var(--text-muted);
-  font-size: 12px;
-  font-style: italic;
-  padding: 8px 0;
-}
-
-.tl-row {
-  display: flex;
-  gap: 10px;
-  align-items: baseline;
-}
-
-.tl-time {
-  font-size: 10px;
-  color: var(--text-muted);
-  min-width: 42px;
-  flex-shrink: 0;
-}
-
-.tl-content {
-  font-size: 12px;
-  color: var(--text-secondary);
-  line-height: 1.5;
-}
-
-/* Generate bar */
-.generate-bar {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-
-.generate-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  background: none;
-  border: 1px solid var(--accent);
-  color: var(--accent);
-  font-size: 12px;
-  font-family: inherit;
-  padding: 6px 14px;
-  border-radius: var(--radius-md);
-  cursor: pointer;
-  transition: background var(--transition-fast), color var(--transition-fast);
-}
-
-.generate-btn:hover:not(:disabled) {
-  background: rgba(208, 152, 92, 0.1);
-}
-
-.generate-btn:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
-
-.generate-hint {
-  font-size: 11px;
-  color: var(--text-muted);
-}
-
-/* Summary sections */
-.summary-section {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.section-header {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.section-title {
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--text-primary);
-  font-family: var(--font-display);
-}
-
-.section-badge {
-  font-size: 9px;
-  text-transform: uppercase;
-  letter-spacing: 0.6px;
-  padding: 2px 7px;
-  border-radius: 10px;
-}
-
-.player-badge {
-  background: rgba(99, 179, 237, 0.12);
-  color: #63b3ed;
-}
-
-.prep-badge {
-  background: rgba(154, 205, 114, 0.12);
-  color: #9acd72;
-}
-
-.refine-trigger {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  background: none;
-  border: none;
-  color: var(--text-muted);
-  font-size: 11px;
-  cursor: pointer;
-  padding: 2px 6px;
-  border-radius: var(--radius-sm);
-  margin-left: auto;
-  font-family: inherit;
-  transition: color var(--transition-fast), background var(--transition-fast);
-}
-
-.refine-trigger:hover:not(:disabled) {
-  color: var(--accent);
-  background: rgba(208, 152, 92, 0.08);
-}
-
-.refine-trigger:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
-
-.summary-textarea {
-  width: 100%;
-  background: var(--bg-secondary);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  color: var(--text-primary);
-  font-size: 13px;
-  font-family: inherit;
-  line-height: 1.6;
-  padding: 12px 14px;
-  resize: vertical;
-  outline: none;
-  box-sizing: border-box;
-  transition: border-color var(--transition-fast);
-}
-
-.summary-textarea:focus {
-  border-color: var(--accent);
-}
-
-.summary-textarea:disabled {
-  opacity: 0.6;
-  cursor: not-allowed;
-}
-
-.summary-textarea::placeholder {
-  color: var(--text-muted);
-}
-
-/* Refine panel */
-.refine-panel {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 10px 12px;
-  background: var(--bg-secondary);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-}
-
-.refine-input {
-  width: 100%;
-  background: transparent;
-  border: none;
-  border-bottom: 1px solid var(--border);
-  color: var(--text-primary);
-  font-size: 12px;
-  font-family: inherit;
-  padding: 4px 0 6px;
-  outline: none;
-  transition: border-color var(--transition-fast);
-}
-
-.refine-input:focus {
-  border-bottom-color: var(--accent);
-}
-
-.refine-input::placeholder {
-  color: var(--text-muted);
-}
-
-.refine-input:disabled {
-  opacity: 0.5;
-}
-
-.refine-actions {
-  display: flex;
-  gap: 8px;
-  align-items: center;
-}
-
-.refine-submit {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  background: none;
-  border: 1px solid var(--accent);
-  color: var(--accent);
-  font-size: 11px;
-  font-family: inherit;
-  padding: 3px 10px;
-  border-radius: var(--radius-sm);
-  cursor: pointer;
-  transition: background var(--transition-fast);
-}
-
-.refine-submit:hover:not(:disabled) {
-  background: rgba(208, 152, 92, 0.1);
-}
-
-.refine-submit:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
-
-.refine-cancel {
-  background: none;
-  border: none;
-  color: var(--text-muted);
-  font-size: 11px;
-  font-family: inherit;
-  cursor: pointer;
-  padding: 3px 6px;
-  border-radius: var(--radius-sm);
-  transition: color var(--transition-fast);
-}
-
-.refine-cancel:hover:not(:disabled) {
-  color: var(--text-secondary);
-}
-
-.refine-cancel:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
-
-.title-section {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.title-badge {
-  background: rgba(208, 152, 92, 0.1);
-  color: var(--accent);
-}
-
-.title-input {
-  width: 100%;
-  background: var(--bg-secondary);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  color: var(--text-primary);
-  font-size: 13px;
-  font-family: var(--font-display);
-  padding: 8px 12px;
-  outline: none;
-  transition: border-color var(--transition-fast);
-}
-.title-input:focus { border-color: var(--accent); }
-.title-input:disabled { opacity: 0.6; cursor: not-allowed; }
-.title-input::placeholder { color: var(--text-muted); font-style: italic; }
-
-/* Spinner */
-.spin {
-  animation: spin 1s linear infinite;
-}
-
-@keyframes spin {
-  from { transform: rotate(0deg); }
-  to { transform: rotate(360deg); }
-}
+.tl-link { margin-left: 6px; font-size: 10px; color: var(--accent); border-color: var(--accent-border); }
+/* summary-only pieces; shared looks live in assets/css/ui.css */
+.field-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.hint { text-transform: none; letter-spacing: 0; }
+.title-input { font-family: var(--font-display); font-size: 22px; }
+.heading-tools { display: inline-flex; align-items: baseline; gap: 16px; }
+.ui-text-btn.small { font-size: 12px; font-family: var(--font-body); }
+.snapshot { font-family: var(--font-body); font-size: 13px; line-height: 1.7; color: var(--text-secondary); }
+.refine-panel { display: flex; align-items: center; gap: 14px; margin-top: 10px; padding-left: 14px; }
+.refine-panel .ui-underline-input { flex: 1; }
+.generate { align-self: flex-start; }
+.timeline-toggle { display: inline-flex; align-items: center; gap: 4px; padding: 0; background: none; border: none; cursor: pointer; text-align: left; }
+.timeline-toggle:hover { color: var(--text-secondary); }
+.timeline-events { list-style: none; margin: 4px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; max-height: 60vh; overflow-y: auto; }
+.timeline-events li { display: flex; gap: 10px; font-size: 12px; line-height: 1.5; color: var(--text-secondary); }
+.tl-time { flex-shrink: 0; min-width: 52px; font-size: 10px; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.spin { animation: spin 1s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
 </style>

@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it } from 'vitest'
+import { ref } from 'vue'
 import { mount, type VueWrapper } from '@vue/test-utils'
 import { compileComponent } from '../../utils/component'
 
@@ -13,7 +14,7 @@ describe('combat workbench targeting', () => {
 
   function createWorkbench() {
     const card = compileComponent('components/CombatantCard.vue', {})
-    wrapper = mount(compileComponent('components/RunCombatTracker.vue', {}), {
+    wrapper = mount(compileComponent('components/RunCombatTracker.vue', { useTokenImages: () => ({ images: ref({}) }) }), {
       props: { state: { sessionId: 42, active: true, round: 1, fear: 5, hope: 0, turnIndex: 0 }, combatants: [pc, enemy, sibling] },
       global: { components: { CombatantCard: card }, stubs: { EncounterStatBlock: true, WikilinkBody: true, AdversaryForm: true, CombatActionList: true } },
     })
@@ -36,6 +37,27 @@ describe('combat workbench targeting', () => {
     await card(1).get('.combatant-select').trigger('click')
     expect(wrapper.get('.reference-heading h2').text()).toBe('Barnacle')
     expect(wrapper.emitted('attack')).toBeUndefined()
+  })
+
+  it('manages health, stress and damage from the reference', async () => {
+    createWorkbench()
+    await card(2).get('.combatant-select').trigger('click')
+    await wrapper.get('[aria-label="Decrease Heath-Whelp 1 health"]').trigger('click')
+    await wrapper.get('[aria-label="Increase Heath-Whelp 1 stress"]').trigger('click')
+    await wrapper.get('.reference-resources .accent-btn').trigger('click')
+    expect(wrapper.emitted('update-combatant')).toEqual([[2, { currentHp: 5 }], [2, { currentStress: 1 }]])
+    expect(wrapper.emitted('damage')).toEqual([[2]])
+    await card(1).get('.combatant-select').trigger('click')
+    expect(wrapper.find('[aria-label="Increase Barnacle stress"]').exists()).toBe(false)
+  })
+
+  it('toggles and adds conditions from the reference', async () => {
+    createWorkbench()
+    await card(2).get('.combatant-select').trigger('click')
+    await wrapper.findAll('.reference-conditions .condition').find(chip => chip.text() === 'Vulnerable')!.trigger('click')
+    await wrapper.get('.reference-conditions input').setValue('Burning')
+    await wrapper.get('.reference-conditions form').trigger('submit')
+    expect(wrapper.emitted('update-combatant')).toEqual([[2, { conditions: 'Vulnerable' }], [2, { conditions: 'Burning' }]])
   })
 
   it.each([[1, 2], [2, 1]])('supports click targeting from %s to %s', async (attackerId, targetId) => {

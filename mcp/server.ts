@@ -2,6 +2,8 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import { z } from 'zod'
 import { ENTITY_TYPES } from '../server/utils/entityTypes'
+import { ADVERSARY_ROLES, ATTACK_RANGES } from '../types/daggerheart'
+import { ENCOUNTER_ACTION_TYPES, FEATURE_EVENTS, FEATURE_STEP_KINDS } from '../types/encounterActions'
 
 const BASE_URL = process.env.NUXT_BASE_URL || 'http://localhost:3000'
 const entityTypeSchema = z.enum(ENTITY_TYPES)
@@ -38,6 +40,25 @@ async function apiDelete(path: string) {
   return res.json()
 }
 
+type EntityRow = { entityType?: string; slug: string; data?: Record<string, unknown>; body?: string }
+
+// Short rows for search and list (whole entries with bodies ran to 40-50 KB); read_entity has the detail.
+function entitySummary(e: EntityRow) {
+  const d = e.data ?? {}
+  const kind = d.role ?? d.combatRole ?? d.locationType ?? d.factionType ?? d.itemType ?? d.category ?? d.sceneType ?? d.environmentType ?? d.class
+  const text = String(d.hook ?? e.body ?? '').replace(/^#+ .*$/gm, '').replace(/\s+/g, ' ').trim()
+  return {
+    entityType: e.entityType, slug: e.slug, name: d.name ?? e.slug,
+    ...(kind ? { kind } : {}), ...(d.status ? { status: d.status } : {}),
+    ...(Array.isArray(d.tags) && d.tags.length ? { tags: d.tags } : {}),
+    ...(text ? { summary: text.length > 160 ? `${text.slice(0, 160)}…` : text } : {}),
+  }
+}
+function summaries(rows: EntityRow[], limit: number) {
+  const list = rows.slice(0, limit).map(entitySummary)
+  return rows.length > limit ? { results: list, note: `${rows.length - limit} more not shown; narrow the query or filter by type.` } : list
+}
+
 const server = new McpServer({
   name: 'dm-tools',
   version: '1.0.0',
@@ -58,33 +79,33 @@ server.tool(
 
 server.tool(
   'search_entities',
-  'Search entities by name or tags',
+  'Search vault entities by name, tags and body text. Returns short summaries (type, slug, name, kind, status, tags, summary); use read_entity for the full entry.',
   {
-    query: z.string().describe('Search query to match against entity names and tags'),
+    query: z.string().describe('Words to find in entity names, tags or text'),
   },
   async ({ query }) => {
-    const results = await apiGet(`/api/vault/search?q=${encodeURIComponent(query)}`)
-    return { content: [{ type: 'text' as const, text: JSON.stringify(results, null, 2) }] }
+    const results = await apiGet(`/api/vault/search?q=${encodeURIComponent(query)}`) as EntityRow[]
+    return { content: [{ type: 'text' as const, text: JSON.stringify(summaries(results, 30), null, 2) }] }
   },
 )
 
 server.tool(
   'list_entities',
-  'List all entities, optionally filtered by type',
+  'List vault entities as short summaries (type, slug, name, kind, status, tags, summary), optionally of one type; use read_entity for the full entry.',
   {
     entityType: entityTypeSchema.optional()
       .describe('Filter by entity type. Omit to list all types.'),
   },
   async ({ entityType }) => {
     const query = entityType ? `?type=${entityType}` : ''
-    const results = await apiGet(`/api/vault/entities${query}`)
-    return { content: [{ type: 'text' as const, text: JSON.stringify(results, null, 2) }] }
+    const results = await apiGet(`/api/vault/entities${query}`) as EntityRow[]
+    return { content: [{ type: 'text' as const, text: JSON.stringify(summaries(results, 200), null, 2) }] }
   },
 )
 
 server.tool(
   'propose_entity_update',
-  'Propose changes to an entity for the DM to review. For new entities, set all old values to null. Use attachImage to associate an uploaded image with the entity.',
+  'Propose changes to an entity for the DM to review. For new entities, set all old values to null. Use attachImage to associate an uploaded image with the entity. For adversary or NPC stat blocks and their features, use propose_stat_block instead.',
   {
     entityType: entityTypeSchema,
     slug: z.string().describe('Entity slug (URL-safe identifier, e.g. "goblin-king" for an entity named "Goblin King")'),
@@ -167,6 +188,77 @@ server.tool(
         type: 'text' as const,
         text: `Proposal #${(proposal as { id: number }).id} created for PC "${data.name}". The DM will review in the UI.`,
       }],
+    }
+  },
+)
+
+// ---- Stat blocks ----
+
+const FEATURE_FORMAT = `Structured features (frontmatter "actions"), each an object:
+- id: lower-case slug, unique, not "standard" (the basic attack comes from the attack* fields)
+- name, type (${ENCOUNTER_ACTION_TYPES.join(' | ')}), fearCost (0-12, default 1; use 0 for passives and free reactions), description (rules text), trigger (plain-text cue, '' if none)
+- attacks also need modifier (int), damage (dice like "1d10+3"), damageType (physical | magic); range optional
+Optional automation (omit what the feature doesn't need):
+- when: [{ on: ${FEATURE_EVENTS.join(' | ')}, who?: self | ally | enemy | any, if?: predicate }] - offers the feature when that happens
+- if: predicate each target should meet; cost: { stress?, hp? } paid by this creature; uses: { max: 1-20, per: "combat" }
+- targets: { pick: none | one | many | all, side?: pc | adversary | any, count?, range? }
+- check: { trait: "Agility", difficulty? } - a reaction roll per target; branch with onSuccess / onFail
+- steps: list of { do: ... } (max depth 5, 30 steps), kinds: ${FEATURE_STEP_KINDS.join(', ')}
+  damage { who?: source|targets, amount: number|dice, type? } · mark|clear { what: hp|stress|armor, who, amount? } · fear { amount }
+  condition { who?, add?|remove?: "Vulnerable" } · summon { slug: adversary slug, count } · spotlight { who? } · defeat { who }
+  if { test: predicate, then: [...], else?: [...] } · onHit|onMiss|onSuccess|onFail { then: [...] }
+  choose { prompt, options: [{ label, then: [...] }] } · ask { prompt } (a reminder for the DM) · note { text } · stop (cancels the attack that triggered it; with when on attack.declared)
+Predicates are fact strings or { not } / { and: [] } / { or: [] }. Facts: target:pc, target:adversary, target:condition:<name>, target:hp:half, target:hp:marked, target:down, target:stress:full, the same with source:, and event:severity:minor|major|severe.
+Only automate what the printed text says; leave judgement calls as an ask step or plain description.`
+
+server.tool(
+  'propose_stat_block',
+  `Propose a Daggerheart stat block for DM review: a new or updated adversary, or the combat stats of an existing NPC (kind "npc"). Checked when you call it; on an error, fix the named field and call again. Read an existing adversary with read_entity first to match the campaign's style.\n\n${FEATURE_FORMAT}`,
+  {
+    kind: z.enum(['adversary', 'npc']).describe('"adversary" for a stat block entity (also beasts, mounts, allies), "npc" to give an existing NPC combat stats'),
+    slug: z.string().describe('Entity slug, e.g. "heath-wolf"; for kind "npc" the existing NPC\'s slug'),
+    name: z.string().describe('Display name (ignored for an existing NPC)'),
+    tier: z.number().int().min(1).max(4),
+    role: z.enum(ADVERSARY_ROLES).describe('Adversary role (stored as combatRole on NPCs)'),
+    difficulty: z.number().int().min(0),
+    maxHp: z.number().int().min(0),
+    maxStress: z.number().int().min(0),
+    thresholdMajor: z.number().int().min(0),
+    thresholdSevere: z.number().int().min(0).describe('At least thresholdMajor'),
+    attackModifier: z.number().int().min(-100).max(100),
+    attackName: z.string(),
+    attackRange: z.enum(ATTACK_RANGES),
+    attackDamage: z.string().describe('Dice expression, e.g. "1d8+2"'),
+    attackDamageType: z.enum(['physical', 'magic']),
+    attackFearCost: z.number().int().min(0).max(12).optional().describe('Fear to use the basic attack; default 1'),
+    motivesTactics: z.string(),
+    experiences: z.string().describe('e.g. "Tracking +2, Ambush +3"'),
+    tags: z.array(z.string()).optional(),
+    status: z.string().optional(),
+    actions: z.array(z.record(z.string(), z.unknown())).optional().describe('Structured features; see the tool description for the format'),
+    body: z.string().optional().describe('Adversaries only: markdown description shown with the stat block (NPC story text is left alone)'),
+    reasoning: z.string().describe('Brief explanation, citing the source text where there is one'),
+  },
+  async ({ kind, slug, name, role, body, reasoning, ...stats }) => {
+    let existing: { data: Record<string, unknown>; body?: string } | null = null
+    try { existing = await apiGet(`/api/vault/${kind}/${slug}`) } catch { /* new entity */ }
+    if (kind === 'npc' && !existing) {
+      return { content: [{ type: 'text' as const, text: `No NPC "${slug}" exists. Create the NPC first, or use kind "adversary".` }], isError: true }
+    }
+    const fields: Record<string, unknown> = { ...stats, [kind === 'npc' ? 'combatRole' : 'role']: role }
+    if (!existing) fields.name = name
+    for (const key of Object.keys(fields)) if (fields[key] === undefined) delete fields[key]
+    const changes = Object.entries(fields).map(([field, value]) => ({ field, old: existing?.data[field] ?? null, new: value }))
+    if (body !== undefined && kind === 'adversary') changes.push({ field: 'body', old: existing?.body ?? null, new: body })
+    try {
+      const proposal = await apiPost('/api/ai/proposals', { entityType: kind, slug, changes: JSON.stringify(changes), reasoning })
+      return { content: [{ type: 'text' as const, text: `Proposal #${(proposal as { id: number }).id} created for the ${kind} stat block "${existing?.data.name ?? name}". The DM will review it in the UI.` }] }
+    } catch (error) {
+      // keep only the server's message (the error body also carries a stack trace)
+      const raw = error instanceof Error ? error.message : String(error)
+      let message = raw
+      try { message = JSON.parse(raw.replace(/^API error \d+: /, '')).statusMessage ?? raw } catch { /* not JSON */ }
+      return { content: [{ type: 'text' as const, text: `Not proposed: ${message}` }], isError: true }
     }
   },
 )
@@ -297,7 +389,7 @@ async function requireSceneBeat(sceneSlug: string, beatId: number) {
 
 server.tool(
   'list_scene_beats',
-  'List the prepared beats of a scene with IDs, descriptions, anchor headers, and display order. Use the IDs to add beat outcomes or record what happened during play.',
+  'List the prepared beats of a scene with IDs, descriptions, anchor headers, and display order. Use the IDs to add, edit or delete beat outcomes, edit or delete the beat, or record what happened during play.',
   { sceneSlug: sceneSlugSchema },
   async ({ sceneSlug }) => {
     const beats = await apiGet(`/api/scenes/${encodeURIComponent(sceneSlug)}/beats`)
@@ -374,6 +466,107 @@ server.tool(
     const path = `/api/scenes/${encodeURIComponent(sceneSlug)}/outcomes`
     const outcome = await apiPost(path, { title, description, sortOrder: await nextSortOrder(path, sortOrder) })
     return { content: [{ type: 'text' as const, text: JSON.stringify(outcome, null, 2) }] }
+  },
+)
+
+// ---- edit and delete prepared beats and outcomes ----
+
+const confirmSchema = z.literal(true).describe('Set to true only when the DM asked for this deletion')
+const sceneBase = (sceneSlug: string) => `/api/scenes/${encodeURIComponent(sceneSlug)}`
+async function requireListed(path: string, id: number, what: string) {
+  const rows: Array<{ id: number }> = await apiGet(path)
+  if (!rows.some(row => row.id === id)) throw new Error(`${what} ${id} was not found there; list them first to get the right id.`)
+}
+const changed = (fields: Record<string, unknown>) => {
+  const updates = Object.fromEntries(Object.entries(fields).filter(([, v]) => v !== undefined))
+  if (!Object.keys(updates).length) throw new Error('Nothing to change: pass at least one field.')
+  return updates
+}
+const done = (text: string) => ({ content: [{ type: 'text' as const, text }] })
+
+server.tool(
+  'update_scene_beat',
+  'Edit a prepared beat of a scene: its description, the heading it hangs under, or its order. Saves directly (no review), so only when the DM asks.',
+  {
+    sceneSlug: sceneSlugSchema,
+    beatId: recordIdSchema.describe('Beat ID from list_scene_beats'),
+    description: descriptionSchema.optional().describe('New text. Wikilinks are supported.'),
+    anchorHeader: z.string().trim().min(1).nullable().optional().describe('Scene heading to attach the beat to, without ##; null to unanchor it'),
+    sortOrder: z.number().int().nonnegative().optional().describe('New display order'),
+  },
+  async ({ sceneSlug, beatId, ...fields }) => {
+    await requireSceneBeat(sceneSlug, beatId)
+    await apiPut(`${sceneBase(sceneSlug)}/beats/${beatId}`, changed(fields))
+    return done(`Beat ${beatId} of "${sceneSlug}" updated.`)
+  },
+)
+
+server.tool(
+  'delete_scene_beat',
+  'Delete a prepared beat from a scene. This also deletes its outcomes and any record that it was used in a session. Only when the DM asked for it.',
+  { sceneSlug: sceneSlugSchema, beatId: recordIdSchema.describe('Beat ID from list_scene_beats'), confirm: confirmSchema },
+  async ({ sceneSlug, beatId }) => {
+    await requireSceneBeat(sceneSlug, beatId)
+    await apiDelete(`${sceneBase(sceneSlug)}/beats/${beatId}`)
+    return done(`Beat ${beatId} deleted from "${sceneSlug}", with its outcomes.`)
+  },
+)
+
+server.tool(
+  'update_beat_outcome',
+  'Edit a possible outcome of a beat (its text or order). Saves directly (no review), so only when the DM asks.',
+  {
+    sceneSlug: sceneSlugSchema,
+    beatId: recordIdSchema.describe('Beat ID'),
+    outcomeId: recordIdSchema.describe('Outcome ID from list_beat_outcomes'),
+    description: descriptionSchema.optional().describe('New text'),
+    sortOrder: z.number().int().nonnegative().optional().describe('New display order'),
+  },
+  async ({ sceneSlug, beatId, outcomeId, ...fields }) => {
+    await requireSceneBeat(sceneSlug, beatId)
+    await requireListed(`${sceneBase(sceneSlug)}/beats/${beatId}/outcomes`, outcomeId, 'Beat outcome')
+    await apiPut(`${sceneBase(sceneSlug)}/beats/${beatId}/outcomes/${outcomeId}`, changed(fields))
+    return done(`Outcome ${outcomeId} of beat ${beatId} updated.`)
+  },
+)
+
+server.tool(
+  'delete_beat_outcome',
+  'Delete a possible outcome of a beat. Only when the DM asked for it.',
+  { sceneSlug: sceneSlugSchema, beatId: recordIdSchema.describe('Beat ID'), outcomeId: recordIdSchema.describe('Outcome ID from list_beat_outcomes'), confirm: confirmSchema },
+  async ({ sceneSlug, beatId, outcomeId }) => {
+    await requireSceneBeat(sceneSlug, beatId)
+    await requireListed(`${sceneBase(sceneSlug)}/beats/${beatId}/outcomes`, outcomeId, 'Beat outcome')
+    await apiDelete(`${sceneBase(sceneSlug)}/beats/${beatId}/outcomes/${outcomeId}`)
+    return done(`Outcome ${outcomeId} deleted from beat ${beatId}.`)
+  },
+)
+
+server.tool(
+  'update_scene_outcome',
+  'Edit a prepared scene-level resolution (title, description or order). Saves directly (no review), so only when the DM asks.',
+  {
+    sceneSlug: sceneSlugSchema,
+    outcomeId: recordIdSchema.describe('Scene outcome ID from list_scene_outcomes'),
+    title: descriptionSchema.optional().describe('New short name'),
+    description: z.string().trim().optional().describe('New details'),
+    sortOrder: z.number().int().nonnegative().optional().describe('New display order'),
+  },
+  async ({ sceneSlug, outcomeId, ...fields }) => {
+    await requireListed(`${sceneBase(sceneSlug)}/outcomes`, outcomeId, 'Scene outcome')
+    await apiPut(`${sceneBase(sceneSlug)}/outcomes/${outcomeId}`, changed(fields))
+    return done(`Scene outcome ${outcomeId} of "${sceneSlug}" updated.`)
+  },
+)
+
+server.tool(
+  'delete_scene_outcome',
+  'Delete a prepared scene-level resolution. Only when the DM asked for it.',
+  { sceneSlug: sceneSlugSchema, outcomeId: recordIdSchema.describe('Scene outcome ID from list_scene_outcomes'), confirm: confirmSchema },
+  async ({ sceneSlug, outcomeId }) => {
+    await requireListed(`${sceneBase(sceneSlug)}/outcomes`, outcomeId, 'Scene outcome')
+    await apiDelete(`${sceneBase(sceneSlug)}/outcomes/${outcomeId}`)
+    return done(`Scene outcome ${outcomeId} deleted from "${sceneSlug}".`)
   },
 )
 

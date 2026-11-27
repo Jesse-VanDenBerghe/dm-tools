@@ -1,0 +1,267 @@
+/*
+ * Shared page building blocks. Change a look here, not in the pages.
+ * Pages add layout around these classes; they should not restyle them.
+ * Page header: components/PageHero.vue.
+ */
+
+/* ---- page frame ---- */
+.ui-page { padding: 28px 32px 48px; }
+@media (max-width: 600px) { .ui-page { padding: 28px 16px 40px; } }
+
+/* ---- main column + rail ---- */
+.ui-two-col { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 40px; align-items: start; }
+.ui-two-col > * { min-width: 0; }
+.ui-rail { margin-top: 22px; padding-left: 20px; border-left: 1px solid var(--border); display: flex; flex-direction: column; gap: 20px; }
+@media (max-width: 900px) {
+  .ui-two-col { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+  .ui-rail { padding-left: 0; border-left: none; border-top: 1px solid var(--border); padding-top: 16px; }
+}
+
+/* ---- text ---- */
+.ui-section-heading {
+  display: flex; align-items: baseline; justify-content: space-between; gap: 12px;
+  font-family: var(--font-display); font-size: 18px; font-weight: 400; color: var(--accent);
+  margin: 22px 0 14px; padding: 0 0 6px; border-bottom: 1px solid var(--accent-line);
+}
+.ui-section-meta { font-family: var(--font-body); font-size: 11px; color: var(--text-muted); }
+.ui-label { font-size: 10px; text-transform: uppercase; letter-spacing: 1.2px; color: var(--text-muted); }
+.ui-label-accent { color: var(--accent); }
+.ui-prose { font-family: var(--font-display); font-size: 16px; line-height: 1.75; color: var(--text-primary); margin: 0 0 14px; }
+.ui-muted { margin: 0; font-size: 12px; color: var(--text-muted); }
+
+/* ---- facts list (label above value) ---- */
+.ui-facts { margin: 0; display: flex; flex-direction: column; gap: 14px; }
+.ui-facts dt { font-size: 10px; text-transform: uppercase; letter-spacing: 1.2px; color: var(--text-muted); margin-bottom: 3px; }
+.ui-facts dd { margin: 0; font-size: 13px; line-height: 1.55; color: var(--text-secondary); }
+
+/* ---- controls ---- */
+.ui-btn-outline {
+  display: inline-flex; align-items: center; gap: 6px; padding: 6px 14px; font-size: 13px; cursor: pointer;
+  color: var(--accent); background: none; border: 1px solid var(--accent-line-strong); border-radius: 999px;
+  text-decoration: none; white-space: nowrap; transition: background var(--transition-fast), opacity var(--transition-fast);
+}
+.ui-btn-outline:hover:not(:disabled) { background: var(--accent-bg); color: var(--accent); text-decoration: none; border-color: var(--accent-line-strong); }
+.ui-btn-outline:disabled { opacity: 0.4; cursor: not-allowed; }
+
+.ui-text-btn {
+  display: inline-flex; align-items: center; gap: 4px; padding: 0; background: none; border: none;
+  font-size: 13px; color: var(--text-muted); text-decoration: none; cursor: pointer; transition: color var(--transition-fast);
+}
+.ui-text-btn:hover { color: var(--text-primary); text-decoration: none; }
+
+.ui-pill {
+  display: inline-flex; align-items: center; gap: 5px; padding: 3px 12px; font-size: 12px; cursor: pointer;
+  color: var(--text-secondary); background: none; border: 1px solid var(--border); border-radius: 999px;
+  transition: color var(--transition-fast), border-color var(--transition-fast);
+}
+.ui-pill:hover { color: var(--text-primary); border-color: var(--border); }
+.ui-pill.active { color: var(--accent); border-color: var(--accent); }
+.ui-pills { display: flex; flex-wrap: wrap; gap: 8px; }
+
+/* underline input, used for search fields and rail inputs */
+.ui-underline-input {
+  width: 100%; padding: 6px 0; background: none; border: none; border-bottom: 1px solid var(--border); border-radius: 0;
+  color: var(--text-primary); font-size: 13px; transition: border-color var(--transition-fast);
+}
+.ui-underline-input:focus { outline: none; box-shadow: none; border-color: transparent; border-bottom-color: var(--accent); }
+.ui-underline-input::placeholder { color: var(--text-muted); }
+
+/* ---- dividers ---- */
+.ui-divider { position: relative; }
+.ui-divider::after {
+  content: ''; position: absolute; bottom: 0; left: 0; right: 0; height: 1px; pointer-events: none;
+  background: linear-gradient(90deg, var(--accent-line), transparent 80%);
+}
+
+/* ---- art row: image fading out behind the text, like the NPC roster ---- */
+.ui-art-row {
+  --art-row-h: 144px;
+  position: relative; display: flex; flex-direction: column; justify-content: center;
+  min-height: var(--art-row-h); padding: 0 8px; overflow: hidden; color: inherit; text-decoration: none;
+  transition: background var(--transition-fast);
+}
+.ui-art-row::after {
+  content: ''; position: absolute; bottom: 0; left: 0; right: 0; height: 1px; pointer-events: none;
+  background: linear-gradient(90deg, var(--accent-line), transparent 80%);
+}
+a.ui-art-row:hover { background: var(--accent-bg); color: inherit; text-decoration: none; }
+button.ui-art-row { width: 100%; text-align: left; color: inherit; font: inherit; background: none; border: none; border-radius: 0; cursor: pointer; }
+button.ui-art-row:hover:not(:disabled) { background: var(--accent-bg); }
+/* selected: wash + copper edge; the edge is a ::before so it draws above the art strip */
+.ui-art-row.active { background: linear-gradient(90deg, var(--accent-bg), transparent 85%); }
+.ui-art-row.active::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 2px; background: var(--accent); z-index: 1; }
+.ui-art-row.active .ui-art-name { color: var(--accent); }
+.ui-art-strip {
+  position: absolute; left: 0; top: 0; bottom: 0; width: calc(var(--art-row-h) * 3.6);
+  background-size: cover; background-position: center; background-repeat: no-repeat;
+  -webkit-mask-image: linear-gradient(to right, #000 35%, transparent);
+  mask-image: linear-gradient(to right, #000 35%, transparent);
+}
+.ui-art-text { position: relative; margin-left: calc(var(--art-row-h) * 2.7); padding: 14px 0; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.ui-art-row.no-art { min-height: 0; }
+.ui-art-row.no-art .ui-art-text { margin-left: 0; }
+.ui-art-top { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; min-width: 0; }
+.ui-art-name { font-family: var(--font-display); font-size: 19px; font-weight: 400; color: var(--text-primary); margin: 0; }
+.ui-art-meta { font-size: 12px; color: var(--accent); }
+.ui-art-aside { font-size: 11px; color: var(--text-muted); }
+.ui-chip {
+  font-size: 10px; padding: 1px 7px; border: 1px solid var(--border); border-radius: 999px;
+  color: var(--text-secondary); white-space: nowrap; flex-shrink: 0;
+}
+.ui-chip-accent { color: var(--accent); border-color: var(--accent-border); }
+@media (max-width: 600px) {
+  .ui-art-strip { width: 45%; }
+  .ui-art-text { margin-left: 32%; }
+}
+
+/* ---- forms and lists ---- */
+.ui-field { display: flex; flex-direction: column; gap: 6px; }
+.ui-field-row { display: flex; align-items: flex-end; gap: 14px; }
+.ui-field-row > .ui-underline-input, .ui-field-row > .ui-field { flex: 1; min-width: 0; }
+.ui-help { margin: 0; font-size: 12px; line-height: 1.5; color: var(--text-muted); }
+.ui-error { margin: 0; font-size: 12px; color: var(--red); }
+.ui-success { margin: 0; font-size: 12px; color: var(--green); }
+.ui-text-btn.danger:hover { color: var(--red); }
+.ui-text-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+.ui-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.ui-row { position: relative; display: flex; align-items: center; gap: 14px; padding: 14px 8px; transition: background var(--transition-fast); }
+.ui-row::after {
+  content: ''; position: absolute; bottom: 0; left: 0; right: 0; height: 1px; pointer-events: none;
+  background: linear-gradient(90deg, var(--accent-line), transparent 80%);
+}
+.ui-row.active { background: linear-gradient(90deg, var(--accent-bg), transparent 85%); box-shadow: inset 2px 0 0 var(--accent); }
+.ui-row-title { font-family: var(--font-display); font-size: 17px; font-weight: 400; color: var(--text-primary); text-decoration: none; }
+a.ui-row-title:hover { color: var(--accent); text-decoration: none; }
+.ui-row-meta { font-size: 12px; color: var(--text-muted); }
+.ui-row-actions { margin-left: auto; display: flex; align-items: center; gap: 16px; flex-shrink: 0; }
+
+/* editable page title (PageHero #title slot): same size and face as hero titles */
+.ui-title-input {
+  flex: 1 1 320px; min-width: 0; padding: 0 0 4px; background: none; border: none; border-bottom: 1px solid transparent; border-radius: 0;
+  font-family: var(--font-display); font-size: 38px; font-weight: 400; line-height: 1.1; color: var(--title-color, var(--text-primary));
+  transition: border-color var(--transition-fast);
+}
+.ui-title-input:hover { border-bottom-color: var(--border); }
+.ui-title-input:focus { outline: none; box-shadow: none; border-color: transparent; border-bottom-color: var(--accent-line-strong); }
+.ui-title-input::placeholder { color: var(--text-muted); opacity: 0.55; }
+@media (max-width: 600px) { .ui-title-input { font-size: 30px; } }
+
+/* open writing area: prose face, copper rule on the left instead of a box */
+.ui-writing {
+  width: 100%; min-height: 180px; resize: vertical; padding: 2px 0 2px 14px;
+  background: none; border: none; border-left: 1px solid var(--accent-line); border-radius: 0;
+  font-family: var(--font-display); font-size: 16px; line-height: 1.75; color: var(--text-primary);
+  transition: border-color var(--transition-fast);
+}
+.ui-writing:focus { outline: none; box-shadow: none; border-color: transparent; border-left-color: var(--accent); }
+.ui-writing::placeholder { color: var(--text-muted); opacity: 0.6; }
+.ui-writing:disabled { opacity: 0.6; }
+
+/* compact art row for narrow places (chat cards, link tiles): the art takes half the width and fades under the text */
+.ui-art-row.compact { --art-row-h: 88px; }
+.ui-art-row.compact .ui-art-strip { width: 55%; }
+.ui-art-row.compact .ui-art-text { margin-left: 34%; }
+
+/* mini art row for one-line lists (sidebar party, run party bar, linked entities): a short faded strip, name beside it */
+.ui-art-row.mini { --art-row-h: 46px; padding: 0 10px 0 0; }
+.ui-art-row.mini .ui-art-strip {
+  width: 112px;
+  -webkit-mask-image: linear-gradient(to right, #000 20%, transparent 78%);
+  mask-image: linear-gradient(to right, #000 20%, transparent 78%);
+}
+.ui-art-row.mini .ui-art-text { margin-left: 80px; padding: 6px 0; gap: 1px; }
+.ui-art-row.mini .ui-art-name { font-size: 15px; line-height: 1.25; overflow-wrap: anywhere; }
+.ui-art-row.mini .ui-art-aside { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ui-art-row.mini .ui-art-initials { font-size: 15px; }
+
+/* art strip placeholder when an entity has no art yet: a copper wash with the entity's initials */
+.ui-art-strip.no-art { background-color: var(--accent-bg); }
+.ui-art-initials {
+  position: absolute; left: 30%; top: 50%; transform: translate(-50%, -50%);
+  font-family: var(--font-display); font-size: calc(var(--art-row-h) * 0.39); line-height: 1; color: var(--text-muted);
+}
+/* type icon placeholder (ArtStrip entityType); sized from the row height like the initials */
+.ui-art-icon { display: inline-flex; opacity: .7; }
+.ui-art-icon svg { width: calc(var(--art-row-h) * 0.36); height: calc(var(--art-row-h) * 0.36); stroke-width: 1.5; }
+.ui-art-row.mini .ui-art-icon { left: 22%; }
+.ui-art-row.mini .ui-art-icon svg { width: 18px; height: 18px; }
+
+/* Dialogs */
+/* backdrop + panel; .under-toasts keeps combat dialogs below the timeline toasts (z 300) */
+.ui-dialog-backdrop {
+  position: fixed; inset: 0; z-index: 1000; display: flex; align-items: center; justify-content: center;
+  padding: 20px; background: rgba(3, 9, 15, .78);
+}
+.ui-dialog-backdrop.under-toasts { z-index: 250; }
+.ui-dialog {
+  width: min(560px, 92vw); max-height: 90dvh; overflow-y: auto; padding: 20px 26px 24px;
+  color: var(--text-primary); background: var(--bg-secondary); border: 1px solid var(--accent-line);
+  border-radius: var(--radius-lg); box-shadow: var(--shadow-overlay);
+}
+.ui-dialog.narrow { width: min(460px, 92vw); }
+.ui-dialog.wide { width: min(720px, 94vw); }
+.ui-dialog-head {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  margin-bottom: 18px; padding-bottom: 10px; border-bottom: 1px solid var(--accent-line);
+}
+.ui-dialog-head .ui-label { display: inline-flex; align-items: center; gap: 6px; }
+.ui-dialog-title { margin: 0; font-family: var(--font-display); font-size: 24px; font-weight: 400; line-height: 1.2; color: var(--text-primary); overflow-wrap: anywhere; }
+.ui-dialog-close {
+  display: inline-grid; place-items: center; flex-shrink: 0; width: 28px; height: 28px; padding: 0;
+  background: none; border: none; border-radius: 999px; color: var(--text-muted); transition: color var(--transition-fast);
+}
+.ui-dialog-close:hover:not(:disabled) { color: var(--text-primary); }
+.ui-dialog-close:disabled { opacity: .4; cursor: default; }
+.ui-dialog-foot {
+  display: flex; align-items: center; justify-content: flex-end; gap: 18px;
+  margin-top: 22px; padding-top: 14px; border-top: 1px solid var(--accent-line);
+}
+/* an option inside a dialog: put on a button/label next to .ui-row for the hairline and .active bar */
+.ui-dialog-choice {
+  width: 100%; text-align: left; background: none; border: none; border-radius: 0;
+  color: var(--text-secondary); cursor: pointer; transition: background var(--transition-fast), color var(--transition-fast);
+}
+.ui-dialog-choice:hover:not(:disabled):not(.disabled) { background: var(--accent-bg); color: var(--text-primary); }
+.ui-dialog-choice.active { color: var(--text-primary); }
+.ui-dialog-choice:disabled, .ui-dialog-choice.disabled { opacity: .5; cursor: default; }
+.ui-dialog-choice:focus-visible, .ui-dialog-choice:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: -2px; }
+@media (max-width: 600px) {
+  .ui-dialog-backdrop { padding: 10px; }
+  .ui-dialog { padding: 16px 18px 20px; }
+}
+
+/* popover menu (anchored dropdown) */
+.ui-menu {
+  position: absolute; z-index: 200; min-width: 180px; padding: 4px 0; overflow: hidden;
+  background: var(--bg-secondary); border: 1px solid var(--accent-line); border-radius: var(--radius-md); box-shadow: var(--shadow-overlay);
+}
+.ui-menu-item {
+  display: block; width: 100%; padding: 8px 14px; text-align: left; background: none; border: none; border-radius: 0;
+  font-size: 13px; color: var(--text-secondary); cursor: pointer; transition: background var(--transition-fast), color var(--transition-fast);
+}
+.ui-menu-item:hover { background: var(--accent-bg); color: var(--text-primary); }
+
+/* Stat blocks */
+/* tapered copper bars top and bottom, like a printed stat block; .ui-sb-rule is the same bar between sections */
+.ui-statblock { position: relative; padding: 16px 0; }
+.ui-statblock::before, .ui-statblock::after, .ui-sb-rule {
+  content: ''; display: block; height: 4px; border: 0; background: var(--accent);
+  clip-path: polygon(0 0, 100% 45%, 100% 55%, 0 100%);
+}
+.ui-statblock::before, .ui-statblock::after { position: absolute; left: 0; right: 0; }
+.ui-statblock::before { top: 0; }
+.ui-statblock::after { bottom: 0; }
+.ui-sb-rule { height: 3px; margin: 14px 0; opacity: .55; }
+/* shaded stat bar: label over a big number, hairline between cells; .group-start draws a stronger divider */
+.ui-stat-bar {
+  display: flex; flex-wrap: wrap; margin: 0; padding: 0;
+  background: linear-gradient(90deg, var(--accent-bg), transparent 90%);
+}
+.ui-stat-cell { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; padding: 8px 18px; min-width: 64px; }
+.ui-stat-cell + .ui-stat-cell { border-left: 1px solid var(--accent-line); }
+.ui-stat-cell.group-start { border-left-color: var(--accent-line-strong); }
+.ui-stat-label { margin: 0; font: 10px/1.2 var(--font-body); text-transform: uppercase; letter-spacing: 1.2px; color: var(--accent); white-space: nowrap; }
+.ui-stat-value { margin: 0; font: 400 24px/1.1 var(--font-display); color: var(--text-primary); font-variant-numeric: tabular-nums; }
+.ui-stat-bar.compact .ui-stat-cell { padding: 5px 11px; min-width: 46px; }
+.ui-stat-bar.compact .ui-stat-value { font-size: 19px; }
+.ui-stat-bar.compact .ui-stat-label { font-size: 9px; letter-spacing: .8px; }

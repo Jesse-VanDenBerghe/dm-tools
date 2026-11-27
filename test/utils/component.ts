@@ -10,6 +10,7 @@ import * as encounter from '~/utils/encounter'
 import * as daggerheart from '~/types/daggerheart'
 import * as damage from '~/utils/daggerheart'
 import * as encounterActions from '~/utils/encounterActions'
+import * as featureOffers from '~/utils/featureOffers'
 import * as combatLabel from '~/utils/combatLabel'
 import * as tokenInitials from '~/utils/tokenInitials'
 import * as combatTarget from '~/utils/combatTarget'
@@ -19,6 +20,8 @@ import * as entityList from '~/utils/entityList'
 import * as revealOwner from '~/utils/revealOwner'
 import * as entityFacts from '~/utils/entityFacts'
 import * as artOwner from '~/utils/artOwner'
+import * as tokenConditions from '~/utils/tokenConditions'
+import * as diff from 'diff'
 
 export function compileComponent(path: string, bindings: Record<string, unknown>): Vue.Component {
   const { descriptor } = parse(readFileSync(path, 'utf8'))
@@ -29,7 +32,7 @@ export function compileComponent(path: string, bindings: Record<string, unknown>
   const globals = {
     ref: Vue.ref, computed: Vue.computed, inject: Vue.inject, onMounted: Vue.onMounted,
     onUnmounted: Vue.onUnmounted, onBeforeUnmount: Vue.onBeforeUnmount, nextTick: Vue.nextTick, watch: Vue.watch,
-    reactive: Vue.reactive, useId: Vue.useId,
+    reactive: Vue.reactive, useId: Vue.useId, provide: Vue.provide, defineOptions: () => {},
     ...bindings,
   }
   const module = { exports: {} }
@@ -43,6 +46,7 @@ export function compileComponent(path: string, bindings: Record<string, unknown>
     '~/types/daggerheart': daggerheart,
     '~/utils/daggerheart': damage,
     '~/utils/encounterActions': encounterActions,
+    '~/utils/featureOffers': featureOffers,
     '~/utils/combatLabel': combatLabel,
     '~/utils/tokenInitials': tokenInitials,
     '~/utils/combatTarget': combatTarget,
@@ -52,6 +56,8 @@ export function compileComponent(path: string, bindings: Record<string, unknown>
     '~/utils/revealOwner': revealOwner,
     '~/utils/entityFacts': entityFacts,
     '~/utils/artOwner': artOwner,
+    '~/utils/tokenConditions': tokenConditions,
+    diff,
   }
   const load = (name: string) => {
     if (name === '~/components/DamageSeverityPicker.vue') return compileComponent('components/DamageSeverityPicker.vue', {})

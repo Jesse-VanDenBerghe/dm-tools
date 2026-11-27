@@ -73,7 +73,7 @@ function onPick(e: Event) {
 
 <template>
   <div v-if="mode === 'edit' || images.length" class="sg">
-    <span class="sg-label">{{ mode === 'edit' ? 'Table images' : 'On the table' }}</span>
+    <span class="sg-label ui-label">{{ mode === 'edit' ? 'Table images' : 'On the table' }}</span>
     <div class="sg-strip">
       <div
         v-for="(img, i) in images" :key="img.id" class="sg-item"
@@ -113,7 +113,7 @@ function onPick(e: Event) {
 
 <style scoped>
 .sg { display: flex; flex-direction: column; gap: 8px; }
-.sg-label { font-size: 12px; color: var(--text-secondary); text-transform: uppercase; letter-spacing: 0.3px; }
+/* .sg-label text style from .ui-label */
 .sg-strip { display: flex; flex-wrap: wrap; gap: 10px; align-items: stretch; }
 .sg-item { position: relative; width: clamp(96px, 10vw, 150px); aspect-ratio: 16 / 9; }
 .sg-item.dragging { opacity: 0.4; }

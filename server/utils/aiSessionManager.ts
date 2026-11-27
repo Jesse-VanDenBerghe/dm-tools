@@ -1,5 +1,6 @@
 import { runCliMessage, terminateCliProcess, type SseEvent } from './cliManager'
 import { loadTemplate, populateTemplate } from './promptTemplates'
+import { homedir } from 'os'
 import { join } from 'path'
 import type { ChildProcess } from 'child_process'
 
@@ -47,6 +48,7 @@ interface ActiveSession {
 const activeSessions = new Map<string, ActiveSession>()
 
 const PROMPTS_DIR = join(process.cwd(), 'server', 'prompts')
+const RULES_DIR = process.env.DAGGERHEART_LIBRARY || join(homedir(), 'Documents', 'Daggerheart_Library')
 
 export function getActiveSession(campaignSlug: string): ActiveSession | undefined {
   return activeSessions.get(campaignSlug)
@@ -92,26 +94,34 @@ export function dispatchEvent(session: ActiveSession, event: SseEvent): void {
   }
 }
 
-export function sendSessionMessage(session: ActiveSession, prompt: string): void {
+export function sendSessionMessage(session: ActiveSession, prompt: string, opts: {
+  systemPrompt?: string
+  /** persists the CLI session id (so the conversation resumes after a reload or restart) */
+  onSessionId?: (id: string) => void
+} = {}): void {
   if (session.activeProcess) {
     terminateCliProcess(session.activeProcess)
   }
 
   session.eventBuffer = []
 
-  session.activeProcess = runCliMessage({
+  const child: ChildProcess = runCliMessage({
     prompt,
     resumeSessionId: session.resumeSessionId ?? undefined,
+    systemPrompt: opts.systemPrompt,
+    onSessionId: (id) => {
+      if (session.activeProcess !== child) return
+      session.resumeSessionId = id
+      opts.onSessionId?.(id)
+    },
     onEvent: (event) => {
-      if (event.type === 'done' && event.sessionId) {
-        session.resumeSessionId = event.sessionId
-      }
-      if (event.type === 'done') {
-        session.activeProcess = null
-      }
+      // a run replaced by a newer message must not end or feed the new one
+      if (session.activeProcess !== child) return
+      if (event.type === 'done') session.activeProcess = null
       dispatchEvent(session, event)
     },
   })
+  session.activeProcess = child
 }
 
 export type FileCategory = 'image' | 'pdf' | 'text'
@@ -122,23 +132,26 @@ export function getFileCategory(mimeType: string): FileCategory {
   return 'text'
 }
 
-export function buildPrompt(opts: {
+/** Quill's standing instructions plus fresh campaign state; sent as the system prompt on every run. */
+export function buildSystemPrompt(opts: { campaignName: string; partyRoster?: PartyMember[]; state: string }): string {
+  return populateTemplate(loadTemplate('system', PROMPTS_DIR).body, {
+    campaign_name: opts.campaignName,
+    rules_dir: RULES_DIR,
+    party: opts.partyRoster?.length ? formatPartyRoster(opts.partyRoster).replace(/^## Party\n/, '') : 'No player characters yet.',
+    state: opts.state,
+  })
+}
+
+/** The DM's own text (wrapped in a template only when one is chosen), plus a line naming an attached upload. */
+export function buildUserMessage(opts: {
   templateId?: string
   userInput: string
   campaignName: string
-  partyRoster?: PartyMember[]
   fileContext?: { id: string; filename: string; path: string; type: FileCategory }
 }): string {
-  const tplId = opts.templateId || 'freeform'
-  const tpl = loadTemplate(tplId, PROMPTS_DIR)
-  let prompt = populateTemplate(tpl.body, {
-    campaign_name: opts.campaignName,
-    user_input: opts.userInput,
-  })
-  if (opts.partyRoster?.length) {
-    prompt += `\n\n${formatPartyRoster(opts.partyRoster)}`
-  }
-  prompt += `\n\nIMPORTANT: When writing wikilinks in entity bodies or frontmatter, always use the entity's display name, NOT the slug. For example, write [[Mother Tusk]] not [[mother-tusk]], and [[Icewind Dale]] not [[icewind-dale]]. The slug field is only used for API routing -- wikilinks must use the human-readable name to match the filename in the vault.`
+  let prompt = opts.templateId && opts.templateId !== 'freeform'
+    ? populateTemplate(loadTemplate(opts.templateId, PROMPTS_DIR).body, { campaign_name: opts.campaignName, user_input: opts.userInput })
+    : opts.userInput
   if (opts.fileContext) {
     const { id, filename, path, type } = opts.fileContext
     if (type === 'image') {

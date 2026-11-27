@@ -83,6 +83,22 @@ export async function readEncounterTemplate(vault: VaultService, type: 'adversar
   return { ...entity, data: source }
 }
 
+/**
+ * Checks a proposal's stat block before the DM reviews it, so Quill hears about mistakes right away.
+ * Same rule as the vault write: adversaries/environments always; NPCs only when a stat field changes.
+ */
+export async function validateStatBlockChanges(vault: VaultService, type: string, slug: string, changes: Array<{ field: string; new: unknown }>): Promise<void> {
+  if (type !== 'adversary' && type !== 'environment' && type !== 'npc') return
+  const fields = changes.filter(c => c.field !== 'body')
+  if (type === 'npc' && !fields.some(c => c.field !== 'role' && NPC_STAT_FIELDS.has(c.field))) return
+  let data: Record<string, unknown> = {}
+  try { data = { ...(await vault.readEntity(type, slug)).data } } catch { /* new entity */ }
+  for (const c of fields) data[c.field] = c.new
+  data.slug = slug
+  if (type === 'npc') validateNpcStatBlock(data)
+  else validateEncounterTemplate(type, data)
+}
+
 export async function validateSceneAttachments(vault: VaultService, data: Record<string, unknown>): Promise<void> {
   if (data.adversaries !== undefined) {
     if (!Array.isArray(data.adversaries)) invalid('adversaries')

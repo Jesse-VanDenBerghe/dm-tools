@@ -52,6 +52,11 @@ export default defineEventHandler(async (event) => {
     }
 
     await vault.writeEntity(proposal.entityType, proposal.slug, existingData, existingBody)
+    // like a stat block saved by hand: unfinished sessions' combat copies pick up the new features
+    const type = proposal.entityType
+    if (type === 'adversary' || type === 'npc' || type === 'environment') {
+      db.syncTemplateActions(type, proposal.slug, (await vault.readEntity(type, proposal.slug)).data.actions)
+    }
   }
 
   const hasImage = !!proposal.attachImage

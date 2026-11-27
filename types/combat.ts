@@ -15,6 +15,8 @@ export interface CombatProfile {
   actions: CombatAttackAction[]
   features: string
   statBlock: Record<string, unknown> | null
+  /** applied uses per feature id in the current fight */
+  usage?: Record<string, number>
 }
 
 export interface CombatAttackParticipant {

@@ -12,11 +12,10 @@ export default defineEventHandler(async (event) => {
     })
   }
 
-  const state = db.getCombatState(sessionId)
   db.endCombat(sessionId)
   db.addTimelineEvent(sessionId, {
     eventType: 'combat_ended',
-    content: `Combat ended${state ? ` · Round ${state.round} · Fear ${state.fear}` : ''}`,
+    content: 'Combat ended',
     sceneSlug: db.getActiveSceneSlug(sessionId),
   })
 

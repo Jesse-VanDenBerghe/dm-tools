@@ -36,7 +36,7 @@ export default defineEventHandler(async (event) => {
         db.endCombat(id)
         db.addTimelineEvent(id, {
           eventType: 'combat_ended',
-          content: `Combat ended · Round ${combat.round} · Fear ${combat.fear}`,
+          content: 'Combat ended',
         })
       }
     }

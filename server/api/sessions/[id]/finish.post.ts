@@ -17,7 +17,9 @@ export default defineEventHandler(async (event) => {
 
   const recap = db.getSessionRecap(id)
   const requiredSteps = ['timeline', 'followups', 'summary', 'threads', 'world']
-  if (!recap || !requiredSteps.every(step => recap.completedSteps.includes(step))) {
+  // With no open follow-ups there is nothing to triage, so that step counts as done.
+  const noOpenFollowUps = db.listFollowUps({ sessionId: id, statuses: ['open'] }).length === 0
+  if (!recap || !requiredSteps.every(step => recap.completedSteps.includes(step) || (step === 'followups' && noOpenFollowUps))) {
     throw createError({ statusCode: 409, statusMessage: 'Complete every recap step before finishing the session' })
   }
   const timeline = db.getTimelineEvents(id)

@@ -97,6 +97,21 @@ describe('quick PC attack outcome', () => {
     expect(wrapper.emitted('close')).toEqual([[]])
   })
 
+  it('reports what direct damage did, so matching features can be offered', async () => {
+    const before = { ...target, maxHp: 6, currentStress: 0, maxStress: 3, conditions: '' }
+    const api = { post: vi.fn().mockResolvedValue({ combatant: { ...before, currentHp: 5 } }) }
+    wrapper = mount(compileComponent('components/QuickAttackOutcomeDialog.vue', { useApi: () => api }), {
+      props: { sessionId: 42, target: before },
+      global: { stubs: { Teleport: true } },
+    })
+    await wrapper.get('.tier-minor').trigger('click')
+    await wrapper.get('.apply-outcome').trigger('click')
+    await flushPromises()
+    const [events] = wrapper.emitted('events')![0] as [Array<{ name: string; actorId: number; facts: string[] }>]
+    expect(events.map(e => e.name)).toEqual(['damage.dealt', 'hp.marked'])
+    expect(events[0]).toMatchObject({ actorId: 2, facts: expect.arrayContaining(['target:adversary', 'event:severity:minor']) })
+  })
+
   it.each([
     { armorSlots: 0, armorSlotsUsed: 0, blocked: true },
     { armorSlots: 3, armorSlotsUsed: 3, blocked: true },

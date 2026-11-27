@@ -88,7 +88,7 @@ function handleBeatUse(beatId: number, outcomeId?: number, customOutcome?: strin
   <div class="scene-view">
     <!-- Scene header -->
     <div class="scene-header">
-      <span v-if="sceneType" class="scene-type" :style="{ color: typeColor }">{{ sceneType }}</span>
+      <span class="scene-type ui-label" :style="{ color: typeColor }">{{ sceneType ? `${sceneType} · ` : '' }}Active scene</span>
       <h2 class="scene-name">{{ sceneName }}</h2>
     </div>
 
@@ -103,6 +103,9 @@ function handleBeatUse(beatId: number, outcomeId?: number, customOutcome?: strin
         />
       </template>
     </div>
+
+    <!-- table art and stat blocks for the scene, passed in by the run page -->
+    <slot />
 
     <!-- Top beats (before any header) -->
     <div v-if="beatsByAnchor.__top__?.length" class="beats-group">
@@ -145,14 +148,13 @@ function handleBeatUse(beatId: number, outcomeId?: number, customOutcome?: strin
 
     <!-- Bottom bar -->
     <div class="scene-bottom">
-      <span />
-      <button class="cancel-btn" @click="emit('cancel')">
+      <button class="cancel-btn ui-text-btn" @click="emit('cancel')">
         <X :size="14" />
         Cancel
       </button>
-      <button class="deactivate-btn" @click="showDeactivateDialog = true">
+      <button class="deactivate-btn ui-btn-outline" @click="showDeactivateDialog = true">
         <XCircle :size="14" />
-        Deactivate Scene
+        Close scene
       </button>
     </div>
 
@@ -167,102 +169,22 @@ function handleBeatUse(beatId: number, outcomeId?: number, customOutcome?: strin
 </template>
 
 <style scoped>
-.scene-view {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  height: 100%;
-}
-
-.scene-header {
-  text-align: center;
-  padding: 8px 0 12px;
-  position: relative;
-}
+/* labels and buttons from assets/css/ui.css; here only the scene layout */
+.scene-view { display: flex; flex-direction: column; gap: 16px; height: 100%; }
+.scene-header { padding: 4px 0 14px; position: relative; display: flex; flex-direction: column; gap: 6px; }
 .scene-header::after {
-  content: '';
-  position: absolute;
-  bottom: 0;
-  left: 0;
-  right: 0;
-  height: 1px;
-  background: linear-gradient(90deg, transparent, rgba(208, 152, 92, 0.35), transparent);
+  content: ''; position: absolute; bottom: 0; left: 0; right: 0; height: 1px;
+  background: linear-gradient(90deg, var(--accent-line-strong), transparent 80%);
 }
-.scene-type {
-  font-size: 9px;
-  text-transform: uppercase;
-  letter-spacing: 2px;
-}
-.scene-name {
-  font-family: var(--font-display);
-  font-size: 22px;
-  font-weight: 400;
-  color: var(--text-primary);
-  margin: 4px 0 0;
-}
-
-.entity-bar {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  padding: 4px 0;
-}
-
-.beats-group {
-  display: flex;
-  flex-direction: column;
-}
-
-.scene-body {
-  flex: 1;
-  overflow-y: auto;
-  font-size: 14px;
-  color: var(--text-secondary);
-  line-height: 1.7;
-}
-
-.scene-bottom {
-  display: flex;
-  justify-content: space-between;
-  gap: 10px;
-  padding-top: 8px;
-  position: relative;
-}
+.scene-name { font-family: var(--font-display); font-size: 30px; font-weight: 400; line-height: 1.15; color: var(--text-primary); margin: 0; }
+.entity-bar { display: flex; flex-wrap: wrap; gap: 8px; }
+.beats-group { display: flex; flex-direction: column; }
+.scene-body { flex: 1; overflow-y: auto; font-size: 14px; color: var(--text-secondary); line-height: 1.7; }
+.scene-bottom { display: flex; justify-content: flex-end; align-items: center; gap: 20px; padding-top: 12px; position: relative; }
 .scene-bottom::before {
-  content: '';
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: 1px;
-  background: linear-gradient(90deg, rgba(208, 152, 92, 0.25), transparent 80%);
+  content: ''; position: absolute; top: 0; left: 0; right: 0; height: 1px;
+  background: linear-gradient(90deg, var(--accent-line), transparent 80%);
 }
-
-.deactivate-btn {
-  background: none;
-  border: none;
-  color: var(--text-muted);
-  font-size: 12px;
-  padding: 6px 8px;
-  cursor: pointer;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  transition: color var(--transition-fast);
-}
-.deactivate-btn:hover { color: var(--red); }
-
-.cancel-btn {
-  background: none;
-  border: none;
-  color: var(--text-muted);
-  font-size: 12px;
-  padding: 6px 8px;
-  cursor: pointer;
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  transition: color var(--transition-fast);
-}
-.cancel-btn:hover { color: var(--text-secondary); }
+.cancel-btn, .deactivate-btn { display: inline-flex; align-items: center; gap: 6px; }
+.deactivate-btn:hover:not(:disabled) { color: var(--red); border-color: color-mix(in srgb, var(--red) 45%, transparent); }
 </style>

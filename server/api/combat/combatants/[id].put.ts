@@ -26,22 +26,7 @@ export default defineEventHandler(async (event) => {
   const after = db.getCombatant(id)
   if (!after) throw createError({ statusCode: 404, statusMessage: 'Combatant not found after update' })
 
-  const changes: string[] = []
-  if (before.currentHp !== after.currentHp) changes.push(`HP ${before.currentHp} → ${after.currentHp}`)
-  if (before.currentStress !== after.currentStress) changes.push(`Stress ${before.currentStress} → ${after.currentStress}`)
-  if (before.armorSlotsUsed !== after.armorSlotsUsed) changes.push(`Armor used ${before.armorSlotsUsed} → ${after.armorSlotsUsed}`)
-  if (before.currentHope !== after.currentHope) changes.push(`Hope ${before.currentHope} → ${after.currentHope}`)
-  if (before.conditions !== after.conditions) {
-    changes.push(`Conditions ${before.conditions || 'none'} → ${after.conditions || 'none'}`)
-  }
-  if (changes.length) {
-    db.addTimelineEvent(before.sessionId, {
-      eventType: before.conditions !== after.conditions ? 'condition_changed' : 'combatant_changed',
-      content: `${before.name}: ${changes.join(' · ')}`,
-      entityRef: before.pcSlug ?? undefined,
-      sceneSlug: db.getActiveSceneSlug(before.sessionId),
-    })
-  }
+  // HP, Stress, Armor, Hope and conditions are live tracking, not story: they are not logged to the timeline
 
   await persistPcCombatant(vault, after, { fields: Object.keys(updates) as PcCombatantField[] })
 

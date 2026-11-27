@@ -2,7 +2,9 @@
 import { X } from '@lucide/vue'
 import type { EntitySearchResult } from '~/types/entities'
 
-defineProps<{ visible: boolean }>()
+withDefaults(defineProps<{ visible: boolean; entityTypes?: string[]; excludedSlugs?: string[]; label?: string }>(), {
+  entityTypes: () => [], excludedSlugs: () => [], label: 'Select entity',
+})
 
 const emit = defineEmits<{
   select: [entity: { entityType: string; entitySlug: string; name: string }]
@@ -21,11 +23,13 @@ function select(entity: EntitySearchResult) {
 <template>
   <Teleport to="body">
     <div v-if="visible" class="picker-backdrop" @click.self="emit('close')">
-      <div class="picker-popover" role="dialog" aria-modal="true" aria-label="Select entity">
+      <div class="picker-popover" role="dialog" aria-modal="true" :aria-label="label">
         <button class="picker-close" title="Close" @click="emit('close')"><X :size="13" /></button>
         <EntitySearch
           placeholder="Search or browse entities…"
           selection-hint="select"
+          :entity-types="entityTypes"
+          :excluded-slugs="excludedSlugs"
           @select="select"
           @close="emit('close')"
         />
@@ -41,7 +45,7 @@ function select(entity: EntitySearchResult) {
 }
 .picker-popover {
   position: relative; width: min(520px, 94vw); height: min(520px, 80vh);
-  display: flex; background: var(--bg-secondary); border: 1px solid var(--border);
+  display: flex; background: var(--bg-secondary); border: 1px solid var(--accent-line);
   border-radius: var(--radius-lg); box-shadow: var(--shadow-overlay); overflow: hidden;
 }
 .picker-close {

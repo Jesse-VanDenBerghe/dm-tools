@@ -12,6 +12,8 @@ export interface TableToken {
   y: number
   down: boolean
   image: TokenImage | null
+  /** shown on the TV token (Hidden fades it; others are badges) */
+  conditions: string[]
 }
 
 export interface TokenImage { url: string; crop: TokenCrop | null }
@@ -41,6 +43,7 @@ export function tableTokens(db: Database, combatants: Combatant[]): TableToken[]
     y: c.mapY,
     down: isDown(c),
     image: tokenImage(db, c),
+    conditions: c.conditions.split(',').map(v => v.trim()).filter(Boolean),
   }])
 }
 

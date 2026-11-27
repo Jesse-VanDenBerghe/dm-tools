@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { readEncounterActions } from '~/utils/encounterActions'
+import { describeFeature, readEncounterActions } from '~/utils/encounterActions'
 
 const props = withDefaults(defineProps<{
   entityType: 'adversary' | 'environment'
@@ -26,9 +26,9 @@ const attackFearCost = computed(() => {
 const stats = computed(() => [
   { key: 'difficulty', label: 'Difficulty' },
   ...(props.entityType === 'adversary' ? [
-    { key: 'maxHp', label: 'HP' }, { key: 'maxStress', label: 'Stress' },
-    { key: 'thresholdMajor', label: 'Major threshold' },
-    { key: 'thresholdSevere', label: 'Severe threshold' },
+    { key: 'thresholdMajor', label: 'Major', cls: 'major group-start' },
+    { key: 'thresholdSevere', label: 'Severe', cls: 'severe' },
+    { key: 'maxHp', label: 'HP', cls: 'group-start' }, { key: 'maxStress', label: 'Stress' },
   ] : []),
 ])
 const actionState = computed(() => {
@@ -41,95 +41,107 @@ const actionState = computed(() => {
 </script>
 
 <template>
-  <article class="encounter-stat-block" :class="[entityType, { compact }]">
+  <article class="encounter-stat-block ui-statblock" :class="[entityType, { compact }]">
     <header>
-      <p class="kind">{{ entityType }}</p>
       <h3>{{ display('name') }}</h3>
-      <dl class="identity">
-        <div><dt>Tier</dt><dd>{{ display('tier') }}</dd></div>
-        <div><dt>{{ entityType === 'adversary' ? 'Role' : 'Type' }}</dt><dd>{{ display(entityType === 'adversary' ? 'role' : 'environmentType') }}</dd></div>
-      </dl>
+      <p class="identity">
+        <span class="kind">{{ entityType }}</span>
+        <span>Tier {{ display('tier') }}</span>
+        <span class="role">{{ display(entityType === 'adversary' ? 'role' : 'environmentType') }}</span>
+      </p>
     </header>
-    <dl class="stats">
-      <div v-for="stat in stats" :key="stat.key" :data-stat="stat.key">
-        <dt>{{ stat.label }}</dt><dd>{{ display(stat.key) }}</dd>
+    <dl class="stats ui-stat-bar" :class="{ compact }">
+      <div v-for="stat in stats" :key="stat.key" class="ui-stat-cell" :class="stat.cls" :data-stat="stat.key">
+        <dt class="ui-stat-label">{{ stat.label }}</dt><dd class="ui-stat-value">{{ display(stat.key) }}</dd>
       </div>
     </dl>
     <template v-if="entityType === 'adversary'">
       <section class="attack">
         <h4 class="action-title">Basic attack <span v-if="attackFearCost !== 0" class="fear-cost">{{ attackFearCost === null ? 'Invalid Fear cost' : `${attackFearCost} Fear` }}</span></h4>
         <p v-if="attackFearCost === null" role="alert">Basic attack Fear cost must be an integer from 0 to 12. Repair the saved template.</p>
-        <dl class="attack-grid">
-          <div class="attack-name"><dt>Name</dt><dd>{{ display('attackName') }}</dd></div>
-          <div><dt>Modifier</dt><dd>{{ attackModifier }}</dd></div>
-          <div><dt>Range</dt><dd>{{ display('attackRange') }}</dd></div>
-          <div><dt>Damage</dt><dd>{{ display('attackDamage') }}</dd></div>
-          <div><dt>Damage type</dt><dd>{{ display('attackDamageType') }}</dd></div>
-        </dl>
+        <p class="attack-line">
+          <span class="atk">ATK {{ attackModifier }}</span>
+          <span class="sep" aria-hidden="true">|</span><span class="attack-name">{{ display('attackName') }}</span>
+          <span>{{ display('attackRange') }}</span>
+          <span class="sep" aria-hidden="true">|</span><span>{{ display('attackDamage') }} <span class="dmg-type">{{ display('attackDamageType') }}</span></span>
+        </p>
       </section>
-      <section><h4>Motives &amp; tactics</h4><p>{{ display('motivesTactics') }}</p></section>
-      <section><h4>Experiences</h4><p>{{ display('experiences') }}</p></section>
+      <p class="cue"><span class="cue-label">Motives &amp; tactics</span> {{ display('motivesTactics') }}</p>
+      <p class="cue"><span class="cue-label">Experiences</span> {{ display('experiences') }}</p>
     </template>
     <template v-else>
-      <section><h4>Impulses</h4><p>{{ display('impulses') }}</p></section>
-      <section><h4>Potential adversaries</h4><p>{{ display('potentialAdversaries') }}</p></section>
+      <p class="cue"><span class="cue-label">Impulses</span> {{ display('impulses') }}</p>
+      <p class="cue"><span class="cue-label">Potential adversaries</span> {{ display('potentialAdversaries') }}</p>
     </template>
     <section v-if="showActions && actionState.error" class="action-error" role="alert">
       <h4>Structured actions unavailable</h4>
       <p>{{ actionState.error }}. Repair the saved template in the library or vault.</p>
     </section>
     <section v-if="showActions && actionState.actions.length" class="structured-actions">
-      <h4>Actions &amp; features</h4>
+      <h4 class="features-title">Features</h4>
       <article v-for="action in actionState.actions" :key="action.id" class="structured-action" :data-action-id="action.id">
         <div class="action-title">
           <h5>{{ action.name }}</h5>
+          <span class="action-type">{{ action.type }}<span v-if="action.type === 'passive' && !action.steps?.length"> · Reference only</span></span>
           <span v-if="action.fearCost > 0" class="fear-cost">{{ action.fearCost }} Fear<span v-if="action.type === 'passive'"> · no spending</span></span>
         </div>
-        <p class="action-type">{{ action.type }}<span v-if="action.type === 'passive'"> · Reference only</span></p>
-        <p v-if="action.trigger" class="trigger"><strong>Trigger:</strong> {{ action.trigger }}</p>
-        <dl v-if="action.type === 'attack'" class="attack-grid structured-attack">
-          <div><dt>Modifier</dt><dd>{{ Number(action.modifier) >= 0 ? '+' : '' }}{{ action.modifier }}</dd></div>
-          <div><dt>Range</dt><dd>{{ action.range || '—' }}</dd></div>
-          <div><dt>Damage</dt><dd>{{ action.damage }}</dd></div>
-          <div><dt>Damage type</dt><dd>{{ action.damageType }}</dd></div>
-        </dl>
+        <p v-if="action.trigger" class="trigger"><span class="cue-label">Trigger</span> {{ action.trigger }}</p>
+        <p v-if="action.type === 'attack'" class="attack-line structured-attack">
+          <span class="atk">ATK {{ Number(action.modifier) >= 0 ? '+' : '' }}{{ action.modifier }}</span>
+          <span class="sep" aria-hidden="true">|</span><span>{{ action.range || '—' }}</span>
+          <span class="sep" aria-hidden="true">|</span><span>{{ action.damage }} <span class="dmg-type">{{ action.damageType }}</span></span>
+        </p>
         <p v-if="action.description" class="description">{{ action.description }}</p>
+        <FeatureLines v-if="describeFeature(action).length" class="rule-lines" aria-label="Rules" :lines="describeFeature(action, { source: display('name') })" />
       </article>
     </section>
   </article>
 </template>
 
 <style scoped>
-.encounter-stat-block { --encounter-accent: var(--red); min-width: 0; padding: 16px; border: 1px solid var(--border); border-top: 3px solid var(--encounter-accent); border-radius: var(--radius-md); background: var(--bg-secondary); color: var(--text-primary); font: 13px/1.5 var(--font-body); overflow-wrap: anywhere; }
+/* printed stat block: tapered copper bars top/bottom (.ui-statblock), shaded stat bar, inline cues; side colour on kind and Fear */
+.encounter-stat-block { --encounter-accent: var(--red); min-width: 0; color: var(--text-primary); font: 13px/1.55 var(--font-body); overflow-wrap: anywhere; }
 .environment { --encounter-accent: var(--blue); }
-header { padding-bottom: 12px; }
-.kind { color: var(--encounter-accent); text-transform: uppercase; font-size: 10px; font-weight: 700; letter-spacing: .1em; }
-h3 { margin: 3px 0 8px; font: 600 23px/1.15 var(--font-display); }
-h4 { margin-bottom: 6px; color: var(--accent); font: 600 16px/1.2 var(--font-display); }
-dl { margin: 0; }
-dt { color: var(--text-secondary); font-size: 11px; }
-dd { margin: 0; }
-.identity { display: flex; flex-wrap: wrap; gap: 8px 18px; }
-.identity > div { display: flex; align-items: baseline; gap: 6px; }
-.identity dd, .attack-grid dd { text-transform: capitalize; }
-.stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1px; border: 1px solid var(--border); background: var(--border); }
-.stats > div { padding: 8px 10px; background: var(--bg-tertiary); }
-.stats dd { font: 600 22px/1.3 var(--font-display); font-variant-numeric: tabular-nums; }
-section { margin-top: 14px; border-top: 1px solid var(--border); padding-top: 12px; }
-section p, .attack-name dd { white-space: pre-wrap; }
-.attack-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 12px; }
-.attack-name { grid-column: 1 / -1; }
-.attack-name dd { text-transform: none; font-weight: 600; }
-.compact { padding: 12px; font-size: 12px; }
-.compact h3 { font-size: 20px; }
-.compact .stats > div { padding: 6px 8px; }
-.compact section { margin-top: 10px; padding-top: 10px; }
-.structured-action { margin-top: 12px; padding: 10px 0 0 10px; border-top: 1px solid var(--border); border-left: 2px solid var(--encounter-accent); }
-.action-title { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 10px; }
-h5 { margin: 0; color: var(--text-primary); font: 600 16px/1.3 var(--font-display); }
-.fear-cost { flex-shrink: 0; padding: 2px 7px; border: 1px solid var(--encounter-accent); border-radius: var(--radius-sm); color: var(--encounter-accent); font: 600 11px/1.5 var(--font-body); font-variant-numeric: tabular-nums; }
-.action-type { color: var(--text-secondary); text-transform: capitalize; font-size: 11px; margin: 4px 0 6px; }
-.description, .trigger { margin-top: 6px; white-space: pre-wrap; }
-.structured-attack { margin-top: 8px; }
-.action-error { border-color: var(--red); }
+header { margin-bottom: 12px; }
+h3 { margin: 0; font: 400 26px/1.15 var(--font-display); letter-spacing: .3px; }
+.identity { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; margin: 4px 0 0; font: italic 14px/1.3 var(--font-display); color: var(--text-secondary); }
+.identity > span + span::before { content: '·'; margin-right: 8px; color: var(--text-muted); font-style: normal; }
+.kind { color: var(--encounter-accent); font: 10px/1 var(--font-body); text-transform: uppercase; letter-spacing: 1.2px; font-style: normal; }
+.role, .dmg-type, .action-type { text-transform: capitalize; }
+dl, dd { margin: 0; }
+.major .ui-stat-value, .major .ui-stat-label { color: var(--purple); }
+.severe .ui-stat-value, .severe .ui-stat-label { color: var(--red); }
+
+.attack { margin-top: 16px; }
+h4 { margin: 0 0 4px; color: var(--accent); font: 400 16px/1.2 var(--font-display); }
+.action-title { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
+.attack-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; margin: 0; }
+.atk { font-weight: 700; letter-spacing: .4px; }
+.attack-name { font-style: italic; }
+.attack-name::after { content: ':'; font-style: normal; }
+.sep { color: var(--accent-line-strong); }
+.cue { margin: 8px 0 0; white-space: pre-wrap; }
+.cue-label { margin-right: 4px; color: var(--accent); font-size: 10px; text-transform: uppercase; letter-spacing: 1.2px; white-space: nowrap; }
+.cue-label::after { content: ':'; }
+[role="alert"] { margin: 4px 0 0; color: var(--red); }
+
+/* features: centred title between two rules, each feature reads "Name  Type  Fear" then its text */
+.structured-actions { margin-top: 16px; }
+.features-title { display: flex; align-items: center; gap: 12px; margin-bottom: 4px; font-size: 13px; text-transform: uppercase; letter-spacing: 2.4px; }
+.features-title::before, .features-title::after { content: ''; flex: 1; height: 1px; background: var(--accent-line-strong); }
+.structured-action { padding: 10px 0; }
+.structured-action + .structured-action { border-top: 1px solid var(--accent-line); }
+h5 { margin: 0; color: var(--text-primary); font: 600 italic 16px/1.3 var(--font-display); }
+.action-type { color: var(--text-secondary); font-size: 11px; font-style: italic; }
+.fear-cost { flex-shrink: 0; padding: 1px 7px; border: 1px solid var(--encounter-accent); border-radius: 999px; color: var(--encounter-accent); font: 400 10px/1.5 var(--font-body); font-style: normal; font-variant-numeric: tabular-nums; }
+.trigger, .description, .structured-attack { margin: 4px 0 0; white-space: pre-wrap; }
+.structured-attack { font-size: 12px; }
+.rule-lines { margin: 6px 0 0; font-size: 12px; }
+.action-error { margin-top: 14px; }
+.action-error h4, .action-error p { color: var(--red); margin: 0; }
+
+.compact { font-size: 12px; }
+.compact h3 { font-size: 21px; }
+.compact.ui-statblock { padding: 12px 0; }
+.compact .structured-action { padding: 8px 0; }
 </style>

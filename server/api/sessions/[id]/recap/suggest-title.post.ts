@@ -13,7 +13,7 @@ export default defineEventHandler(async (event) => {
 
   const recap = db.getSessionRecap(id)
   const timelineEvents = db.getTimelineEvents(id)
-  const formattedTimeline = formatTimelineForAi(timelineEvents)
+  const formattedTimeline = formatTimelineForAi(db, timelineEvents)
 
   const context = [
     recap?.playerRecap ? `Player recap:\n${recap.playerRecap}` : null,

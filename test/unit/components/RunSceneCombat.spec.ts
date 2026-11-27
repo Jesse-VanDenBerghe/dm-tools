@@ -10,11 +10,12 @@ import { useCombat } from '~/composables/useCombat'
 import { useDaggerheartAssist } from '~/composables/useDaggerheartAssist'
 import { compileComponent } from '../../utils/component'
 
-const Tracker = defineComponent({ name: 'RunCombatTracker', props: ['state', 'combatants', 'preparedAdversaries'], emits: ['use-action', 'attack', 'add-prepared', 'damage'], setup: () => () => h('div', 'Combat tracker') })
-const SceneView = defineComponent({ name: 'RunSceneView', emits: ['beat-used'], setup: () => () => h('div', 'Active scene') })
+const Tracker = defineComponent({ name: 'RunCombatTracker', props: ['state', 'combatants', 'preparedAdversaries'], emits: ['use-action', 'attack', 'add-prepared', 'add-library', 'damage'], setup: () => () => h('div', 'Combat tracker') })
+const SceneView = defineComponent({ name: 'RunSceneView', emits: ['beat-used'], setup: (_, { slots }) => () => h('div', ['Active scene', slots.default?.()]) })
 const OutcomeDialog = defineComponent({ name: 'QuickAttackOutcomeDialog', props: ['sessionId', 'attacker', 'target'], emits: ['close', 'applied'], setup: () => () => h('div', 'Damage outcome popup') })
 const References = defineComponent({ name: 'EncounterReferenceList', props: ['references', 'fear', 'combatActive'], emits: ['use-action'], setup: () => () => h('div', 'Environment cards') })
 const AttackDialog = defineComponent({ name: 'CombatAttackDialog', props: ['attacker', 'target', 'record'], emits: ['close', 'applied', 'use-action'], setup: () => () => h('div', 'Attack popup') })
+const DownDialog = defineComponent({ name: 'CombatantDownDialog', props: ['name', 'isPlayer', 'pending'], emits: ['save', 'close'], setup: () => () => h('div', 'Down popup') })
 const ActionDialog = defineComponent({ name: 'EncounterActionDialog', props: ['source', 'sourceName', 'action', 'record', 'initialTargetId', 'fear'], emits: ['close', 'applied'], setup: () => () => h('div', 'Action popup') })
 const Timeline = defineComponent({ name: 'RunTimeline', props: ['events', 'collapsed'], emits: ['inspect-attack', 'inspect-action', 'toggle'], setup: () => () => h('div', 'Timeline') })
 const participant = { id: 1, name: 'Barnacle', isPlayer: true, evasion: 13, thresholdMajor: 6, thresholdSevere: 10, currentHp: 6, currentStress: 0, maxStress: 3, armorSlots: 3, armorSlotsUsed: 0, conditions: '' }
@@ -60,6 +61,7 @@ describe('starting scene combat during Run', () => {
       }),
       post: vi.fn(async (url: string) => {
         if (url === '/api/combat/ensure') return serverState
+        if (url === '/api/sessions/42/assist') return { references: [{ id: 77, referenceType: 'adversary', label: 'Wolf' }, { id: 78, referenceType: 'adversary', label: 'Wolf' }] }
         if (url === '/api/combat/combatants') {
           const enemy = { id: 10 + enemies.length, name: 'Raider', isPlayer: false }
           enemies = [...enemies, enemy]
@@ -79,6 +81,7 @@ describe('starting scene combat during Run', () => {
     const refreshBeats = vi.fn()
     const markUsed = vi.fn()
     const addEvent = vi.fn()
+    const remind = vi.fn()
     const bindings = {
       useApi: () => api,
       useCombat,
@@ -88,6 +91,7 @@ describe('starting scene combat during Run', () => {
       useAsyncData: () => Promise.resolve({ data: ref({ id: 42, phase: 'run', vaultSessionSlug: 'Session 1', runStartedAt: null }) }),
       useSlideOver: () => ({ open: vi.fn() }),
       useTimeline: () => ({ events: ref([]), addEvent, refresh: refreshTimeline }),
+      useTimelineToasts: () => ({ remind }),
       useActiveScene: () => ({
         activeSceneSlug: ref('ambush'),
         sceneData: ref({ slug: 'ambush', data: { name: 'Ambush', adversaries: [{ slug: 'raider', count: 2 }], environments: environmentReferenceIds.length ? ['trail'] : [] }, body: '' }),
@@ -98,6 +102,7 @@ describe('starting scene combat during Run', () => {
       usePartyRoster: () => ({ pcs: ref([]), refresh: vi.fn() }),
       useTokenImages: () => ({ images: ref({}), refresh: vi.fn() }),
       useState: () => ref(0),
+      sharedReveal: () => ref(null),
       useArtReveal: () => ({ reveal: ref(null), refresh: vi.fn(), show: vi.fn(), hide: vi.fn() }),
       provide: vi.fn(),
     }
@@ -112,6 +117,7 @@ describe('starting scene combat during Run', () => {
           EncounterReferenceList: References, PrepEncounterPanel: true, RunAssistPanel: true,
           RunTimeline: Timeline, RunStatusStrip: true, RunRestDialog: true,
           CombatAttackDialog: AttackDialog, QuickAttackOutcomeDialog: OutcomeDialog, EncounterActionDialog: ActionDialog,
+          CombatantDownDialog: DownDialog,
         },
       },
     })
@@ -119,7 +125,7 @@ describe('starting scene combat during Run', () => {
     api.post.mockClear()
     refreshTimeline.mockClear()
     refreshBeats.mockClear()
-    return { api, confirmCombat, refreshTimeline, refreshBeats, markUsed, addEvent, setActive: () => { serverState = { ...serverState, active: true } }, addReference: (reference: SessionReference) => references.push(reference) }
+    return { api, confirmCombat, refreshTimeline, refreshBeats, markUsed, addEvent, remind, setActive: () => { serverState = { ...serverState, active: true } }, addReference: (reference: SessionReference) => references.push(reference) }
   }
 
   it('starts the scene encounter, switches to Combat, and shows only this combat’s environments', async () => {
@@ -210,6 +216,17 @@ describe('starting scene combat during Run', () => {
     expect(wrapper.findComponent(Tracker).props('preparedAdversaries')).toEqual(cards)
   })
 
+  it('pulls a library adversary into the roster and adds it to combat', async () => {
+    const { api } = await createRun()
+    await wrapper.get('.start-combat-btn').trigger('click')
+    await flushPromises()
+    wrapper.findComponent(Tracker).vm.$emit('add-library', { slug: 'wolf', source: 'npc', count: 2 })
+    await flushPromises()
+    expect(api.post).toHaveBeenCalledWith('/api/sessions/42/assist', { action: 'reference-pull', entityType: 'adversary', entitySlug: 'wolf', source: 'npc', count: 2 })
+    expect(api.post).toHaveBeenCalledWith('/api/combat/combatants', { sessionId: 42, referenceId: 77 })
+    expect(api.post).toHaveBeenCalledWith('/api/combat/combatants', { sessionId: 42, referenceId: 78 })
+  })
+
   it('requests an atomic end-and-start after confirmation and switches to Combat', async () => {
     const { api, confirmCombat } = await createRun(true)
     await wrapper.get('.start-combat-btn').trigger('click')
@@ -250,8 +267,27 @@ describe('starting scene combat during Run', () => {
     expect(api.get).toHaveBeenCalledWith('/api/combat/attacks/12?sessionId=42')
     expect(wrapper.findComponent(AttackDialog).props('record')).toEqual(history)
   })
+  it('says when an action takes a target down and keeps the flavor in the timeline', async () => {
+    const { addEvent } = await createRun(false, [2], [], true)
+    await wrapper.get('.start-combat-btn').trigger('click')
+    await flushPromises()
+    wrapper.findComponent(Tracker).vm.$emit('use-action', 10, actionHistory.action)
+    await flushPromises()
+    const defeated = { name: 'defeated', actorId: 11, actorIsPlayer: false, sourceId: 10, targetId: 11, facts: [] }
+    wrapper.findComponent(ActionDialog).vm.$emit('applied', { ...actionHistory, id: 21, events: [defeated] })
+    await flushPromises()
+    expect(wrapper.findComponent(DownDialog).exists()).toBe(false) // waits for the action dialog
+    wrapper.findComponent(ActionDialog).vm.$emit('close')
+    await flushPromises()
+    expect(wrapper.findComponent(DownDialog).props()).toMatchObject({ name: 'Raider', isPlayer: false })
+    wrapper.findComponent(DownDialog).vm.$emit('save', 'Skewered on the ice')
+    await flushPromises()
+    expect(addEvent).toHaveBeenCalledWith({ eventType: 'combatant_down', content: 'Raider is down — Skewered on the ice', entityRef: undefined })
+    expect(wrapper.findComponent(DownDialog).exists()).toBe(false)
+  })
+
   it('opens adversary and environment actions, refreshes Fear and reopens immutable action history', async () => {
-    const { api, refreshTimeline } = await createRun(false, [2], [], true)
+    const { api, refreshTimeline, remind } = await createRun(false, [2], [], true)
     await wrapper.get('.start-combat-btn').trigger('click')
     await flushPromises()
     wrapper.findComponent(Tracker).vm.$emit('use-action', 10, actionHistory.action)
@@ -265,8 +301,9 @@ describe('starting scene combat during Run', () => {
     expect(wrapper.findComponent(ActionDialog).props('source')).toEqual({ kind: 'environment', referenceId: 2 })
     api.get.mockClear()
     refreshTimeline.mockClear()
-    wrapper.findComponent(ActionDialog).vm.$emit('applied', actionHistory)
+    wrapper.findComponent(ActionDialog).vm.$emit('applied', { ...actionHistory, reminders: ['She flees to the ledge'] })
     await flushPromises()
+    expect(remind).toHaveBeenCalledWith(`reminder:${actionHistory.id}:0`, 'She flees to the ledge', `${actionHistory.sourceName} · ${actionHistory.action.name}`)
     expect(api.get).toHaveBeenCalledWith('/api/combat?sessionId=42')
     expect(refreshTimeline).toHaveBeenCalledOnce()
     wrapper.findComponent(ActionDialog).vm.$emit('close')

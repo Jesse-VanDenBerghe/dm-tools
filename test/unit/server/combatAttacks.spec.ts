@@ -103,8 +103,7 @@ describe('directional combat attacks', () => {
     expect(db.getCampaignFear()).toBe(0)
     expect(db.getCombatant(pc.id)?.currentHp).toBe(6)
     const content = db.getTimelineEvents(sessionId)[0]!.content
-    if (fearCost === 0) expect(content).not.toContain('Fear spent')
-    else expect(content).toContain(`${fearCost} Fear spent`)
+    expect(content).not.toContain('Fear spent') // Fear is tracked on the record, not in the timeline
   })
 
   it('blocks insufficient basic attack Fear without changing HP, timeline, or pending status', async () => {
@@ -236,7 +235,7 @@ describe('directional combat attacks', () => {
     const applied = await applyCombatAttack(db, vault, draft.id, sessionId, false)
     expect(applied.resolution).toMatchObject({ tier: 'none', hpLoss: 0 })
     expect(applied.after?.currentHp).toBe(enemy.currentHp)
-    expect(db.getTimelineEvents(sessionId)[0]?.content).toContain('miss · 0 HP lost')
+    expect(db.getTimelineEvents(sessionId)[0]?.content).toMatch(/· miss$/)
   })
 
   it('applies player-confirmed armor without bookkeeping and persists only HP/conditions', async () => {
@@ -247,7 +246,7 @@ describe('directional combat attacks', () => {
     const saved = await vault.readEntity('pc', 'hero')
     expect(saved.body.trim()).toBe('PC biography')
     expect(saved.data).toMatchObject({ custom: 'preserved', current_hp: 4, current_stress: 2, armor_slots_used: 1, current_hope: 5 })
-    expect(db.getTimelineEvents(sessionId)).toMatchObject([{ eventType: 'combat_attack', metadata: { attackId: draft.id }, content: 'Raider -> Hero · Claws · hit · 2 HP lost · Armor used · 1 Fear spent' }])
+    expect(db.getTimelineEvents(sessionId)).toMatchObject([{ eventType: 'combat_attack', metadata: { attackId: draft.id }, content: 'Raider -> Hero · Claws · hit' }])
   })
 
   it('armor blocks minor damage completely but never consumes slots on zero damage or misses', async () => {
@@ -266,7 +265,7 @@ describe('directional combat attacks', () => {
     const applied = await applyCombatAttack(db, vault, draft.id, sessionId, false)
     expect(applied.after?.currentHp).toBe(6)
     expect(applied.resolution?.hpLoss).toBe(0)
-    expect(db.getTimelineEvents(sessionId)[0]?.content).toContain('miss · 0 HP lost')
+    expect(db.getTimelineEvents(sessionId)[0]?.content).toMatch(/· miss$/)
   })
 
   it('caps actual HP loss, records one attack event and one down event', async () => {
@@ -275,7 +274,7 @@ describe('directional combat attacks', () => {
     expect(record.after?.currentHp).toBe(0)
     expect(record.resolution?.hpLoss).toBe(3)
     expect(db.getTimelineEvents(sessionId).map(e => e.eventType)).toEqual(['combat_attack', 'combatant_down'])
-    expect(db.getTimelineEvents(sessionId)[0]?.content).toContain('1 HP lost')
+    expect(db.getTimelineEvents(sessionId)[0]?.content).toMatch(/· hit$/)
   })
 
   it('replays Apply without duplicating HP/armor/timeline and rejects a different armor choice', async () => {
@@ -537,7 +536,7 @@ describe('directional combat attacks', () => {
     const applied = await applyCombatAttack(db, vault, draft.id, sessionId, false)
     expect(applied.after?.name).toBe(draft.target.name)
     expect(db.getCombatant(secondEnemy.id)?.name).toBe('Raider')
-    expect(db.getTimelineEvents(sessionId)[0]?.content).toBe(`${draft.attacker.name} -> ${draft.target.name} · Attack · hit · 2 HP lost`)
+    expect(db.getTimelineEvents(sessionId)[0]?.content).toBe(`${draft.attacker.name} -> ${draft.target.name} · Attack · hit`)
     db.removeCombatant(secondEnemy.id)
     expect(getCombatAttack(db, draft.id, sessionId)).toEqual(applied)
   })

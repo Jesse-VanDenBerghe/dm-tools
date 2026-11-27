@@ -224,6 +224,14 @@ describe('encounter vault libraries and snapshots', () => {
     })
   })
 
+  it('pulls an NPC stat block into the roster as an NPC copy', async () => {
+    const { role, ...stats } = adversary
+    await vault.writeEntity('npc', 'reeve', { ...stats, name: 'Reeve', combatRole: role, disposition: 'grumpy' }, 'Story prose')
+    const [reference] = await pullEncounterReference(db, vault, sessionId, 'adversary', 'reeve', 1, 'npc')
+    expect(reference).toMatchObject({ referenceType: 'adversary', label: 'Reeve', sourceType: 'npc', sourceEntitySlug: 'reeve', maxHp: 6, details: '' })
+    expect(reference.statBlock).not.toHaveProperty('disposition')
+  })
+
   it('starts a fresh scene combat with exact adversary counts, isolated environments, and preserved party state', async () => {
     await vault.writeEntity('scene', 'ambush', { name: 'Ambush', adversaries: [{ slug: 'raider', count: 2 }], environments: ['trail'] }, '')
     await vault.writeEntity('pc', 'hero', { name: 'Hero', max_hp: 8, max_stress: 4, armor_slots: 2, evasion: 12 }, '')
@@ -261,8 +269,12 @@ describe('encounter vault libraries and snapshots', () => {
     expect(second.state).toMatchObject({ active: true, round: 1, fear: 7 })
     expect(second.state?.environmentReferenceIds).not.toEqual(first.state?.environmentReferenceIds)
     expect(second.combatants).toEqual([expect.objectContaining({ maxHp: 9, currentHp: 9 })])
+    expect(db.listSessionReferences(sessionId).filter(item => item.sourceSceneSlug === 'ambush')).toEqual([
+      expect.objectContaining({ referenceType: 'adversary', maxHp: 9 }),
+      expect.objectContaining({ referenceType: 'environment' }),
+    ])
     expect(db.getTimelineEvents(sessionId).map(item => item.eventType)).toEqual(['combat_started', 'combat_ended', 'combat_started'])
-    expect(db.getTimelineEvents(sessionId)[1].content).toContain('Round 3 · Fear 7')
+    expect(db.getTimelineEvents(sessionId)[1].content).toBe('Combat ended')
   })
 
   it('does not end combat or remove enemies when a new scene encounter is missing or empty', async () => {
@@ -377,6 +389,31 @@ describe('encounter vault libraries and snapshots', () => {
     query = { q: data.name }
     const search = (await import('~/server/api/vault/search.get')).default
     expect(await search(event as never)).toEqual(expect.arrayContaining([expect.objectContaining({ slug, entityType })]))
+  })
+
+  it('rejects an invalid stat block when the proposal is made, and syncs running sessions on accept', async () => {
+    vi.stubGlobal('defineEventHandler', (handler: unknown) => handler)
+    vi.stubGlobal('createError', createError)
+    let id = ''
+    vi.stubGlobal('getRouterParam', () => id)
+    let body: Record<string, unknown> = {}
+    vi.stubGlobal('readBody', async () => body)
+    const event = { context: { db, vault, campaign: { slug: 'isolated-test' } } }
+    const createProposal = (await import('~/server/api/ai/proposals/index.post')).default
+    const acceptProposal = (await import('~/server/api/ai/proposals/[id].put')).default
+    body = { entityType: 'adversary', slug: 'raider', changes: [{ field: 'actions', old: null, new: [{ id: 'x', name: 'X', type: 'action', description: '', trigger: '', steps: [{ do: 'explode' }] }] }] }
+    await expect(createProposal(event as never)).rejects.toMatchObject({ statusCode: 400 })
+    body = { entityType: 'npc', slug: 'nobody', changes: [{ field: 'disposition', old: null, new: 'calm' }] }
+    await expect(createProposal(event as never)).resolves.toMatchObject({ status: 'pending' }) // story fields are not stat blocks
+
+    const [reference] = await pullEncounterReference(db, vault, sessionId, 'adversary', 'raider')
+    const howl = { id: 'howl', name: 'Howl', type: 'action', fearCost: 1, description: 'A chilling howl.', trigger: '', steps: [{ do: 'note', text: 'Everyone hears it' }] }
+    const changes = [{ field: 'actions', old: null, new: [howl] }]
+    body = { entityType: 'adversary', slug: 'raider', changes }
+    id = String((await createProposal(event as never)).id)
+    body = { decisions: [{ field: 'actions', decision: 'accepted' }] }
+    await acceptProposal(event as never)
+    expect(db.listSessionReferences(sessionId).find(r => r.id === reference!.id)?.statBlock?.actions).toEqual([expect.objectContaining({ id: 'howl' })])
   })
 
   it('migrates existing reference rows without losing legacy details and survives database reopen', () => {

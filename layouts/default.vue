@@ -18,6 +18,7 @@
     <CommandPalette />
     <AiProposalReview />
     <TimelineToastStack />
+    <RunShortcut />
   </div>
 </template>
 
@@ -25,6 +26,12 @@
 import { Feather } from '@lucide/vue'
 const aiChat = useAiChat()
 const slideOver = useSlideOver()
+// Show-art buttons on detail pages and in the slide-over; the run page provides its own for its subtree.
+const liveReveal = useLiveReveal()
+provide('artReveal', liveReveal)
+const route = useRoute()
+onMounted(liveReveal.sync)
+watch(() => [route.path, slideOver.state.value.isOpen], liveReveal.sync)
 
 const layoutClass = computed(() => {
   const chat = aiChat.state.value.isOpen

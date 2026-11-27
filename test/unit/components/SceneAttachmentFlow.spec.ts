@@ -31,7 +31,8 @@ describe('scene library attachment flow', () => {
       useRouter: () => ({ push: vi.fn() }),
       useEntityColor: () => computed(() => ({ color: 'red' })),
       useAsyncData: () => Promise.resolve({ data: entity }),
-      useWikilinks: () => ({ groupedEntities: ref([]), entityLinkColor: vi.fn(), openEntity: vi.fn() }),
+      useWikilinks: () => ({ groupedEntities: ref([]), entityLinkColor: vi.fn(), openEntity: vi.fn(), resolvedEntities: ref({}) }),
+      useEntityTokens: () => ({ tokenFor: () => undefined }),
       useBeats: () => ({ beats: ref([]), beatOutcomes: ref({}), sceneOutcomes: ref([]), refresh: vi.fn() }),
     }
     const page = compileComponent('pages/world/scene/[slug].vue', bindings)

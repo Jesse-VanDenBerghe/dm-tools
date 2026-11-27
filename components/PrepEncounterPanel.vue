@@ -91,11 +91,8 @@ async function pullScene(slug: string) {
 
 <template>
   <section class="encounter-panel">
-    <header>
-      <div>
-        <span>Session copies</span>
-        <h2>Encounter roster</h2>
-      </div>
+    <header class="ui-section-heading">
+      <span>Encounter roster <span class="ui-section-meta">Session copies of adversaries and environments</span></span>
       <div class="roster-actions">
         <button type="button" class="library-btn" :disabled="pending" @click="libraryOpen = !libraryOpen"><BookOpen :size="12" /> Pull from library</button>
         <button type="button" :disabled="pending" @click="quickFormOpen = !quickFormOpen"><Plus :size="12" /> Quick adversary</button>
@@ -125,13 +122,11 @@ async function pullScene(slug: string) {
 </template>
 
 <style scoped>
-.encounter-panel { padding: 14px 0; border-top: 1px solid var(--accent-border); border-bottom: 1px solid var(--border); }
-header { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; margin-bottom: 10px; }
-header span { color: var(--text-secondary); font-size: 9px; }
-h2 { margin: 1px 0 0; font-family: var(--font-display); font-size: 18px; font-weight: 400; color: var(--text-primary); }
-.roster-actions { display: flex; gap: 8px; flex-wrap: wrap; }
-.roster-actions button { display: inline-flex; align-items: center; gap: 5px; padding: 5px 8px; color: var(--text-secondary); font-size: 11px; border-color: var(--border); background: none; }
-.roster-actions .library-btn { background: var(--accent-bg); border-color: var(--accent-border); color: var(--accent); }
+/* heading look comes from .ui-section-heading in assets/css/ui.css */
+.roster-actions { display: flex; gap: 18px; flex-wrap: wrap; font-family: var(--font-body); }
+.roster-actions button { display: inline-flex; align-items: center; gap: 5px; padding: 0; border: none; border-radius: 0; background: none; color: var(--text-muted); font-size: 12px; }
+.roster-actions button:hover:not(:disabled) { color: var(--text-primary); }
+.roster-actions .library-btn { color: var(--accent); }
 .empty { padding: 8px 0; margin: 0; color: var(--text-secondary); font-size: 11px; }
 .library-picker { margin-top: 12px; border: 1px solid var(--border); border-radius: var(--radius-md); max-height: 360px; overflow: auto; }
 .picker-heading { display: flex; justify-content: space-between; align-items: center; padding: 8px 12px; gap: 12px; border-bottom: 1px solid var(--border); font-size: 10px; color: var(--text-secondary); }
@@ -143,5 +138,5 @@ h2 { margin: 1px 0 0; font-family: var(--font-display); font-size: 18px; font-we
 .notice { margin-top: 8px; color: var(--accent); font-size: 11px; }
 button:disabled { opacity: .5; cursor: not-allowed; }
 button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
-@media (max-width: 760px) { header { align-items: start; flex-direction: column; } }
+@media (max-width: 760px) { .ui-section-heading { align-items: start; flex-direction: column; } }
 </style>

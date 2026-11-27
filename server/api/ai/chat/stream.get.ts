@@ -1,11 +1,9 @@
 import type { Campaign } from '~/server/utils/appDb'
 import { getActiveSession, addSessionListener } from '~/server/utils/aiSessionManager'
-import type { Database } from '~/server/utils/db'
 import type { SseEvent } from '~/server/utils/cliManager'
 
 export default defineEventHandler(async (event) => {
   const campaign = event.context.campaign as Campaign
-  const db = event.context.db as Database
 
   setHeader(event, 'Content-Type', 'text/event-stream')
   setHeader(event, 'Cache-Control', 'no-cache')
@@ -27,12 +25,8 @@ export default defineEventHandler(async (event) => {
   const listener = (sseEvent: SseEvent) => {
     send(sseEvent)
 
-    if (sseEvent.type === 'done') {
-      if (sseEvent.sessionId && active.conversationId) {
-        db.ai.updateConversation(active.conversationId, { cliSessionId: sseEvent.sessionId })
-      }
-      cleanup()
-    }
+    // the CLI session id is saved by chat.post as soon as the run starts
+    if (sseEvent.type === 'done') cleanup()
   }
 
   addSessionListener(active, listener)

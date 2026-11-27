@@ -4,7 +4,7 @@ import type { Database } from './db'
 import type { VaultService } from './vault'
 import { readEncounterTemplate, validateEncounterCount, validateSceneAttachments } from './encounterValidation'
 
-async function snapshot(vault: VaultService, type: EncounterEntityType, slug: string, sceneSlug?: string, source: 'adversary' | 'npc' = 'adversary'): Promise<SessionReferenceInput> {
+export async function snapshot(vault: VaultService, type: EncounterEntityType, slug: string, sceneSlug?: string, source: 'adversary' | 'npc' = 'adversary'): Promise<SessionReferenceInput> {
   const entity = await readEncounterTemplate(vault, source === 'npc' ? 'npc' : type, slug)
   const data = entity.data
   return {
@@ -28,13 +28,13 @@ function requireSession(db: Database, sessionId: number): void {
   if (!db.getSession(sessionId)) throw createError({ statusCode: 404, statusMessage: 'Session not found' })
 }
 
-export async function pullEncounterReference(db: Database, vault: VaultService, sessionId: number, type: EncounterEntityType, slug: string, count = 1) {
+export async function pullEncounterReference(db: Database, vault: VaultService, sessionId: number, type: EncounterEntityType, slug: string, count = 1, source: 'adversary' | 'npc' = 'adversary') {
   requireSession(db, sessionId)
   validateEncounterCount(count)
   if (type === 'environment' && count !== 1) {
     throw createError({ statusCode: 400, statusMessage: 'Environment count must be 1' })
   }
-  const input = await snapshot(vault, type, slug)
+  const input = await snapshot(vault, type, slug, undefined, type === 'adversary' ? source : 'adversary')
   return db.importSessionReferences(sessionId, Array.from({ length: count }, () => input))
 }
 

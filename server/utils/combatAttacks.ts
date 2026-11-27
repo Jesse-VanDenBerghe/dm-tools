@@ -255,8 +255,7 @@ async function applyAttack(db: Database, vault: VaultService, id: number, sessio
     const after = { ...target, currentHp: Math.max(0, target.currentHp - resolution.hpLoss), armorSlotsUsed: target.armorSlotsUsed + (!target.isPlayer && resolution.armorUsed ? 1 : 0) }
     db.updateCombatant(target.id, { currentHp: after.currentHp, ...(!target.isPlayer ? { armorSlotsUsed: after.armorSlotsUsed } : {}) })
     db.updateFearHope(sessionId, { fear: fearAfter })
-    const loss = target.currentHp - after.currentHp
-    const event = db.addTimelineEvent(sessionId, { eventType: 'combat_attack', content: `${record.attacker.name} -> ${record.target.name} · ${record.actionName} · ${record.manualOutcomeTier && record.manualOutcomeTier !== 'miss' ? `${record.manualOutcomeTier} outcome` : record.hit ? 'hit' : 'miss'} · ${loss} HP lost${resolution.armorUsed ? ' · Armor used' : ''}${fearCost > 0 ? ` · ${fearCost} Fear spent` : ''}`, sceneSlug: record.sceneSlug, metadata: { attackId: record.id } })
+    const event = db.addTimelineEvent(sessionId, { eventType: 'combat_attack', content: `${record.attacker.name} -> ${record.target.name} · ${record.actionName} · ${record.manualOutcomeTier && record.manualOutcomeTier !== 'miss' ? `${record.manualOutcomeTier} outcome` : record.hit ? 'hit' : 'miss'}`, sceneSlug: record.sceneSlug, metadata: { attackId: record.id } })
     if (after.currentHp === 0 && target.currentHp > 0) {
       db.addTimelineEvent(sessionId, { eventType: 'combatant_down', content: `${record.target.name} is down`, sceneSlug: record.sceneSlug, entityRef: target.pcSlug ?? undefined })
     }

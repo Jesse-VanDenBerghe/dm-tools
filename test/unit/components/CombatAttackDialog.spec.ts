@@ -36,7 +36,7 @@ describe('contextual attack dialog', () => {
     }
     wrapper = mount(compileComponent('components/CombatAttackDialog.vue', { useApi: () => api }), {
       props: { sessionId: 42, attacker: enemy, target: pc, attackerProfile: profile, fear: 5, ...extra },
-      global: { stubs: { Teleport: true, WikilinkBody: true, CombatActionList: true } },
+      global: { stubs: { Teleport: true, WikilinkBody: true, CombatActionList: true }, components: { ChoiceChips: compileComponent('components/ChoiceChips.vue', {}) } },
       attachTo: document.body,
     })
     await flushPromises()

@@ -1,5 +1,6 @@
+import type { SearchMatch } from '~/utils/searchMatch'
 import type { FunctionalComponent } from 'vue'
-import { Users, MapPin, Shield, Sword, Swords, Trees, ScrollText, Clapperboard, UserRound } from '@lucide/vue'
+import { Users, MapPin, Shield, Sword, Swords, Trees, ScrollText, Clapperboard, UserRound, NotebookPen } from '@lucide/vue'
 
 export interface VaultScene {
   data: Record<string, unknown>
@@ -18,6 +19,8 @@ export interface EntitySearchResult {
   body: string
   slug: string
   entityType: string
+  /** set by /api/vault/search: which field matched and the text around it */
+  match?: SearchMatch
 }
 
 export const ENTITY_TYPE_ICONS: Record<string, FunctionalComponent> = {
@@ -30,6 +33,7 @@ export const ENTITY_TYPE_ICONS: Record<string, FunctionalComponent> = {
   pc: UserRound,
   adversary: Swords,
   environment: Trees,
+  gmnote: NotebookPen,
 }
 
 export const SCENE_TYPE_COLORS: Record<string, string> = {

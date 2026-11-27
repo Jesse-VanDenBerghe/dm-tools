@@ -2,8 +2,14 @@
 import { ExternalLink, ArrowRight, X } from '@lucide/vue'
 import { isEncounterEntityType, npcStatBlock } from '~/utils/encounter'
 import { entityFacts } from '~/utils/entityFacts'
+import { artOwnerType } from '~/utils/artOwner'
 
 const { state, close } = useSlideOver()
+const banner = ref<{ art: { url: string } | null } | null>(null)
+const revealOwner = computed(() => {
+  const ownerType = artOwnerType(state.value.entityType)
+  return ownerType && state.value.entitySlug ? { ownerType, ownerRef: state.value.entitySlug } : null
+})
 const entity = ref<{ data: Record<string, unknown>; body: string; obsidianUri?: string } | null>(null)
 const api = useApi()
 const route = useRoute()
@@ -55,6 +61,7 @@ const pcExperiences = computed(() => {
         <!-- Close / actions bar -->
         <div class="slideover-toolbar">
           <div class="toolbar-actions">
+            <RevealToggle :owner="revealOwner" :art-url="banner?.art?.url" :name="String(entity?.data.name ?? '')" />
             <a v-if="entity?.obsidianUri" :href="entity.obsidianUri" class="btn-action" title="Open in Obsidian"><ExternalLink :size="13" /></a>
             <NuxtLink v-if="detailPath" :to="detailPath" class="btn-action" title="Full detail page" @click="close"><ArrowRight :size="13" /></NuxtLink>
           </div>
@@ -62,9 +69,9 @@ const pcExperiences = computed(() => {
         </div>
 
         <div v-if="entity" :key="entityKey" class="slideover-body">
-          <EntityBanner :entity-type="state.entityType!" :slug="state.entitySlug!" :data="entity.data" compact />
+          <EntityBanner ref="banner" :entity-type="state.entityType!" :slug="state.entitySlug!" :data="entity.data" compact />
           <dl v-if="facts.length" class="facts">
-            <div v-for="fact in facts" :key="fact.label" class="fact"><dt>{{ fact.label }}</dt><dd>{{ fact.value }}</dd></div>
+            <div v-for="fact in facts" :key="fact.label" class="fact"><dt class="ui-label">{{ fact.label }}</dt><dd>{{ fact.value }}</dd></div>
           </dl>
 
           <!-- PC stat block -->
@@ -82,8 +89,8 @@ const pcExperiences = computed(() => {
           <SceneEncounterPanel v-if="state.entityType === 'scene' && state.entitySlug" :scene-slug="state.entitySlug" :scene-data="entity.data" :editable="sceneEditable" @updated="data => { if (entity) entity.data = data }" />
 
           <div v-if="pcExperiences.length" class="pc-experiences">
-            <span class="experience-label">Experiences</span>
-            <span v-for="experience in pcExperiences" :key="experience" class="experience-chip">{{ experience }}</span>
+            <span class="experience-label ui-label ui-label-accent">Experiences</span>
+            <span v-for="experience in pcExperiences" :key="experience" class="experience-chip ui-chip">{{ experience }}</span>
           </div>
 
           <!-- Body content -->
@@ -93,10 +100,10 @@ const pcExperiences = computed(() => {
 
           <!-- Attachments -->
           <div v-if="entity.data.image" class="attachments">
-            <div class="section-label">Attachments</div>
+            <h3 class="section-label ui-section-heading">Attachments</h3>
             <a :href="`/api/vault/${state.entityType}/${state.entitySlug}/image/${entity.data.image}`" target="_blank" class="attachment-item">
               <img :src="`/api/vault/${state.entityType}/${state.entitySlug}/image/${entity.data.image}`" :alt="String(entity.data.image)" />
-              <span class="attachment-name">{{ entity.data.image }}</span>
+              <span class="attachment-name ui-muted">{{ entity.data.image }}</span>
             </a>
           </div>
         </div>
@@ -122,7 +129,7 @@ const pcExperiences = computed(() => {
   left: 0;
   bottom: 0;
   width: 1px;
-  background: linear-gradient(180deg, rgba(208, 152, 92, 0.35), rgba(208, 152, 92, 0.08) 70%, transparent);
+  background: linear-gradient(180deg, var(--accent-line-strong), var(--accent-bg) 70%, transparent);
   pointer-events: none;
   z-index: 1;
 }
@@ -158,21 +165,16 @@ const pcExperiences = computed(() => {
 /* Body: the banner bleeds to the panel edges */
 .slideover-body { --pad-x: 20px; --pad-y: 0px; padding: 0 var(--pad-x) 24px; overflow-wrap: break-word; }
 .facts { display: flex; flex-wrap: wrap; gap: 4px 18px; margin: 0 0 14px; }
-.facts dt { font-size: 9px; text-transform: uppercase; letter-spacing: 1px; color: var(--text-muted); }
-.facts dd { margin: 0; font-size: 12px; color: var(--text-primary); }
+.facts dt { margin-bottom: 2px; } /* text style from .ui-label */
+.facts dd { margin: 0; font-size: 13px; color: var(--text-primary); }
 .pc-experiences {
   display: flex; flex-wrap: wrap; align-items: center;
   gap: 5px; margin: 0 0 14px;
 }
-.experience-label { color: var(--accent); font-size: 8px; text-transform: uppercase; letter-spacing: 1px; margin-right: 3px; }
-.experience-chip { color: var(--text-secondary); font-size: 10px; padding: 2px 7px; border: 1px solid var(--border); border-radius: 999px; }
+.experience-label { margin-right: 3px; } /* text style from .ui-label */
+.experience-chip { font-size: 11px; padding: 2px 8px; } /* chip look from .ui-chip */
 .flat-stats { margin-bottom: 16px; }
 .flat-stats :deep(header) { display: none; }
-.flat-stats.encounter-stat-block { padding: 0; border: none; background: none; }
-.flat-stats :deep(.stats) { display: flex; flex-wrap: wrap; gap: 4px 20px; border: none; background: none; }
-.flat-stats :deep(.stats > div) { padding: 0; background: none; }
-.flat-stats :deep(.stats dt) { font-size: 9px; text-transform: uppercase; letter-spacing: 1px; color: var(--text-muted); }
-.flat-stats :deep(.stats dd) { font-size: 17px; }
 
 /* Body content */
 .body-content {
@@ -198,7 +200,7 @@ const pcExperiences = computed(() => {
   content: '';
   position: absolute; bottom: 0; left: 0; right: 0;
   height: 1px;
-  background: linear-gradient(90deg, rgba(208, 152, 92, 0.2), transparent 50%);
+  background: linear-gradient(90deg, var(--accent-line), transparent 50%);
 }
 .body-content :deep(.wikilink-body h3) {
   font-family: var(--font-display);
@@ -212,7 +214,7 @@ const pcExperiences = computed(() => {
   margin: 14px 0 4px;
 }
 .body-content :deep(.wikilink-body blockquote) {
-  border-left: 2px solid rgba(208, 152, 92, 0.3);
+  border-left: 2px solid var(--accent-line-strong);
   margin: 10px 0; padding: 3px 12px;
   color: var(--text-secondary); font-style: italic;
 }
@@ -224,31 +226,13 @@ const pcExperiences = computed(() => {
 .body-content :deep(.wikilink-body li) { margin-bottom: 3px; }
 
 /* Attachments */
-.attachments { margin-top: 20px; }
-.section-label {
-  font-family: var(--font-display);
-  font-size: 15px; font-weight: 400;
-  color: var(--accent);
-  margin-bottom: 8px;
-  padding-bottom: 6px;
-  position: relative;
-}
-.section-label::after {
-  content: '';
-  position: absolute; bottom: 0; left: 0; right: 0;
-  height: 1px;
-  background: linear-gradient(90deg, rgba(208, 152, 92, 0.2), transparent 50%);
-}
-.attachment-item {
-  display: inline-block; text-decoration: none; color: var(--text-secondary);
-}
+.attachments { margin-top: 8px; }
+.section-label { font-size: 15px; margin-bottom: 10px; } /* heading look from .ui-section-heading */
+.attachment-item { display: inline-block; text-decoration: none; }
 .attachment-item img {
-  max-width: 100%; max-height: 180px; border-radius: 6px;
-  border: 1px solid var(--border); display: block;
-  transition: border-color var(--transition-fast);
+  max-width: 100%; max-height: 180px; border-radius: var(--radius-md); display: block;
+  transition: opacity var(--transition-fast);
 }
-.attachment-item img:hover { border-color: var(--accent); }
-.attachment-name {
-  font-size: 11px; color: var(--text-muted); margin-top: 4px; display: block;
-}
+.attachment-item img:hover { opacity: 0.85; }
+.attachment-name { margin-top: 4px; display: block; }
 </style>

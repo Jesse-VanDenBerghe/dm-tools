@@ -11,22 +11,8 @@ export default defineEventHandler(async (event) => {
   }
 
   db.ensureCombatState(sessionId)
-  const before = db.getCombatState(sessionId)!
+  // Fear, Hope and rounds are live counters, not story: they are not logged to the timeline
   db.updateFearHope(sessionId, { fear, hope, round })
   const after = db.getCombatState(sessionId)!
-  if (fear !== undefined && before.fear !== after.fear) {
-    db.addTimelineEvent(sessionId, {
-      eventType: 'fear_changed',
-      content: `Fear ${after.fear > before.fear ? 'gained' : 'spent'}: ${before.fear} → ${after.fear}`,
-      sceneSlug: db.getActiveSceneSlug(sessionId),
-    })
-  }
-  if (round !== undefined && before.round !== after.round) {
-    db.addTimelineEvent(sessionId, {
-      eventType: 'combat_round',
-      content: `Combat round ${before.round} → ${after.round}`,
-      sceneSlug: db.getActiveSceneSlug(sessionId),
-    })
-  }
   return after
 })

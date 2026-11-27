@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ArrowLeft, X } from '@lucide/vue'
+import { ArrowLeft, Plus, X } from '@lucide/vue'
 import { isEncounterEntityType } from '~/utils/encounter'
 
 const route = useRoute()
@@ -22,8 +22,9 @@ const typeLabels: Record<string, string> = {
   lore: 'Lore',
   scene: 'Scene',
   pc: 'PC',
-  adversary: 'Adversary',
+  adversary: 'Stat block',
   environment: 'Environment',
+  gmnote: 'GM note',
 }
 
 interface FieldDef {
@@ -103,6 +104,22 @@ const fieldGroups = computed(() => {
   }
   return groups
 })
+
+// same faded art behind the header as the list page for this type
+const artOwner = artOwnerType(entityType)
+const { images: tokens } = useTokenImages(artOwner ?? 'adversary_token')
+const backdrop = computed(() => artOwner ? Object.values(tokens.value).map(t => t?.url).filter(Boolean).slice(0, 4) as string[] : [])
+const { request: campaignRegistry } = useCampaignRegistry()
+const campaignName = computed(() => {
+  const reg = campaignRegistry.data.value
+  return reg?.campaigns?.find(c => String(c.id) === reg.settings?.active_campaign_id)?.name ?? ''
+})
+const typeLabel = typeLabels[entityType] ?? entityType
+const eyebrow = computed(() => ['World', campaignName.value, `New ${typeLabel}`].filter(Boolean).join(' · '))
+
+function toggleOption(key: string, option: string) {
+  fieldValues.value[key] = fieldValues.value[key] === option ? '' : option
+}
 
 const name = ref('')
 const tagInput = ref('')
@@ -204,243 +221,138 @@ async function createEncounter(input: { data: Record<string, unknown>; body: str
 </script>
 
 <template>
-  <div class="new-entity-page">
+  <div class="ui-page">
     <Teleport to="#page-title">
-      <NuxtLink :to="cancelTarget" class="back-link"><ArrowLeft :size="14" /></NuxtLink>
-      <h1 class="topbar-h1" :style="{ color: entityColor.color }">New {{ typeLabels[entityType] ?? entityType }}</h1>
+      <NuxtLink :to="cancelTarget" class="back-link" aria-label="Back"><ArrowLeft :size="14" /></NuxtLink>
     </Teleport>
 
     <template v-if="encounterType">
-      <EncounterTemplateForm :entity-type="encounterType" :saving="saving" :submit-label="`Create ${typeLabels[entityType]?.toLowerCase()}`" @submit="createEncounter" @cancel="router.push(cancelTarget)" />
+      <PageHero :eyebrow="eyebrow" :title="`New ${typeLabel.toLowerCase()}`" :backdrop="backdrop" />
+      <EncounterTemplateForm :entity-type="encounterType" :saving="saving" :submit-label="`Create ${typeLabel.toLowerCase()}`" @submit="createEncounter" @cancel="router.push(cancelTarget)" />
       <p v-if="error" class="error" role="alert">{{ error }}</p>
     </template>
+
     <form v-else class="entity-form" autocomplete="off" @submit.prevent="create">
-      <div class="form-group name-group">
-        <input
-          id="name"
-          v-model="name"
-          class="name-input"
-          placeholder="Untitled"
-          required
-          autofocus
-        />
-      </div>
+      <PageHero :eyebrow="eyebrow" :backdrop="backdrop">
+        <template #title>
+          <input
+            id="name"
+            v-model="name"
+            class="ui-title-input"
+            :placeholder="`Name your ${typeLabel}`"
+            :aria-label="`${typeLabel} name`"
+            :style="{ '--title-color': entityColor.color }"
+            required
+            autofocus
+          />
+        </template>
+        <template #action>
+          <div class="hero-actions">
+            <NuxtLink :to="cancelTarget" class="ui-text-btn">Cancel</NuxtLink>
+            <button type="submit" class="ui-btn-outline" :disabled="saving || !name.trim()">
+              <Plus :size="14" /> {{ saving ? 'Creating…' : `Create ${typeLabel}` }}
+            </button>
+          </div>
+        </template>
+      </PageHero>
 
-      <div v-for="field in ungroupedFields" :key="field.key" class="form-group">
-        <label :for="field.key">{{ field.label }}</label>
-        <select
-          v-if="field.type === 'select'"
-          :id="field.key"
-          v-model="fieldValues[field.key]"
-        >
-          <option value="">-- Select --</option>
-          <option v-for="opt in field.options" :key="opt" :value="opt">{{ opt }}</option>
-        </select>
-        <input
-          v-else-if="field.type === 'number'"
-          :id="field.key"
-          v-model="fieldValues[field.key]"
-          type="number"
-          :placeholder="field.placeholder"
-        />
-        <input
-          v-else
-          :id="field.key"
-          v-model="fieldValues[field.key]"
-          :placeholder="field.placeholder"
-        />
-      </div>
+      <p v-if="error" class="error" role="alert">{{ error }}</p>
 
-      <div v-for="group in fieldGroups" :key="group.name" class="field-group">
-        <div class="field-group-label">{{ group.name }}</div>
-        <div class="field-group-row">
-          <div v-for="field in group.fields" :key="field.key" class="field-group-item">
-            <label :for="field.key">{{ field.label }}</label>
+      <div class="ui-two-col">
+        <div class="form-main">
+          <div v-for="group in fieldGroups" :key="group.name" class="field-group">
+            <h2 class="ui-section-heading">{{ group.name }}</h2>
+            <div class="field-group-row">
+              <label v-for="field in group.fields" :key="field.key" class="field-group-item">
+                <span class="ui-label">{{ field.label }}</span>
+                <input v-model="fieldValues[field.key]" class="ui-underline-input" type="number" :placeholder="field.placeholder" />
+              </label>
+            </div>
+          </div>
+
+          <h2 class="ui-section-heading"><label for="body">Description</label></h2>
+          <textarea
+            id="body"
+            v-model="body"
+            class="ui-writing body-input"
+            rows="12"
+            placeholder="What should you remember at the table? Markdown and [[wikilinks]] work here."
+            @keydown.meta.enter.prevent="create"
+            @keydown.ctrl.enter.prevent="create"
+          />
+        </div>
+
+        <aside class="ui-rail">
+          <div v-for="field in ungroupedFields" :key="field.key" class="fact">
+            <label :for="field.type === 'select' ? undefined : field.key" class="ui-label">{{ field.label }}</label>
+            <div v-if="field.type === 'select'" class="ui-pills" role="radiogroup" :aria-label="field.label">
+              <button
+                v-for="opt in field.options"
+                :key="opt"
+                type="button"
+                class="ui-pill"
+                role="radio"
+                :aria-checked="fieldValues[field.key] === opt"
+                :class="{ active: fieldValues[field.key] === opt }"
+                @click="toggleOption(field.key, opt)"
+              >{{ opt }}</button>
+            </div>
             <input
+              v-else
               :id="field.key"
               v-model="fieldValues[field.key]"
-              type="number"
+              class="ui-underline-input"
+              :type="field.type === 'number' ? 'number' : 'text'"
               :placeholder="field.placeholder"
             />
           </div>
-        </div>
-      </div>
 
-      <div class="form-group">
-        <label>Tags</label>
-        <div class="tags-input">
-          <div v-if="tags.length" class="tag-list">
-            <span v-for="tag in tags" :key="tag" class="tag">
-              {{ tag }}
-              <button type="button" class="tag-remove" @click="removeTag(tag)"><X :size="10" /></button>
-            </span>
+          <div class="fact">
+            <label for="tag-input" class="ui-label">Tags</label>
+            <div v-if="tags.length" class="ui-pills">
+              <span v-for="tag in tags" :key="tag" class="ui-pill active">
+                {{ tag }}
+                <button type="button" class="tag-remove" :aria-label="`Remove ${tag}`" @click="removeTag(tag)"><X :size="10" /></button>
+              </span>
+            </div>
+            <input
+              id="tag-input"
+              v-model="tagInput"
+              class="ui-underline-input"
+              placeholder="Add a tag, press Enter"
+              @keydown.enter.prevent="addTag"
+            />
           </div>
-          <input
-            v-model="tagInput"
-            placeholder="Add tag and press Enter"
-            @keydown.enter.prevent="addTag"
-          />
-        </div>
-      </div>
-
-      <div class="form-group">
-        <label for="body">Description</label>
-        <textarea
-          id="body"
-          v-model="body"
-          rows="8"
-          placeholder="Markdown description..."
-        />
-      </div>
-
-      <p v-if="error" class="error">{{ error }}</p>
-
-      <div class="form-actions">
-        <button type="submit" class="btn-create" :disabled="saving || !name.trim()">
-          {{ saving ? 'Creating...' : 'Create' }}
-        </button>
-        <NuxtLink :to="cancelTarget" class="btn-cancel">Cancel</NuxtLink>
+        </aside>
       </div>
     </form>
   </div>
 </template>
 
 <style scoped>
-.new-entity-page { padding: 28px 32px; }
-.topbar-h1 { font-family: var(--font-display); font-size: 20px; font-weight: 400; margin: 0; }
+/* create-page-only pieces; shared looks live in assets/css/ui.css */
 .back-link {
   position: absolute; left: 20px; top: 50%; transform: translateY(-50%);
-  display: inline-flex; align-items: center;
-  color: var(--accent); text-decoration: none;
+  display: inline-flex; align-items: center; color: var(--accent); text-decoration: none;
   transition: opacity var(--transition-fast);
 }
 .back-link:hover { opacity: 0.7; text-decoration: none; }
 
-.entity-form { display: flex; flex-direction: column; gap: 24px; }
+.hero-actions { display: flex; align-items: center; gap: 16px; }
+.error { color: var(--red); font-size: 13px; margin: 8px 0 0; }
 
-.form-group { display: flex; flex-direction: column; gap: 6px; }
-.form-group label {
-  font-family: var(--font-display); font-size: 11px; font-weight: 400; color: var(--accent);
-  text-transform: uppercase; letter-spacing: 0.8px;
-}
-.name-group label { display: none; }
-.name-input {
-  background: none; border: none; border-bottom: 1px solid rgba(208, 152, 92, 0.4);
-  border-radius: 0; color: var(--text-primary); padding: 8px 0;
-  font-family: var(--font-display); font-size: 22px; font-weight: 400;
-  transition: border-color var(--transition-fast);
-}
-.name-input:focus {
-  outline: none; border-bottom-color: var(--accent);
-  box-shadow: none;
-}
-.name-input::placeholder { color: var(--text-muted); opacity: 0.4; }
-.name-input:-webkit-autofill,
-.name-input:-webkit-autofill:hover,
-.name-input:-webkit-autofill:focus {
-  -webkit-text-fill-color: var(--text-primary);
-  -webkit-box-shadow: 0 0 0 1000px var(--bg-primary) inset;
-  transition: background-color 5000s ease-in-out 0s;
-}
+.ui-section-heading label { cursor: text; }
+.body-input { min-height: 280px; }
 
-.form-group input:not(.name-input),
-.form-group select,
-.form-group textarea {
-  background: none; border: none;
-  border-bottom: 1px solid rgba(208, 152, 92, 0.3);
-  border-radius: 0; color: var(--text-primary);
-  padding: 8px 0; font-size: 13px; font-family: inherit;
-  transition: border-color var(--transition-fast);
-}
-.form-group input:not(.name-input):focus,
-.form-group select:focus,
-.form-group textarea:focus {
-  outline: none;
-  border-bottom-color: var(--accent);
-  box-shadow: none;
-}
-.form-group textarea {
-  resize: vertical; line-height: 1.6;
-  border: 1px solid rgba(208, 152, 92, 0.25);
-  border-radius: var(--radius-sm);
-  padding: 10px 12px;
-  min-height: 160px;
-}
-.form-group textarea:focus {
-  border-color: rgba(208, 152, 92, 0.5);
-}
-.form-group select { cursor: pointer; }
-.form-group input::placeholder,
-.form-group textarea::placeholder { color: var(--text-muted); opacity: 0.5; }
-.form-group input:-webkit-autofill,
-.form-group input:-webkit-autofill:hover,
-.form-group input:-webkit-autofill:focus {
-  -webkit-text-fill-color: var(--text-primary);
-  -webkit-box-shadow: 0 0 0 1000px var(--bg-primary) inset;
-  transition: background-color 5000s ease-in-out 0s;
-}
-
-.field-group { display: flex; flex-direction: column; gap: 10px; }
-.field-group-label {
-  font-family: var(--font-display);
-  font-size: 10px; font-weight: 400; color: var(--accent);
-  text-transform: uppercase; letter-spacing: 1.5px;
-}
-.field-group-row {
-  display: flex; gap: 16px; flex-wrap: wrap;
-}
-.field-group-item {
-  display: flex; flex-direction: column; gap: 4px; flex: 1; min-width: 70px;
-}
-.field-group-item label {
-  font-family: var(--font-display);
-  font-size: 9px; font-weight: 400; color: var(--text-muted);
-  text-transform: uppercase; letter-spacing: 0.5px;
-}
-.field-group-item input {
-  background: none; border: none;
-  border-bottom: 1px solid rgba(208, 152, 92, 0.3);
-  border-radius: 0; color: var(--text-primary);
-  padding: 6px 0; font-size: 15px; font-family: var(--font-display);
-  text-align: center;
-  transition: border-color var(--transition-fast);
-}
-.field-group-item input:focus {
-  outline: none; border-bottom-color: var(--accent); box-shadow: none;
-}
-.field-group-item input::placeholder { color: var(--text-muted); opacity: 0.3; }
-
-.tags-input { display: flex; flex-direction: column; gap: 6px; }
-.tag-list { display: flex; gap: 5px; flex-wrap: wrap; }
-.tag {
-  display: flex; align-items: center; gap: 4px;
-  background: none; color: var(--accent);
-  font-size: 11px; padding: 2px 8px; border-radius: var(--radius-sm);
-  border: 1px dashed rgba(208, 152, 92, 0.3);
-}
-.tag-remove {
-  background: none; border: none; color: var(--text-muted);
-  font-size: 10px; padding: 0 2px; cursor: pointer; line-height: 1;
-  transition: color var(--transition-fast);
-}
+.fact { display: flex; flex-direction: column; gap: 6px; }
+.ui-pills { gap: 6px; }
+.ui-pill.active:not(button) { cursor: default; }
+.tag-remove { display: inline-flex; padding: 0; background: none; border: none; color: var(--text-muted); cursor: pointer; }
 .tag-remove:hover { color: var(--red); }
 
-.error { color: var(--red); font-size: 13px; }
+/* PC stat groups: number row under a section heading */
+.field-group-row { display: flex; gap: 20px; flex-wrap: wrap; }
+.field-group-item { display: flex; flex-direction: column; gap: 4px; flex: 1; min-width: 72px; }
+.field-group-item input { font-family: var(--font-display); font-size: 18px; text-align: center; }
 
-.form-actions { display: flex; gap: 12px; padding-top: 4px; }
-.btn-create {
-  background: none; border: none;
-  color: var(--accent); padding: 8px 0;
-  font-size: 13px; font-weight: 600; cursor: pointer;
-  transition: opacity var(--transition-fast);
-}
-.btn-create:hover { opacity: 0.8; }
-.btn-create:disabled { opacity: 0.3; cursor: not-allowed; }
-.btn-cancel {
-  padding: 8px 0; font-size: 13px;
-  color: var(--text-muted); text-decoration: none;
-  display: flex; align-items: center; border: none; background: none;
-  transition: color var(--transition-fast);
-}
-.btn-cancel:hover { color: var(--text-primary); text-decoration: none; }
 </style>

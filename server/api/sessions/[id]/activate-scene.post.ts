@@ -15,6 +15,7 @@ export default defineEventHandler(async (event) => {
   const timelineEvent = db.addTimelineEvent(id, {
     eventType: 'scene_activated',
     content: sceneName ?? sceneSlug,
+    sceneSlug,
   })
 
   return { activeSceneSlug: sceneSlug, timelineEvent }

@@ -114,119 +114,117 @@ function submit() {
       <ul><li v-for="(message, key) in errors" :key="key">{{ message }}</li></ul>
     </div>
     <fieldset :disabled="saving">
-      <legend>{{ isAdversary ? 'Adversary' : 'Environment' }} identity &amp; stats</legend>
+      <legend class="ui-section-heading">{{ isAdversary ? 'Adversary' : 'Environment' }} identity &amp; stats</legend>
       <div class="identity-grid">
         <label class="wide">
-          Name
-          <input v-model="form.name" name="name" required :readonly="lockName" :aria-invalid="!!errors.name" :aria-describedby="errors.name ? `${id}-name-error` : undefined" />
+          <span class="ui-label">Name</span>
+          <input class="ui-underline-input" v-model="form.name" name="name" required :readonly="lockName" :aria-invalid="!!errors.name" :aria-describedby="errors.name ? `${id}-name-error` : undefined" />
           <span v-if="errors.name" :id="`${id}-name-error`" class="field-error">{{ errors.name }}</span>
         </label>
         <label v-if="isAdversary" class="wide">
-          Role
-          <select v-model="form.role" name="role" :aria-invalid="!!errors.role">
+          <span class="ui-label">Role</span>
+          <select class="ui-underline-input" v-model="form.role" name="role" :aria-invalid="!!errors.role">
             <option v-for="role in ADVERSARY_ROLES" :key="role" :value="role">{{ role }}</option>
           </select>
         </label>
         <label v-else class="wide">
-          Environment type
-          <select v-model="form.environmentType" name="environmentType" :aria-invalid="!!errors.environmentType">
+          <span class="ui-label">Environment type</span>
+          <select class="ui-underline-input" v-model="form.environmentType" name="environmentType" :aria-invalid="!!errors.environmentType">
             <option v-for="type in ENVIRONMENT_TYPES" :key="type" :value="type">{{ type }}</option>
           </select>
         </label>
       </div>
       <div class="stat-grid">
         <label v-for="field in numericFields" :key="field.key">
-          {{ field.label }}
-          <input v-model="form[field.key]" :name="field.key" type="number" :min="field.min" :max="field.max" step="1" required
+          <span class="ui-label">{{ field.label }}</span>
+          <input class="ui-underline-input" v-model="form[field.key]" :name="field.key" type="number" :min="field.min" :max="field.max" step="1" required
             :aria-invalid="!!errors[field.key]" :aria-describedby="errors[field.key] ? `${id}-${field.key}-error` : undefined" />
           <span v-if="errors[field.key]" :id="`${id}-${field.key}-error`" class="field-error">{{ errors[field.key] }}</span>
         </label>
       </div>
     </fieldset>
     <fieldset v-if="isAdversary" :disabled="saving">
-      <legend>Basic attack</legend>
-      <p class="hint">Basic attack defaults to 1 Fear and stays separate from structured actions.</p>
+      <legend class="ui-section-heading">Basic attack</legend>
+      <p class="ui-help hint">Basic attack defaults to 1 Fear and stays separate from structured actions.</p>
       <div class="detail-grid">
-        <label>Attack name<input v-model="form.attackName" name="attackName" placeholder="Name of attack" /></label>
+        <label><span class="ui-label">Attack name</span><input class="ui-underline-input" v-model="form.attackName" name="attackName" placeholder="Name of attack" /></label>
         <label class="attack-cost">
-          Fear cost
-          <input v-model="form.attackFearCost" name="attackFearCost" type="number" min="0" max="12" step="1" required
+          <span class="ui-label">Fear cost</span>
+          <input class="ui-underline-input" v-model="form.attackFearCost" name="attackFearCost" type="number" min="0" max="12" step="1" required
             :aria-invalid="!!errors.attackFearCost" :aria-describedby="errors.attackFearCost ? `${id}-attack-cost-error` : undefined" />
           <span v-if="errors.attackFearCost" :id="`${id}-attack-cost-error`" class="field-error">{{ errors.attackFearCost }}</span>
         </label>
         <label>
-          Attack modifier
-          <input v-model="form.attackModifier" name="attackModifier" type="number" step="1" required
+          <span class="ui-label">Attack modifier</span>
+          <input class="ui-underline-input" v-model="form.attackModifier" name="attackModifier" type="number" step="1" required
             :aria-invalid="!!errors.attackModifier" :aria-describedby="errors.attackModifier ? `${id}-attack-error` : undefined" />
           <span v-if="errors.attackModifier" :id="`${id}-attack-error`" class="field-error">{{ errors.attackModifier }}</span>
         </label>
-        <label>Range
-          <select v-model="form.attackRange" name="attackRange" :aria-invalid="!!errors.attackRange">
+        <label><span class="ui-label">Range</span>
+          <select class="ui-underline-input" v-model="form.attackRange" name="attackRange" :aria-invalid="!!errors.attackRange">
             <option v-for="range in ATTACK_RANGES" :key="range" :value="range">{{ range }}</option>
           </select>
         </label>
-        <label>Damage<input v-model="form.attackDamage" name="attackDamage" placeholder="Dice or damage expression" /></label>
-        <label>Damage type
-          <select v-model="form.attackDamageType" name="attackDamageType" :aria-invalid="!!errors.attackDamageType">
+        <label><span class="ui-label">Damage</span><input class="ui-underline-input" v-model="form.attackDamage" name="attackDamage" placeholder="Dice or damage expression" /></label>
+        <label><span class="ui-label">Damage type</span>
+          <select class="ui-underline-input" v-model="form.attackDamageType" name="attackDamageType" :aria-invalid="!!errors.attackDamageType">
             <option value="physical">Physical</option><option value="magic">Magic</option>
           </select>
         </label>
       </div>
     </fieldset>
     <fieldset :disabled="saving">
-      <legend>Structured actions &amp; features</legend>
+      <legend class="ui-section-heading">Structured actions &amp; features</legend>
       <EncounterActionEditor ref="actionEditor" v-model="actions" :disabled="saving" />
     </fieldset>
     <fieldset :disabled="saving">
-      <legend>{{ isAdversary ? 'Motives & experience' : 'Environment cues' }}</legend>
+      <legend class="ui-section-heading">{{ isAdversary ? 'Motives & experience' : 'Environment cues' }}</legend>
       <div class="text-grid">
         <template v-if="isAdversary">
-          <label>Motives &amp; tactics<textarea v-model="form.motivesTactics" name="motivesTactics" rows="3" /></label>
-          <label>Experiences<textarea v-model="form.experiences" name="experiences" rows="2" placeholder="Experience names and modifiers" /></label>
+          <label><span class="ui-label">Motives &amp; tactics</span><textarea class="ui-writing" v-model="form.motivesTactics" name="motivesTactics" rows="3" /></label>
+          <label><span class="ui-label">Experiences</span><textarea class="ui-writing" v-model="form.experiences" name="experiences" rows="2" placeholder="Experience names and modifiers" /></label>
         </template>
         <template v-else>
-          <label>Impulses<textarea v-model="form.impulses" name="impulses" rows="3" /></label>
-          <label>Potential adversaries<textarea v-model="form.potentialAdversaries" name="potentialAdversaries" rows="3" placeholder="Names, [[links]], or encounter notes" /></label>
+          <label><span class="ui-label">Impulses</span><textarea class="ui-writing" v-model="form.impulses" name="impulses" rows="3" /></label>
+          <label><span class="ui-label">Potential adversaries</span><textarea class="ui-writing" v-model="form.potentialAdversaries" name="potentialAdversaries" rows="3" placeholder="Names, [[links]], or encounter notes" /></label>
         </template>
         <label>
-          Features &amp; description
-          <span class="hint">Markdown supported. Existing prose is preserved, not converted into structured actions.</span>
-          <textarea v-model="body" name="body" class="features" rows="12" placeholder="Describe the encounter.&#10;&#10;### Feature name — Passive / Action / Reaction&#10;Describe its trigger and effect." />
+          <span class="ui-label">Features &amp; description</span>
+          <span class="ui-help hint">Markdown supported. Existing prose is preserved, not converted into structured actions.</span>
+          <textarea v-model="body" name="body" class="ui-writing features" rows="12" placeholder="Describe the encounter.&#10;&#10;### Feature name — Passive / Action / Reaction&#10;Describe its trigger and effect." />
         </label>
       </div>
     </fieldset>
     <div class="form-actions">
-      <button type="button" class="cancel" :disabled="saving" @click="emit('cancel')">Cancel</button>
-      <button type="submit" class="save" :disabled="saving">{{ saving ? 'Saving…' : submitLabel }}</button>
+      <button type="button" class="ui-text-btn cancel" :disabled="saving" @click="emit('cancel')">Cancel</button>
+      <button type="submit" class="ui-btn-outline save" :disabled="saving">{{ saving ? 'Saving…' : submitLabel }}</button>
     </div>
   </form>
 </template>
 
 <style scoped>
-.encounter-form { --encounter-accent: var(--red); display: grid; gap: 16px; min-width: 0; font-family: var(--font-body); }
+/* open sections under copper headings; shared looks live in assets/css/ui.css */
+.encounter-form { --encounter-accent: var(--red); display: grid; gap: 8px; min-width: 0; font-family: var(--font-body); }
 .encounter-form.environment { --encounter-accent: var(--blue); }
-fieldset { min-width: 0; border: 0; border-top: 2px solid var(--encounter-accent); padding: 10px 0 0; }
-legend { padding-right: 10px; color: var(--text-primary); font: 600 17px var(--font-display); }
-.identity-grid, .detail-grid, .stat-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
-.identity-grid { margin-bottom: 12px; }
+fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
+legend.ui-section-heading { width: 100%; float: left; }
+legend.ui-section-heading + * { clear: left; }
+.identity-grid, .detail-grid, .stat-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 24px; }
+.identity-grid { margin-bottom: 16px; }
 .wide { grid-column: 1 / -1; }
-.text-grid { display: grid; gap: 12px; }
-label { display: flex; flex-direction: column; gap: 5px; min-width: 0; color: var(--text-secondary); font-size: 12px; }
-input, select, textarea { width: 100%; min-width: 0; padding: 8px; color: var(--text-primary); background: var(--bg-tertiary); font-size: 13px; }
-select { text-transform: capitalize; }
-textarea { resize: vertical; line-height: 1.5; }
+.text-grid { display: grid; gap: 18px; }
+label { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+select { text-transform: capitalize; cursor: pointer; }
+.ui-writing { min-height: 72px; font-size: 15px; }
 .features { min-height: 240px; }
-.hint { font-size: 11px; line-height: 1.5; }
-.attack-cost { color: var(--encounter-accent); font-weight: 600; }
-.attack-cost input { border-color: var(--encounter-accent); font-variant-numeric: tabular-nums; }
-.form-error { padding: 12px; border: 1px solid var(--red); border-radius: var(--radius-md); background: var(--red-bg); color: var(--text-primary); font-size: 12px; }
-.form-error ul { padding-left: 18px; margin-top: 6px; }
-.field-error { color: var(--text-primary); font-size: 11px; }
-[aria-invalid="true"] { border-color: var(--red); }
-.form-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 8px; border-top: 1px solid var(--border); padding-top: 12px; }
-button { padding: 8px 14px; font-size: 13px; }
-.cancel { background: var(--bg-secondary); color: var(--text-secondary); }
-.save { color: var(--accent); border-color: var(--accent-border); background: var(--accent-bg); }
+.hint { margin-bottom: 10px; }
+.attack-cost .ui-label { color: var(--encounter-accent); }
+.attack-cost input { font-variant-numeric: tabular-nums; }
+.form-error { padding: 2px 0 2px 14px; border-left: 2px solid var(--red); color: var(--text-primary); font-size: 12px; }
+.form-error ul { padding-left: 18px; margin: 6px 0 0; }
+.field-error { color: var(--red); font-size: 11px; }
+[aria-invalid="true"] { border-bottom-color: var(--red); }
+.form-actions { display: flex; justify-content: flex-end; align-items: center; flex-wrap: wrap; gap: 18px; margin-top: 12px; padding-top: 14px; border-top: 1px solid var(--accent-line); }
 input:focus-visible, select:focus-visible, textarea:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 fieldset:disabled, button:disabled { opacity: .6; }
 @media (min-width: 700px) { .stat-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }

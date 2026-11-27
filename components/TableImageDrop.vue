@@ -2,7 +2,8 @@
 import { ImagePlus, X } from '@lucide/vue'
 
 const props = withDefaults(defineProps<{ ownerType: string; ownerRef: string; label: string; thumb?: boolean }>(), { thumb: true })
-const emit = defineEmits<{ change: [] }>()
+// change: after an upload/remove; filename: whenever the stored image is known or changes (incl. first load)
+const emit = defineEmits<{ change: []; filename: [filename: string | null] }>()
 
 const filename = ref<string | null>(null)
 const over = ref(false)
@@ -17,6 +18,7 @@ async function load() {
 }
 onMounted(load)
 watch(() => [props.ownerType, props.ownerRef], load)
+watch(filename, f => emit('filename', f))
 
 async function upload(file?: File) {
   if (!file) return
@@ -60,7 +62,7 @@ function onDrop(e: DragEvent) {
 
 <template>
   <div class="tid">
-    <span class="tid-label">{{ label }}</span>
+    <span class="tid-label ui-label">{{ label }}</span>
     <div
       class="tid-zone" :class="{ over }" role="button" tabindex="0"
       @click="input?.click()" @keydown.enter="input?.click()" @keydown.space.prevent="input?.click()"
@@ -78,7 +80,7 @@ function onDrop(e: DragEvent) {
 
 <style scoped>
 .tid { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-.tid-label { font-size: 12px; color: var(--text-secondary); text-transform: uppercase; letter-spacing: 0.3px; min-width: 130px; }
+.tid-label { min-width: 130px; } /* text style from .ui-label */
 .tid-zone {
   display: inline-flex; align-items: center; gap: 8px; cursor: pointer;
   padding: 4px 12px; color: var(--text-muted); font-size: 12px;

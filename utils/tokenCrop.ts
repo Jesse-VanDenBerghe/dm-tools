@@ -55,3 +55,4 @@ export function stripBackground(crop: TokenCrop | null, stripW: number, stripH: 
   const top = Math.min(0, Math.max(stripH - imgH, faceY * stripH - y * imgH))
   return { backgroundSize: `${imgW}px ${imgH}px`, backgroundPosition: `${left}px ${top}px` }
 }
+

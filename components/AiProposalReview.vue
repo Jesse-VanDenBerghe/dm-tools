@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ArrowLeft, Check, X, Eye, Pencil, GitCompareArrows } from '@lucide/vue'
 import { diffLines } from 'diff'
+import { describeFeature, readEncounterActions } from '~/utils/encounterActions'
 
 const { state, closeProposalReview, notifyDataChanged } = useAiChat()
 const api = useApi()
@@ -28,10 +29,46 @@ const proposal = ref<{
 } | null>(null)
 
 const changes = ref<Change[]>([])
+const { name: currentName, data: currentData } = useEntityName(computed(() => proposal.value?.entityType), computed(() => proposal.value?.slug))
+// what the banner shows: the entity as it is in the vault, or the proposed fields for a new one; the name follows the proposal
+const bannerData = computed<Record<string, unknown>>(() => {
+  const proposed = Object.fromEntries(changes.value.filter(c => c.field !== 'body').map(c => [c.field, c.new]))
+  return { ...(currentData.value ?? proposed), name: entityName.value }
+})
 const entityName = computed(() => {
   const nameChange = changes.value.find(c => c.field === 'name')
-  return nameChange ? String(nameChange.new) : proposal.value?.slug ?? ''
+  return nameChange ? String(nameChange.new) : currentName.value || proposal.value?.slug || ''
 })
+// objects and lists of objects (stat block features) are edited as JSON; plain lists (tags) as "a, b, c"
+const structured = (v: unknown) => typeof v === 'object' && v !== null && !(Array.isArray(v) && v.every(x => x === null || typeof x !== 'object'))
+const display = (v: unknown) => structured(v) ? JSON.stringify(v, null, 2) : Array.isArray(v) ? v.join(', ') : String(v ?? '')
+/** the edited text back in the proposed value's type; throws with a readable message */
+function parseEdited(original: unknown, text: string): unknown {
+  if (structured(original)) {
+    try { return JSON.parse(text) } catch { throw new Error('is not valid JSON') }
+  }
+  if (typeof original === 'number') {
+    const n = Number(text.trim())
+    if (text.trim() === '' || !Number.isFinite(n)) throw new Error('must be a number')
+    return n
+  }
+  if (typeof original === 'boolean') return text.trim() === 'true'
+  if (Array.isArray(original)) return text.split(',').map(v => v.trim()).filter(Boolean)
+  return text
+}
+// features as plain-English lines, like the stat block shows them
+function featureLines(field: string, value: unknown): Array<{ name: string; lines: string[] }> | null {
+  if (field !== 'actions') return null
+  try { return readEncounterActions({ actions: value }).map(a => ({ name: a.name, lines: describeFeature(a, {}) })) } catch { return null }
+}
+const applyError = ref('')
+// the features as edited (falls back to the proposed value while the JSON is mid-edit)
+function previewFeatures(c: Change) {
+  if (c.field !== 'actions') return null
+  let value: unknown = c.new
+  try { value = JSON.parse(editedValues.value.get(c.field) ?? '') } catch { /* keep proposed */ }
+  return featureLines(c.field, value) ?? featureLines(c.field, c.new)
+}
 const decisions = ref<Map<string, FieldDecision>>(new Map())
 const editedValues = ref<Map<string, string>>(new Map())
 const bodyViewMode = ref<'diff' | 'view' | 'edit'>('diff')
@@ -46,7 +83,7 @@ watch(() => state.value.reviewingProposalId, async (id) => {
   imageDecision.value = 'accepted'
   for (const c of changes.value) {
     decisions.value.set(c.field, { field: c.field, decision: 'accepted' })
-    editedValues.value.set(c.field, String(c.new ?? ''))
+    editedValues.value.set(c.field, display(c.new))
   }
 }, { immediate: true })
 
@@ -86,21 +123,31 @@ const entityColor = useEntityColor(computed(() => proposal.value?.entityType ?? 
 
 async function apply() {
   if (!proposal.value) return
+  applyError.value = ''
   const resolvedDecisions: FieldDecision[] = []
 
   for (const c of changes.value) {
     const d = decisions.value.get(c.field)!
     const edited = editedValues.value.get(c.field)
-    const finalValue = d.decision === 'accepted' && edited !== String(c.new ?? '')
-      ? edited
-      : undefined
+    const changed = d.decision === 'accepted' && edited !== undefined && edited !== display(c.new)
+    let finalValue: unknown
+    try { finalValue = changed ? parseEdited(c.new, edited!) : undefined } catch (error) {
+      applyError.value = `${c.field} ${(error as Error).message}.`
+      return
+    }
     resolvedDecisions.push({ ...d, finalValue })
   }
 
-  await api.put(`/api/ai/proposals/${proposal.value.id}`, {
-    decisions: resolvedDecisions,
-    acceptImage: attachImage.value ? imageDecision.value === 'accepted' : undefined,
-  })
+  try {
+    await api.put(`/api/ai/proposals/${proposal.value.id}`, {
+      decisions: resolvedDecisions,
+      acceptImage: attachImage.value ? imageDecision.value === 'accepted' : undefined,
+    })
+  } catch (error) {
+    // e.g. the vault rejects an edited stat block: keep the review open so it can be fixed
+    applyError.value = error instanceof Error ? error.message : 'Could not apply the proposal.'
+    return
+  }
   await refreshNuxtData(`proposal-${proposal.value.id}`)
   notifyDataChanged()
   closeProposalReview()
@@ -128,58 +175,67 @@ function onFieldInput(field: string, event: Event) {
       <button class="overlay-back" @click="closeProposalReview">
         <ArrowLeft :size="14" /> Back to chat
       </button>
-      <div class="overlay-center">
-        <span class="overlay-badge" :style="{ color: entityColor.color, background: entityColor.bg }">
-          {{ proposal.entityType }}
-        </span>
-        <span class="overlay-entity">{{ entityName }}</span>
-      </div>
+      <span class="ui-label ui-label-accent overlay-what">
+        Quill proposal<template v-if="!currentData"> · new {{ proposal.entityType }}</template><template v-if="proposal.status !== 'pending'"> · {{ proposal.status }}</template>
+      </span>
       <div class="overlay-actions">
-        <button class="btn-reject-all" @click="rejectAll">Reject All</button>
-        <button class="btn-apply" @click="apply">
-          Apply {{ acceptedCount }} of {{ totalItems }} Changes
+        <button class="ui-text-btn danger" @click="rejectAll">Reject all</button>
+        <button class="ui-btn-outline" @click="apply">
+          <Check :size="13" /> Apply {{ acceptedCount }} of {{ totalItems }} changes
         </button>
       </div>
       <div class="topbar-divider" />
     </div>
+    <p v-if="applyError" class="ui-error apply-error" role="alert">{{ applyError }}</p>
 
     <!-- SCROLLABLE CONTENT -->
     <div class="overlay-scroll">
       <div class="overlay-column">
+        <EntityBanner :entity-type="proposal.entityType" :slug="proposal.slug" :data="bannerData" readonly />
 
         <!-- REASONING -->
         <div v-if="proposal.reasoning" class="overlay-reasoning">
-          <div class="section-label">Quill's Reasoning</div>
+          <div class="ui-label ui-label-accent section-label">Quill's reasoning</div>
           <div class="reasoning-text">{{ proposal.reasoning }}</div>
         </div>
         <div class="section-divider" />
 
         <!-- FRONTMATTER CHANGES -->
-        <div class="section-label">Frontmatter Changes</div>
+        <div class="ui-label ui-label-accent section-label">Field changes</div>
 
         <div v-for="c in fieldChanges" :key="c.field" class="field-row">
           <div class="field-row-header">
             <span class="field-name">{{ c.field }}</span>
             <div class="field-actions">
               <button
-                class="field-btn accept"
+                class="ui-pill field-btn accept"
                 :class="{ active: decisions.get(c.field)?.decision === 'accepted' }"
+                :aria-pressed="decisions.get(c.field)?.decision === 'accepted'"
                 @click="toggleDecision(c.field, 'accepted')"
-              ><Check :size="12" /></button>
+              ><Check :size="11" /> Accept</button>
               <button
-                class="field-btn reject"
+                class="ui-pill field-btn reject"
                 :class="{ active: decisions.get(c.field)?.decision === 'rejected' }"
+                :aria-pressed="decisions.get(c.field)?.decision === 'rejected'"
                 @click="toggleDecision(c.field, 'rejected')"
-              ><X :size="12" /></button>
+              ><X :size="11" /> Reject</button>
             </div>
           </div>
-          <div v-if="c.old" class="field-old">{{ c.old }}</div>
-          <div v-else class="field-old empty">(empty)</div>
+          <div v-if="c.old === null || c.old === undefined || c.old === ''" class="field-old empty">(empty)</div>
+          <div v-else-if="featureLines(c.field, c.old)" class="field-old">{{ featureLines(c.field, c.old)!.map(f => f.name).join(', ') }}</div>
+          <div v-else class="field-old">{{ display(c.old) }}</div>
+          <div v-if="previewFeatures(c)" class="feature-preview">
+            <div v-for="f in previewFeatures(c)" :key="f.name" class="feature-preview-item">
+              <strong>{{ f.name }}</strong>
+              <FeatureLines :lines="f.lines" />
+            </div>
+          </div>
           <textarea
             :value="editedValues.get(c.field)"
             class="field-new"
-            :class="{ rejected: decisions.get(c.field)?.decision === 'rejected' }"
-            rows="2"
+            :class="{ rejected: decisions.get(c.field)?.decision === 'rejected', json: structured(c.new) }"
+            :rows="structured(c.new) ? 10 : 2"
+            :aria-label="`${c.field} (proposed)`"
             @input="onFieldInput(c.field, $event)"
           />
           <div class="field-edit-hint">
@@ -193,15 +249,17 @@ function onFieldInput(field: string, event: Event) {
             <span class="field-name">Attach image</span>
             <div class="field-actions">
               <button
-                class="field-btn accept"
+                class="ui-pill field-btn accept"
                 :class="{ active: imageDecision === 'accepted' }"
+                :aria-pressed="imageDecision === 'accepted'"
                 @click="imageDecision = 'accepted'"
-              ><Check :size="12" /></button>
+              ><Check :size="11" /> Accept</button>
               <button
-                class="field-btn reject"
+                class="ui-pill field-btn reject"
                 :class="{ active: imageDecision === 'rejected' }"
+                :aria-pressed="imageDecision === 'rejected'"
                 @click="imageDecision = 'rejected'"
-              ><X :size="12" /></button>
+              ><X :size="11" /> Reject</button>
             </div>
           </div>
           <div class="image-change" :class="{ rejected: imageDecision === 'rejected' }">
@@ -219,7 +277,7 @@ function onFieldInput(field: string, event: Event) {
         <div class="section-divider" />
 
         <div class="body-header">
-          <span class="section-label" style="margin-bottom: 0;">Body Content</span>
+          <span class="ui-label ui-label-accent">Body text</span>
           <div v-if="bodyChange" class="body-header-actions">
             <div class="body-toggle">
               <button
@@ -241,15 +299,17 @@ function onFieldInput(field: string, event: Event) {
             <div class="toggle-separator" />
             <div class="field-actions">
               <button
-                class="field-btn accept"
+                class="ui-pill field-btn accept"
                 :class="{ active: decisions.get('body')?.decision === 'accepted' }"
+                :aria-pressed="decisions.get('body')?.decision === 'accepted'"
                 @click="toggleDecision('body', 'accepted')"
-              ><Check :size="12" /></button>
+              ><Check :size="11" /> Accept</button>
               <button
-                class="field-btn reject"
+                class="ui-pill field-btn reject"
                 :class="{ active: decisions.get('body')?.decision === 'rejected' }"
+                :aria-pressed="decisions.get('body')?.decision === 'rejected'"
                 @click="toggleDecision('body', 'rejected')"
-              ><X :size="12" /></button>
+              ><X :size="11" /> Reject</button>
             </div>
           </div>
         </div>
@@ -300,6 +360,10 @@ function onFieldInput(field: string, event: Event) {
 </template>
 
 <style scoped>
+.apply-error { margin: 0; padding: 8px 24px; }
+.feature-preview { display: flex; flex-direction: column; gap: 10px; margin: 6px 0 8px; font-size: 13px; }
+.feature-preview-item strong { display: block; font-family: var(--font-display); font-weight: 400; font-size: 15px; color: var(--text-primary); margin-bottom: 2px; }
+.field-new.json { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
 .overlay {
   position: fixed; inset: 0; z-index: 100;
   background: var(--bg-primary); display: flex; flex-direction: column;
@@ -319,34 +383,11 @@ function onFieldInput(field: string, event: Event) {
   transition: color var(--transition-fast);
 }
 .overlay-back:hover { color: var(--accent); }
-.overlay-center {
-  flex: 1; display: flex; align-items: center; justify-content: center; gap: 10px;
-}
-.overlay-badge {
-  font-size: 9px; font-weight: 600; text-transform: uppercase;
-  letter-spacing: 0.5px; padding: 2px 8px; border-radius: 4px;
-}
-.overlay-entity {
-  font-family: var(--font-display);
-  font-size: 16px; color: var(--text-primary);
-}
 .overlay-actions { display: flex; gap: 12px; align-items: center; }
-.btn-reject-all {
-  background: none; border: none;
-  color: var(--text-muted); font-size: 11px; cursor: pointer;
-  transition: color var(--transition-fast);
-}
-.btn-reject-all:hover { color: var(--red); }
-.btn-apply {
-  background: var(--accent); color: var(--bg-primary); border: none;
-  border-radius: 6px; padding: 7px 18px; font-size: 11px; font-weight: 600; cursor: pointer;
-  transition: background var(--transition-fast);
-}
-.btn-apply:hover { background: var(--accent-hover); }
 .topbar-divider {
   position: absolute; bottom: 0; left: 10%; right: 10%;
   height: 1px;
-  background: linear-gradient(90deg, transparent, rgba(208, 152, 92, 0.35), transparent);
+  background: linear-gradient(90deg, transparent, var(--accent-line-strong), transparent);
 }
 
 /* Scrollable content */
@@ -354,26 +395,23 @@ function onFieldInput(field: string, event: Event) {
   flex: 1; overflow-y: auto; display: flex; justify-content: center;
 }
 .overlay-column {
-  width: 100%; padding: 24px 64px;
+  --pad-x: 64px; --pad-y: 24px; /* EntityBanner bleeds to these edges */
+  width: 100%; padding: var(--pad-y) var(--pad-x);
 }
+.overlay-what { flex: 1; text-align: center; }
 
 /* Section labels and dividers */
-.section-label {
-  font-family: var(--font-display);
-  font-size: 9px; text-transform: uppercase;
-  letter-spacing: 1.5px; color: var(--accent);
-  margin-bottom: 14px;
-}
+.section-label { display: block; margin-bottom: 14px; } /* text style from .ui-label */
 .section-divider {
   height: 1px; margin: 24px 0;
-  background: linear-gradient(90deg, transparent, rgba(208, 152, 92, 0.2), transparent);
+  background: linear-gradient(90deg, transparent, var(--accent-line), transparent);
 }
 
 /* Reasoning */
 .overlay-reasoning { margin-bottom: 0; }
 .reasoning-text {
-  font-size: 12px; color: var(--text-secondary);
-  font-style: italic; line-height: 1.7;
+  padding-left: 14px; border-left: 1px solid var(--accent-line);
+  font-family: var(--font-display); font-size: 16px; font-style: italic; line-height: 1.7; color: var(--text-secondary);
 }
 
 /* Frontmatter fields */
@@ -386,22 +424,13 @@ function onFieldInput(field: string, event: Event) {
 }
 .field-name {
   font-family: var(--font-display);
-  font-size: 12px; color: var(--text-primary);
+  font-size: 16px; color: var(--text-primary);
 }
-.field-actions { display: flex; gap: 3px; }
-.field-btn {
-  width: 22px; height: 22px; border-radius: 5px;
-  border: 1px solid var(--border); background: none;
-  display: flex; align-items: center; justify-content: center;
-  cursor: pointer; color: var(--text-muted);
-  transition: all 0.15s;
-}
-.field-btn.accept:hover, .field-btn.accept.active {
-  color: var(--green); border-color: var(--green); background: var(--green-bg);
-}
-.field-btn.reject:hover, .field-btn.reject.active {
-  color: var(--red); border-color: var(--red); background: var(--red-bg);
-}
+.field-actions { display: flex; gap: 6px; }
+/* pill shape from .ui-pill (assets/css/ui.css); only the decision colours live here */
+.field-btn { font-size: 11px; padding: 2px 10px; }
+.field-btn.accept.active, .field-btn.accept:hover { color: var(--green); border-color: color-mix(in srgb, var(--green) 55%, transparent); }
+.field-btn.reject.active, .field-btn.reject:hover { color: var(--red); border-color: color-mix(in srgb, var(--red) 55%, transparent); }
 .field-old {
   font-size: 12px; color: var(--red); text-decoration: line-through; opacity: 0.6;
   margin-bottom: 4px; padding: 4px 10px;

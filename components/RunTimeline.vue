@@ -19,6 +19,7 @@ const emit = defineEmits<{
 }>()
 
 const noteInput = ref('')
+const inputRef = ref<HTMLInputElement | null>(null)
 const noteKind = ref<QuickNoteKind>('note')
 const followUp = ref(false)
 const pickerVisible = ref(false)
@@ -89,12 +90,26 @@ function submitNote() {
     content,
     noteKind: noteKind.value,
     followUp: followUp.value,
-    entities: linkedEntities.value.map(({ entityType, entitySlug }) => ({ entityType, entitySlug })),
+    entities: linkedEntities.value
+      .filter(e => content.includes(`@${e.name}`))
+      .map(({ entityType, entitySlug }) => ({ entityType, entitySlug })),
   })
   noteInput.value = ''
   noteKind.value = 'note'
   followUp.value = false
   linkedEntities.value = []
+}
+
+let insertAt = 0
+
+function openPicker(at?: number) {
+  insertAt = at ?? inputRef.value?.selectionStart ?? noteInput.value.length
+  pickerVisible.value = true
+}
+
+function closePicker() {
+  pickerVisible.value = false
+  nextTick(() => inputRef.value?.focus())
 }
 
 function handleKeydown(event: KeyboardEvent) {
@@ -103,15 +118,22 @@ function handleKeydown(event: KeyboardEvent) {
     submitNote()
   } else if (event.key === '@') {
     event.preventDefault()
-    pickerVisible.value = true
+    openPicker()
   }
 }
 
 function selectEntity(entity: { entityType: string; entitySlug: string; name: string }) {
+  const text = `@${entity.name} `
+  noteInput.value = noteInput.value.slice(0, insertAt) + text + noteInput.value.slice(insertAt)
   if (!linkedEntities.value.some(e => e.entityType === entity.entityType && e.entitySlug === entity.entitySlug)) {
     linkedEntities.value.push(entity)
   }
   pickerVisible.value = false
+  nextTick(() => {
+    const el = inputRef.value
+    el?.focus()
+    el?.setSelectionRange(insertAt + text.length, insertAt + text.length)
+  })
 }
 
 function eventFollowUp(event: TimelineEvent): FollowUp | undefined {
@@ -149,7 +171,7 @@ onMounted(() => {
         <span class="event-time">{{ formatTime(event.createdAt) }}</span>
         <component :is="getStyle(event.eventType).icon" :size="13" class="event-icon" />
         <span class="event-content">
-          <span v-if="event.noteKind && event.noteKind !== 'note'" class="kind-label">{{ event.noteKind }}</span>
+          <span v-if="event.noteKind && event.noteKind !== 'note'" class="kind-label ui-label ui-label-accent">{{ event.noteKind }}</span>
           <button v-if="attackId(event) !== null" class="attack-link" @click="emit('inspect-attack', attackId(event)!)">{{ event.content }}<span>View attack</span></button>
           <button v-else-if="actionId(event) !== null" class="attack-link" @click="emit('inspect-action', actionId(event)!)">{{ event.content }}<span>View action</span></button>
           <template v-else>{{ event.content }}</template>
@@ -161,8 +183,8 @@ onMounted(() => {
           title="Resolve follow-up"
           @click="emit('resolve-follow-up', event.followUpId!)"
         ><Check :size="11" /></button>
-        <span v-else-if="event.followUpId" class="follow-up-state">{{ eventFollowUp(event)?.status ?? 'flagged' }}</span>
-        <button class="event-delete" @click="requestDelete(event.id)"><Trash2 :size="11" /></button>
+        <span v-else-if="event.followUpId" class="follow-up-state ui-label">{{ eventFollowUp(event)?.status ?? 'flagged' }}</span>
+        <button class="event-delete" title="Delete entry" @click="requestDelete(event.id)"><Trash2 :size="11" /></button>
       </div>
       <div ref="timelineEnd" />
     </div>
@@ -170,54 +192,55 @@ onMounted(() => {
     <!-- Delete confirmation -->
     <Teleport to="body">
       <Transition name="fade">
-        <div v-if="confirmingDelete !== null" class="confirm-overlay" @click.self="cancelDelete">
-          <div class="confirm-dialog">
-            <p class="confirm-msg">Delete this timeline entry?</p>
-            <div class="confirm-actions">
-              <button class="confirm-yes" @click="confirmDelete">Delete</button>
-              <button class="confirm-no" @click="cancelDelete">Cancel</button>
-            </div>
+        <div v-if="confirmingDelete !== null" class="ui-dialog-backdrop" @click.self="cancelDelete">
+          <div class="ui-dialog narrow" role="alertdialog" aria-modal="true" aria-labelledby="delete-event-title">
+            <h3 id="delete-event-title" class="ui-dialog-title">Delete this timeline entry?</h3>
+            <footer class="ui-dialog-foot">
+              <button class="confirm-no ui-text-btn" @click="cancelDelete">Cancel</button>
+              <button class="confirm-yes ui-btn-outline" @click="confirmDelete">Delete</button>
+            </footer>
           </div>
         </div>
       </Transition>
     </Teleport>
 
     <div class="capture-dock">
-      <div class="capture-meta">
-        <select v-model="noteKind" class="kind-select" aria-label="Note type">
-          <option v-for="kind in QUICK_NOTE_KINDS" :key="kind" :value="kind">{{ kind }}</option>
-        </select>
-        <button class="follow-toggle" :class="{ active: followUp }" @click="followUp = !followUp">
-          <Flag :size="11" /> Follow up
-        </button>
-      </div>
-      <div v-if="linkedEntities.length" class="capture-entities">
+      <div class="capture-meta ui-pills" role="radiogroup" aria-label="Note type">
         <button
-          v-for="entity in linkedEntities"
-          :key="`${entity.entityType}-${entity.entitySlug}`"
-          class="capture-entity"
-          @click="linkedEntities = linkedEntities.filter(e => e !== entity)"
-        >@{{ entity.name }} ×</button>
+          v-for="kind in QUICK_NOTE_KINDS"
+          :key="kind"
+          type="button"
+          class="kind-pill ui-pill"
+          role="radio"
+          :aria-checked="noteKind === kind"
+          :class="{ active: noteKind === kind }"
+          @click="noteKind = kind"
+        >{{ kind }}</button>
       </div>
       <div class="timeline-input">
-        <button class="capture-toggle" :class="{ active: pickerVisible }" title="Search and link an entity" @click="pickerVisible = true">
-          <Search :size="13" :stroke-width="2.25" aria-hidden="true" />
-          <span>Link entity</span>
-        </button>
         <input
+          ref="inputRef"
           v-model="noteInput"
-          class="note-input"
+          class="note-input ui-underline-input"
           placeholder="Capture what changed…  @ links an entity"
           @keydown="handleKeydown"
         />
-        <button class="note-submit" :disabled="!noteInput.trim()" @click="submitNote">Add</button>
+        <button class="note-submit ui-btn-outline" :disabled="!noteInput.trim()" @click="submitNote">Add</button>
+      </div>
+      <div class="capture-actions">
+        <button type="button" class="capture-toggle ui-text-btn" :class="{ active: pickerVisible }" title="Search and link an entity" @click="openPicker()">
+          <Search :size="14" aria-hidden="true" /> Link entity
+        </button>
+        <button type="button" class="follow-toggle ui-text-btn" :class="{ active: followUp }" :aria-pressed="followUp" @click="followUp = !followUp">
+          <Flag :size="14" /> Follow up
+        </button>
       </div>
     </div>
 
     <EntityPickerPopover
       :visible="pickerVisible"
       @select="selectEntity"
-      @close="pickerVisible = false"
+      @close="closePicker"
     />
   </div>
 </template>
@@ -230,126 +253,63 @@ onMounted(() => {
 }
 .timeline-container.is-collapsed { height: auto; display: grid; grid-template-columns: 150px minmax(0, 1fr); }
 .timeline-container.is-collapsed .timeline-header { align-self: center; padding: 12px 16px; }
-.timeline-container.is-collapsed .capture-dock { border-top: none; }
+.timeline-container.is-collapsed .capture-dock {
+  padding: 12px 16px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  position: relative;
+}
 .timeline-container.is-collapsed .timeline-header::after { display: none; }
-.timeline-toggle { margin-left: auto; font-family: var(--font-body); font-size: 11px; color: var(--text-secondary); }
+.timeline-toggle { margin-left: auto; font-family: var(--font-body); font-size: 12px; color: var(--text-secondary); }
 .attack-link { padding: 0; border: none; background: none; text-align: left; color: var(--text-primary); font: inherit; line-height: 1.5; }
-.attack-link > span { display: block; font-size: 11px; color: var(--accent); margin-top: 3px; }
+.attack-link > span { display: block; font-size: 12px; color: var(--accent); margin-top: 3px; }
 .event-attack .event-icon { color: var(--accent); }
 @media (max-width: 750px) { .timeline-container.is-collapsed { grid-template-columns: minmax(0, 1fr); } }
 
 .timeline-header {
-  width: 100%;
-  text-align: left;
-  background: none;
-  border: none;
-  border-radius: 0;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 14px 16px;
-  font-family: var(--font-display);
-  font-size: 14px;
-  color: var(--accent);
-  position: relative;
+  width: 100%; text-align: left; background: none; border: none; border-radius: 0;
+  display: flex; align-items: center; gap: 8px; padding: 14px 16px;
+  font-family: var(--font-display); font-size: 16px; color: var(--accent); position: relative;
 }
 .timeline-header::after {
-  content: '';
-  position: absolute;
-  bottom: 0;
-  left: 16px;
-  right: 16px;
-  height: 1px;
-  background: linear-gradient(90deg, rgba(208, 152, 92, 0.35), transparent 80%);
+  content: ''; position: absolute; bottom: 0; left: 16px; right: 16px; height: 1px;
+  background: linear-gradient(90deg, var(--accent-line-strong), transparent 80%);
 }
-.event-count { font-size: 11px; color: var(--text-muted); font-family: var(--font-body); }
+.event-count { font-size: 12px; color: var(--text-muted); font-family: var(--font-body); }
 
-.timeline-list {
-  flex: 1;
-  overflow-y: auto;
-  padding: 8px 0;
-}
-
-.timeline-empty {
-  padding: 24px 16px;
-  color: var(--text-muted);
-  font-size: 12px;
-  font-style: italic;
-  text-align: center;
-}
+.timeline-list { flex: 1; overflow-y: auto; padding: 8px 0; }
+.timeline-empty { padding: 24px 16px; color: var(--text-muted); font-size: 13px; font-style: italic; text-align: center; }
 
 .timeline-event {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
-  padding: 6px 16px;
-  font-size: 12px;
-  line-height: 1.5;
-  transition: background var(--transition-fast);
+  display: flex; align-items: flex-start; gap: 10px; padding: 8px 16px;
+  font-size: 13px; line-height: 1.5; transition: background var(--transition-fast);
 }
-.timeline-event:hover { background: rgba(208, 152, 92, 0.04); }
-
-.event-time {
-  color: var(--text-muted);
-  font-size: 10px;
-  min-width: 42px;
-  padding-top: 2px;
-  flex-shrink: 0;
-}
-
-.event-icon { flex-shrink: 0; margin-top: 1px; }
+.timeline-event:hover { background: linear-gradient(90deg, var(--accent-bg), transparent); }
+.event-time { color: var(--text-muted); font-size: 11px; min-width: 52px; padding-top: 2px; flex-shrink: 0; font-variant-numeric: tabular-nums; }
+.event-icon { flex-shrink: 0; margin-top: 2px; }
 .event-content { color: var(--text-secondary); flex: 1; }
-.kind-label {
-  color: var(--accent);
-  font-size: 8px;
-  text-transform: uppercase;
-  letter-spacing: 0.7px;
-  margin-right: 5px;
-}
-.scene-context {
-  display: block;
-  color: var(--text-muted);
-  font-size: 9px;
-  font-style: normal;
-}
-.timeline-event.has-follow-up { box-shadow: inset 2px 0 rgba(208, 152, 92, 0.65); }
+.kind-label { color: var(--accent); font-size: 11px; text-transform: uppercase; letter-spacing: 1.2px; margin-right: 6px; }
+.scene-context { display: block; color: var(--text-muted); font-size: 11px; font-style: normal; }
+.timeline-event.has-follow-up { box-shadow: inset 2px 0 var(--accent); }
 .follow-up-flag { color: var(--accent); flex-shrink: 0; margin-top: 2px; }
-.follow-up-state {
-  color: var(--green);
-  font-size: 8px;
-  text-transform: uppercase;
-  letter-spacing: .6px;
-}
+.follow-up-state { color: var(--green); font-size: 11px; text-transform: uppercase; letter-spacing: 1.2px; }
 .follow-up-resolve {
-  border: 1px solid rgba(80, 138, 112, 0.35);
-  background: none;
-  color: var(--green);
-  border-radius: 50%;
-  width: 18px;
-  height: 18px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
+  width: 20px; height: 20px; padding: 0; flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center;
+  border: 1px solid color-mix(in srgb, var(--green) 40%, transparent); border-radius: 50%; background: none; color: var(--green); cursor: pointer;
 }
 
 .event-scene-active .event-icon, .event-scene-active .event-content { color: var(--accent); }
-.event-scene-closed .event-icon { color: var(--text-muted); }
-.event-scene-closed .event-content { color: var(--text-muted); }
-.event-entity .event-content { color: var(--text-primary); }
-.event-beat .event-content { color: var(--text-primary); }
+.event-scene-closed .event-icon, .event-scene-closed .event-content { color: var(--text-muted); }
+.event-entity .event-content, .event-beat .event-content { color: var(--text-primary); }
 .event-note .event-content { color: var(--text-secondary); font-style: italic; }
 .event-combat-start .event-icon, .event-combat-start .event-content { color: var(--red); }
 .event-combat-end .event-icon, .event-combat-end .event-content { color: var(--green); }
-.event-combat-down .event-icon { color: var(--red); }
+.event-combat-down .event-icon, .event-fear .event-icon { color: var(--red); }
 .event-mechanical .event-icon { color: var(--blue); }
-.event-fear .event-icon { color: var(--red); }
 .event-countdown .event-icon { color: var(--purple); }
 
-.capture-dock {
-  padding: 8px 12px 10px;
-  position: relative;
-}
+.capture-dock { padding: 12px 16px 14px; display: flex; flex-direction: column; gap: 10px; position: relative; }
 .capture-dock::before {
   content: '';
   position: absolute;
@@ -357,76 +317,15 @@ onMounted(() => {
   left: 16px;
   right: 16px;
   height: 1px;
-  background: linear-gradient(90deg, rgba(208, 152, 92, 0.35), transparent 80%);
+  background: linear-gradient(90deg, var(--accent-line-strong), transparent 80%);
 }
-.capture-meta { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-bottom: 6px; }
-.kind-select {
-  width: auto; min-width: 90px; padding: 3px 24px 3px 7px;
-  border-color: var(--accent-border); background: var(--accent-bg);
-  color: var(--accent); font-size: 9px; text-transform: capitalize;
-}
-.follow-toggle {
-  display: inline-flex; align-items: center; gap: 4px; padding: 3px 6px;
-  border: 1px solid transparent; background: none; color: var(--text-muted); font-size: 9px;
-}
-.follow-toggle:hover, .follow-toggle.active {
-  color: var(--accent); border-color: var(--accent-border); background: var(--accent-bg);
-}
-.capture-entities { display: flex; flex-wrap: wrap; gap: 4px; padding-bottom: 5px; }
-.capture-entity {
-  border: none;
-  background: var(--bg-tertiary);
-  color: var(--text-secondary);
-  border-radius: 999px;
-  padding: 2px 6px;
-  font-size: 9px;
-  cursor: pointer;
-}
-.timeline-input {
-  display: flex;
-  gap: 5px;
-}
-
-.note-input {
-  flex: 1;
-  background: var(--bg-tertiary);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  color: var(--text-primary);
-  font-size: 12px;
-  padding: 6px 10px;
-  font-family: inherit;
-  outline: none;
-}
-.note-input:focus { border-color: var(--accent); }
-.capture-toggle {
-  min-width: 82px;
-  padding: 0 8px;
-  gap: 5px;
-  border: 1px solid var(--border);
-  background: var(--bg-tertiary);
-  color: var(--text-secondary);
-  border-radius: var(--radius-sm);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-}
-.capture-toggle span { font-size: 9px; white-space: nowrap; }
-.capture-toggle :deep(svg) { display: block; flex-shrink: 0; }
-.capture-toggle:hover, .capture-toggle.active { color: var(--accent); border-color: var(--accent); }
-
-.note-submit {
-  background: none;
-  border: none;
-  color: var(--text-muted);
-  font-size: 11px;
-  padding: 6px 10px;
-  cursor: pointer;
-  transition: color var(--transition-fast);
-}
-.note-submit:disabled { opacity: 0.4; cursor: default; }
-.note-submit:not(:disabled):hover { color: var(--accent); }
+.capture-meta { gap: 6px; }
+.kind-pill { text-transform: capitalize; }
+.timeline-input { display: flex; align-items: flex-end; gap: 10px; }
+.note-input { flex: 1; min-width: 0; }
+.note-submit { flex-shrink: 0; }
+.capture-actions { display: flex; align-items: center; gap: 18px; }
+.capture-toggle.active, .follow-toggle.active { color: var(--accent); }
 
 .event-delete {
   background: none;
@@ -435,57 +334,15 @@ onMounted(() => {
   cursor: pointer;
   padding: 2px;
   flex-shrink: 0;
+  display: inline-flex;
   opacity: 0;
   transition: opacity var(--transition-fast), color var(--transition-fast);
 }
 .timeline-event:hover .event-delete { opacity: 1; }
 .event-delete:hover { color: var(--red); }
 
-.confirm-overlay {
-  position: fixed;
-  inset: 0;
-  background: rgba(0, 0, 0, 0.5);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  z-index: 1000;
-}
-.confirm-dialog {
-  background: var(--bg-secondary);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  padding: 20px;
-  min-width: 240px;
-  text-align: center;
-}
-.confirm-msg {
-  font-size: 13px;
-  color: var(--text-primary);
-  margin: 0 0 16px;
-}
-.confirm-actions {
-  display: flex;
-  justify-content: center;
-  gap: 10px;
-}
-.confirm-yes {
-  background: none;
-  border: none;
-  color: var(--red);
-  font-size: 12px;
-  padding: 6px 14px;
-  cursor: pointer;
-  transition: opacity var(--transition-fast);
-}
-.confirm-yes:hover { opacity: 0.7; }
-.confirm-no {
-  background: none;
-  border: none;
-  color: var(--text-muted);
-  font-size: 12px;
-  padding: 6px 14px;
-  cursor: pointer;
-}
+.confirm-yes { color: var(--red); border-color: color-mix(in srgb, var(--red) 45%, transparent); }
+.confirm-yes:hover:not(:disabled) { color: var(--red); background: var(--red-bg); border-color: color-mix(in srgb, var(--red) 45%, transparent); }
 
 .fade-enter-active, .fade-leave-active { transition: opacity 0.1s; }
 .fade-enter-from, .fade-leave-to { opacity: 0; }

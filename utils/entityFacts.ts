@@ -41,7 +41,7 @@ export function detailFacts(type: string, data: Record<string, unknown>, skip: I
 
 export const TYPE_LABELS: Record<string, string> = {
   npc: 'NPC', location: 'Location', faction: 'Faction', item: 'Item', lore: 'Lore',
-  scene: 'Scene', pc: 'PC', adversary: 'Adversary', environment: 'Environment',
+  scene: 'Scene', pc: 'PC', adversary: 'Adversary', environment: 'Environment', gmnote: 'GM note',
 }
 
 export const SUBTITLE_FIELDS: Record<string, string[]> = {

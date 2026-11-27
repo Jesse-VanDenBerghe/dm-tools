@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ChevronRight } from '@lucide/vue'
+import { Check } from '@lucide/vue'
 
 const props = defineProps<{
   currentStep: string
@@ -16,46 +16,33 @@ const labels: Record<string, string> = {
   followups: 'Follow-ups',
   summary: 'Summary',
   threads: 'Threads',
+  scenes: 'Scenes',
   world: 'World',
 }
 </script>
 
 <template>
-  <div class="step-nav">
-    <template v-for="(s, i) in steps" :key="s">
-      <button
-        class="step-btn"
-        :class="{ active: s === currentStep, done: completedSteps.includes(s) }"
-        @click="emit('navigate', s)"
-      >
-        {{ labels[s] ?? s }}
-      </button>
-      <ChevronRight v-if="i < steps.length - 1" :size="10" class="step-chevron" />
-    </template>
-  </div>
+  <nav class="step-nav ui-pills" aria-label="Recap steps">
+    <button
+      v-for="(s, i) in steps"
+      :key="s"
+      type="button"
+      class="ui-pill step-btn"
+      :class="{ active: s === currentStep, done: completedSteps.includes(s) }"
+      :aria-current="s === currentStep ? 'step' : undefined"
+      @click="emit('navigate', s)"
+    >
+      <Check v-if="completedSteps.includes(s)" :size="11" />
+      <span v-else class="step-num">{{ i + 1 }}</span>
+      {{ labels[s] ?? s }}
+    </button>
+  </nav>
 </template>
 
 <style scoped>
-.step-nav {
-  display: flex;
-  align-items: center;
-  gap: 3px;
-  justify-content: center;
-  padding: 8px 12px;
-  border-bottom: 1px solid rgba(208, 152, 92, 0.15);
-}
-.step-btn {
-  font-size: 10px;
-  padding: 3px 10px;
-  border-radius: 12px;
-  background: none;
-  border: none;
-  color: var(--text-muted);
-  cursor: pointer;
-  transition: all var(--transition-fast);
-}
-.step-btn:hover { color: var(--text-secondary); }
-.step-btn.active { background: rgba(208, 152, 92, 0.15); color: var(--accent); font-weight: 600; }
-.step-btn.done { color: var(--green); }
-.step-chevron { color: var(--text-muted); flex-shrink: 0; }
+/* pills come from .ui-pill in assets/css/ui.css */
+.step-nav { margin-top: 18px; }
+.step-num { font-size: 10px; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.step-btn.done:not(.active) { color: var(--green); }
+.step-btn.active .step-num { color: var(--accent); }
 </style>

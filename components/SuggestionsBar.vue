@@ -14,36 +14,32 @@ const totalCount = computed(() => props.fromThreadsCount + props.fromPreviousCou
     <div class="bar-left">
       <Sparkles :size="14" class="bar-icon" />
       <span class="bar-label">Scene suggestions available</span>
-      <span v-if="fromThreadsCount > 0" class="bar-chip thread-chip">{{ fromThreadsCount }} from threads</span>
-      <span v-if="fromPreviousCount > 0" class="bar-chip prev-chip">{{ fromPreviousCount }} carryover</span>
+      <span v-if="fromThreadsCount > 0" class="bar-chip thread-chip ui-chip">{{ fromThreadsCount }} from threads</span>
+      <span v-if="fromPreviousCount > 0" class="bar-chip prev-chip ui-chip">{{ fromPreviousCount }} carryover</span>
     </div>
   </div>
 </template>
 
 <style scoped>
 .suggestions-bar {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 12px;
-  background: var(--accent-bg);
-  border: 1px solid var(--accent-border);
-  border-radius: var(--radius-md);
-  padding: 10px 14px;
+  padding: 10px 8px;
+}
+.suggestions-bar::after {
+  content: ''; position: absolute; bottom: 0; left: 0; right: 0; height: 1px; pointer-events: none;
+  background: linear-gradient(90deg, var(--accent-line), transparent 80%);
 }
 
 .bar-left {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
   flex-wrap: wrap;
 }
 .bar-icon { color: var(--accent); flex-shrink: 0; }
 .bar-label { font-size: 13px; color: var(--text-secondary); }
-
-.bar-chip {
-  font-size: 10px;
-  color: var(--text-muted);
-}
-.thread-chip { color: var(--purple); }
-.prev-chip { color: var(--text-muted); }
+.thread-chip { color: var(--purple); border-color: rgba(144, 128, 184, 0.35); }
 </style>

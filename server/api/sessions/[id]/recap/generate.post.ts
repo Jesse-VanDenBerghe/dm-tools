@@ -1,13 +1,13 @@
 import type { Database } from '~/server/utils/db'
 import { runOneShot, extractJson } from '~/server/utils/aiGenerate'
-import { formatTimelineForAi, extractSceneSlugs } from '~/server/utils/recapUtils'
+import { formatTimelineForAi, extractSceneSlugs, LINKED_ENTITIES_HINT } from '~/server/utils/recapUtils'
 
 export default defineEventHandler(async (event) => {
   const db = event.context.db as Database
   const id = Number(getRouterParam(event, 'id'))
 
   const timelineEvents = db.getTimelineEvents(id)
-  const formattedTimeline = formatTimelineForAi(timelineEvents)
+  const formattedTimeline = formatTimelineForAi(db, timelineEvents)
 
   const sceneSlugs = extractSceneSlugs(timelineEvents)
 
@@ -20,11 +20,15 @@ export default defineEventHandler(async (event) => {
 Here is the session timeline (events are grouped by scene, with timestamps):
 ${formattedTimeline}${sceneBlock}
 
+${LINKED_ENTITIES_HINT}
+
 Please write two things:
 
 1. A PLAYER RECAP: A 2-4 paragraph prose summary written in second-person ("You...") or third-person past tense, suitable for sharing with players before the next session. It should capture the major story beats, key decisions, important NPCs encountered, and where things stand at the end. Keep it engaging and narrative -- not a bullet list. Use the scene descriptions to enrich the narrative with setting details, atmosphere, and context that the timeline alone doesn't capture.
 
 2. A STATE SNAPSHOT: A concise DM-facing summary of current world state after this session. Use bullet points. Include: key NPC relationship changes, locations visited/changed, items found or lost, plot threads advanced or opened, and any world state changes. This feeds into the next prep session.
+
+Write story only, in both parts: no HP, Stress, Fear, Hope, dice, rolls, rounds or other game mechanics, even where the scene notes mention them. Say what happened ("Khari's blow felled Kolbeinn"), not how it was resolved.
 
 Respond with ONLY a JSON object (no explanation, no markdown, no code fences) in this exact format:
 {"playerRecap":"...", "stateSnapshot":"..."}`

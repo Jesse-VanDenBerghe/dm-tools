@@ -1,6 +1,6 @@
 import type { Database } from '~/server/utils/db'
 import { runOneShot, extractJson } from '~/server/utils/aiGenerate'
-import { formatTimelineForAi, extractSceneSlugs } from '~/server/utils/recapUtils'
+import { formatTimelineForAi, extractSceneSlugs, LINKED_ENTITIES_HINT } from '~/server/utils/recapUtils'
 
 export default defineEventHandler(async (event) => {
   const db = event.context.db as Database
@@ -11,7 +11,7 @@ export default defineEventHandler(async (event) => {
   const instruction: string = body.instruction ?? ''
 
   const timelineEvents = db.getTimelineEvents(id)
-  const formattedTimeline = formatTimelineForAi(timelineEvents)
+  const formattedTimeline = formatTimelineForAi(db, timelineEvents)
 
   const sceneSlugs = extractSceneSlugs(timelineEvents)
 
@@ -27,6 +27,7 @@ export default defineEventHandler(async (event) => {
 
 Session timeline for context:
 ${formattedTimeline}${sceneBlock}
+${LINKED_ENTITIES_HINT}
 
 Current ${sectionLabel}:
 ${currentText || '(empty)'}
@@ -34,7 +35,7 @@ ${currentText || '(empty)'}
 Refinement instruction from the DM:
 ${instruction}
 
-Please rewrite the text following the instruction. Keep the same style and format appropriate for this section (${sectionLabel}). Do not add explanation or commentary.
+Please rewrite the text following the instruction. Keep the same style and format appropriate for this section (${sectionLabel}). Do not add explanation or commentary. Keep it to story: no HP, Stress, Fear, Hope, dice, rolls or other game mechanics unless the DM asks for them.
 
 Respond with ONLY a JSON object (no explanation, no markdown, no code fences) in this exact format:
 {"text":"..."}`

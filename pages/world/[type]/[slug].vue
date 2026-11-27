@@ -1,9 +1,7 @@
 <script setup lang="ts">
 import { ArrowLeft, ExternalLink, Trash2, ImagePlus, Loader2, Swords, Pencil, Palette, Ellipsis } from '@lucide/vue'
 import { ENCOUNTER_STAT_FIELDS, NPC_STAT_FIELDS, isEncounterEntityType, npcStatBlock } from '~/utils/encounter'
-import { ART_OWNER_TYPES, entityTypeForArtOwner } from '~/utils/artOwner'
 import { detailFacts, entityFacts, SUBTITLE_FIELDS } from '~/utils/entityFacts'
-import { tokenBackground } from '~/utils/tokenCrop'
 import { tokenInitials } from '~/utils/tokenInitials'
 
 const route = useRoute()
@@ -15,7 +13,7 @@ const slug = route.params.slug as string
 const tokenOwner = artOwnerType(entityType)
 const tokenImageKey = ref(0) // bumping it remounts the crop control after an upload/remove
 // token art of every owner type, for the rail's linked thumbnails (the banner loads its own)
-const tokenSets = Object.fromEntries(ART_OWNER_TYPES.map(o => [o, useTokenImages(o)]))
+const { tokenFor } = useEntityTokens()
 const banner = ref<{ art: { url: string } | null; refresh: () => void } | null>(null)
 const art = computed(() => banner.value?.art ?? null)
 const artOpen = ref(false)
@@ -34,8 +32,7 @@ const { groupedEntities, entityLinkColor, openEntity, resolvedEntities } = useWi
 
 function linkedToken(name: string) {
   const r = resolvedEntities.value[name]
-  const owner = r && ART_OWNER_TYPES.find(o => entityTypeForArtOwner(o) === r.entityType)
-  return owner ? tokenSets[owner]?.images.value[r.slug] : undefined
+  return r ? tokenFor(r.entityType, r.slug) : undefined
 }
 
 const pcStatFields = ['level', 'evasion', 'armor_score', 'armor_slots', 'max_hp', 'max_stress', 'threshold_major', 'threshold_severe', 'max_hope', 'current_hope', 'hope', 'proficiency', 'agility', 'strength', 'finesse', 'instinct', 'presence', 'knowledge']
@@ -129,6 +126,7 @@ async function confirmDelete() {
 
     <div v-if="entity" class="entity-content">
       <EntityBanner ref="banner" :entity-type="entityType" :slug="slug" :data="entity.data" @add-art="artOpen = true">
+        <RevealToggle v-if="tokenOwner" :owner="{ ownerType: tokenOwner, ownerRef: slug }" :art-url="art?.url" :name="String(entity.data.name ?? slug)" />
         <button v-if="tokenOwner" class="btn-action" :aria-expanded="artOpen" @click="artOpen = !artOpen"><Palette :size="13" /> Art &amp; token</button>
         <button v-if="encounterType && !editingTemplate" class="btn-action" @click="editingTemplate = true"><Pencil :size="13" /> Edit stat block</button>
         <button v-if="entityType === 'npc' && !editingNpcStats" class="btn-action" @click="editingNpcStats = true"><Swords :size="13" /> {{ npcStats ? 'Edit stat block' : 'Add stat block' }}</button>
@@ -200,15 +198,15 @@ async function confirmDelete() {
         </div>
 
         <aside v-if="facts.length || details.length || groupedEntities.length" class="rail">
-          <dl v-if="facts.length" class="rail-facts">
+          <dl v-if="facts.length" class="ui-facts">
             <div v-for="fact in facts" :key="fact.label" class="fact">
               <dt>{{ fact.label }}</dt>
               <dd>{{ fact.value }}</dd>
             </div>
           </dl>
           <div v-if="details.length" class="rail-linked">
-            <div class="rail-label">Details</div>
-            <dl class="rail-facts">
+            <div class="ui-label rail-label">Details</div>
+            <dl class="ui-facts">
               <div v-for="fact in details" :key="fact.label" class="fact">
                 <dt>{{ fact.label }}</dt>
                 <dd>{{ fact.value }}</dd>
@@ -216,13 +214,11 @@ async function confirmDelete() {
             </dl>
           </div>
           <div v-if="groupedEntities.length" class="rail-linked">
-            <div class="rail-label">Linked</div>
+            <div class="ui-label rail-label">Linked</div>
             <div v-for="group in groupedEntities" :key="group.type" class="entity-group">
-              <button v-for="name in group.entities" :key="name" type="button" class="linked-entity" @click="openEntity(name)">
-                <span class="thumb" :style="tokenBackground(linkedToken(name))">
-                  <template v-if="!linkedToken(name)">{{ tokenInitials(name) }}</template>
-                </span>
-                <span class="linked-name" :style="{ color: entityLinkColor(name) }">{{ name }}</span>
+              <button v-for="name in group.entities" :key="name" type="button" class="linked-entity ui-art-row mini" @click="openEntity(name)">
+                <ArtStrip :image="linkedToken(name)" :entity-type="resolvedEntities[name]?.entityType" :initials="tokenInitials(name)" />
+                <span class="ui-art-text"><span class="linked-name ui-art-name" :style="{ color: entityLinkColor(name) }">{{ name }}</span></span>
               </button>
             </div>
           </div>
@@ -279,18 +275,11 @@ async function confirmDelete() {
 .detail-grid { display: grid; grid-template-columns: minmax(0, 1fr) 220px; gap: 40px; align-items: start; }
 .detail-main { min-width: 0; }
 .rail { padding-left: 20px; border-left: 1px solid var(--border); display: flex; flex-direction: column; gap: 22px; }
-.rail-facts { margin: 0; display: flex; flex-direction: column; gap: 12px; }
-.fact dt, .rail-label { font-size: 10px; text-transform: uppercase; letter-spacing: 1.2px; color: var(--text-muted); margin-bottom: 2px; }
-.fact dd { margin: 0; font-size: 13px; color: var(--text-primary); }
 .rail-linked { display: flex; flex-direction: column; gap: 6px; }
-.rail-label { margin-bottom: 4px; }
-.entity-group { display: flex; flex-direction: column; gap: 6px; }
-.linked-entity { display: flex; align-items: center; gap: 8px; padding: 0; background: none; border: none; cursor: pointer; text-align: left; font-size: 13px; transition: opacity var(--transition-fast); }
-.linked-entity:hover { opacity: 0.7; }
-.thumb {
-  flex-shrink: 0; width: 20px; height: 20px; border-radius: 50%; background-color: var(--accent-bg); border: 1px solid var(--border);
-  display: inline-flex; align-items: center; justify-content: center; font-size: 8px; color: var(--text-muted);
-}
+.rail-label { display: block; margin-bottom: 4px; }
+.ui-facts dd { color: var(--text-primary); }
+.entity-group { display: flex; flex-direction: column; }
+/* linked rows: faded art from .ui-art-row.mini (assets/css/ui.css) */
 @media (max-width: 900px) {
   .detail-grid { grid-template-columns: minmax(0, 1fr); gap: 24px; }
   .rail { padding-left: 0; border-left: none; border-top: 1px solid var(--border); padding-top: 16px; }
@@ -302,11 +291,6 @@ async function confirmDelete() {
 /* Stat blocks lose their card look on this page */
 .flat-stats { margin-bottom: 24px; }
 .flat-stats :deep(header) { display: none; }
-.flat-stats.encounter-stat-block { padding: 0; border: none; background: none; }
-.flat-stats :deep(.stats) { display: flex; flex-wrap: wrap; gap: 6px 28px; border: none; background: none; }
-.flat-stats :deep(.stats > div) { padding: 0; background: none; }
-.flat-stats :deep(.stats dt) { font-size: 10px; text-transform: uppercase; letter-spacing: 1.2px; color: var(--text-muted); }
-.flat-stats :deep(.stats dd) { font-size: 20px; }
 .npc-stat-block { margin-top: 32px; margin-bottom: 0; }
 
 /* Body content */

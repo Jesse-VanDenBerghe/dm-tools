@@ -1,7 +1,7 @@
 import type { Database } from '~/server/utils/db'
 import type { Campaign } from '~/server/utils/appDb'
 import type { VaultService } from '~/server/utils/vault'
-import { startSession, getActiveSession, buildPrompt, sendSessionMessage, getFileCategory, type PartyMember } from '~/server/utils/aiSessionManager'
+import { startSession, getActiveSession, buildSystemPrompt, buildUserMessage, sendSessionMessage, getFileCategory, type PartyMember } from '~/server/utils/aiSessionManager'
 import { uploadManager } from '~/server/api/ai/upload.post'
 
 export default defineEventHandler(async (event) => {
@@ -66,16 +66,31 @@ export default defineEventHandler(async (event) => {
     // no pc entities yet
   }
 
-  const prompt = buildPrompt({
-    templateId,
-    userInput: message,
-    campaignName: campaign.name,
-    partyRoster,
-    fileContext,
-  })
+  const systemPrompt = buildSystemPrompt({ campaignName: campaign.name, partyRoster, state: await sessionState(db, vault) })
+  const prompt = buildUserMessage({ templateId, userInput: message, campaignName: campaign.name, fileContext })
 
-  sendSessionMessage(active, prompt)
+  sendSessionMessage(active, prompt, {
+    systemPrompt,
+    onSessionId: id => db.ai.updateConversation(conversationId, { cliSessionId: id }),
+  })
   db.ai.touchConversation(conversationId)
 
   return { success: true }
 })
+
+/** One or two lines on where the campaign stands, so Quill knows which session "this session" means. */
+async function sessionState(db: Database, vault: VaultService): Promise<string> {
+  const sessions = db.listSessions()
+  const session = sessions.find(s => s.phase === 'run')
+    ?? sessions.filter(s => s.phase === 'prep' || s.phase === 'ready').at(-1)
+  if (!session) return 'No session is running or being prepared.'
+  const title = session.title || session.vaultSessionSlug || 'Untitled session'
+  let scene = ''
+  if (session.activeSceneSlug) {
+    try { scene = String((await vault.readEntity('scene', session.activeSceneSlug)).data.name ?? session.activeSceneSlug) } catch { scene = session.activeSceneSlug }
+  }
+  const lines = [`${session.phase === 'run' ? 'Running' : 'Next up'}: session "${title}" (session id ${session.id}, phase ${session.phase}).`]
+  if (scene) lines.push(`Active scene: ${scene} (slug ${session.activeSceneSlug}).`)
+  if (session.phase === 'run' && db.getCombatState(session.id)?.active) lines.push('A combat is in progress.')
+  return lines.join('\n')
+}

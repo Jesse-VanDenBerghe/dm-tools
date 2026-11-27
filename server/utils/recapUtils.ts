@@ -1,24 +1,13 @@
-import type { TimelineEvent } from '~/server/utils/db'
+import { formatNarrativeTimeline } from '~/utils/narrativeTimeline'
+import type { Database, TimelineEvent } from '~/server/utils/db'
 
-export function formatTimelineForAi(events: TimelineEvent[]): string {
-  const active = events.filter(e => !e.deleted)
-  if (active.length === 0) return '(no events recorded)'
-
-  const lines: string[] = []
-  for (const e of active) {
-    const time = new Date(e.createdAt + 'Z').toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-    const text = e.editedContent ?? e.content
-
-    if (e.eventType === 'scene_activated') {
-      lines.push(`\n[${time}] === Scene Start: ${text} ===`)
-    } else if (e.eventType === 'scene_closed') {
-      lines.push(`[${time}] === Scene End: ${text} ===`)
-    } else {
-      lines.push(`[${time}] ${text}`)
-    }
-  }
-  return lines.join('\n')
+/** The session as a story for Quill, with each event's linked entities. */
+export function formatTimelineForAi(db: Pick<Database, 'getTimelineEventEntities'>, events: TimelineEvent[]): string {
+  return formatNarrativeTimeline(events, Object.fromEntries(events.map(e => [e.id, db.getTimelineEventEntities(e.id)])))
 }
+
+/** How Quill should read the [linked: type slug] tags in the timeline. */
+export const LINKED_ENTITIES_HINT = 'Entities in [linked: type slug] are what that event is about; read them with read_entity (entityType and slug as given) so you can name and describe them.'
 
 export function extractSceneSlugs(events: TimelineEvent[]): string[] {
   return [...new Set(

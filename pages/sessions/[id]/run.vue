@@ -1,9 +1,11 @@
 <script setup lang="ts">
-import { Clapperboard, Swords, Clock, Wrench, Plus, List, Map as MapIcon, Eye } from '@lucide/vue'
+import { Clapperboard, Swords, Clock, Wrench, Plus, List, Map as MapIcon, Eye, Monitor } from '@lucide/vue'
 import type { QuickNoteKind, DeathMoveType, SessionReference } from '~/types/daggerheart'
 import type { Session } from '~/server/utils/db'
 import type { CombatAttackRecord, CombatProfile } from '~/types/combat'
-import type { EncounterAction, EncounterActionRecord, EncounterActionSource } from '~/types/encounterActions'
+import type { EncounterAction, EncounterActionRecord, EncounterActionSource, FeatureEvent } from '~/types/encounterActions'
+import { actsWhileDown, describeTrigger } from '~/utils/encounterActions'
+import { eventBeforeAttack, eventsFromAttack, eventsFromChange, findOffers, type FeatureOffer, type FeatureReactor } from '~/utils/featureOffers'
 
 const route = useRoute()
 const api = useApi()
@@ -14,10 +16,11 @@ const { data: session } = await useAsyncData(`session-${sessionId}`, () =>
 )
 
 const slideOver = useSlideOver()
+const runEyebrow = computed(() => [session.value?.sessionNumber ? `Session ${session.value.sessionNumber}` : 'Session', 'Live'].join(' · '))
 const activeTab = ref<'scene' | 'combat' | 'tools'>('scene')
 const restDialogOpen = ref(false)
 const runError = ref('')
-const art = useArtReveal(sessionId, (message) => { runError.value = message })
+const art = useArtReveal(sessionId, (message) => { runError.value = message }, sharedReveal())
 provide('artReveal', art)
 const combatStarting = ref(false)
 const timelineExpanded = ref(true)
@@ -25,7 +28,7 @@ const combatProfiles = ref<CombatProfile[]>([])
 const attackPair = ref<{ attackerId: number; targetId: number } | null>(null)
 const inspectedAttack = ref<CombatAttackRecord | null>(null)
 const damageTargetId = ref<number | null>(null)
-const selectedAction = ref<{ source: EncounterActionSource; sourceName: string; action: EncounterAction; targetId?: number } | null>(null)
+const selectedAction = ref<{ source: EncounterActionSource; sourceName: string; action: EncounterAction; targetId?: number; reason?: string } | null>(null)
 const inspectedAction = ref<EncounterActionRecord | null>(null)
 let profileLoadId = 0
 
@@ -89,7 +92,7 @@ async function handleAttack(pair: { attackerId: number; targetId: number }) {
     await refreshCombatProfiles()
     closeAttack()
     closeAction()
-    attackPair.value = pair
+    beforeAttack(pair.attackerId, pair.targetId, () => { attackPair.value = pair })
   } catch (cause) {
     runError.value = cause instanceof Error ? cause.message : 'Could not open this attack.'
   }
@@ -105,7 +108,110 @@ async function handleInspectAttack(id: number) {
     runError.value = cause instanceof Error ? cause.message : 'Could not open the recorded attack.'
   }
 }
-async function handleAttackApplied() {
+// Features whose `when` matches what just happened are offered one dialog at a time, once the current dialog has closed.
+const reminderToasts = useTimelineToasts()
+const reactionQueue = ref<FeatureOffer[]>([])
+const offeredRecords = new Set<string>()
+// an adversary attack waiting for its "before attacking" features; a stop step drops it
+let pendingAttack: (() => void) | null = null
+function reactors(): FeatureReactor[] {
+  return [
+    ...combatants.value.filter(c => !c.isPlayer && c.currentHp > 0).map(c => {
+      const profile = combatProfiles.value.find(p => p.combatantId === c.id)
+      return { source: { kind: 'adversary', combatantId: c.id } as EncounterActionSource, combatantId: c.id, name: combatantLabel(c.id), statBlock: profile?.statBlock ?? null, usage: profile?.usage }
+    }),
+    ...combatEnvironments.value.map(r => ({ source: { kind: 'environment', referenceId: r.id } as EncounterActionSource, combatantId: null, name: r.label, statBlock: r.statBlock ?? null })),
+  ]
+}
+function beforeAttack(attackerId: number, targetId: number | null, attack: () => void) {
+  const attacker = combatants.value.find(c => c.id === attackerId)
+  const target = combatants.value.find(c => c.id === targetId) ?? undefined
+  const offers = attacker ? findOffers([eventBeforeAttack(attacker, target)], reactors()) : []
+  if (!offers.length) return attack()
+  pendingAttack = attack
+  reactionQueue.value.push(...offers)
+}
+function queueOffers(record?: CombatAttackRecord | EncounterActionRecord) {
+  if (!record || record.status !== 'applied' || record.pcSyncPending) return
+  const key = `${'attacker' in record ? 'attack' : 'action'}-${record.id}`
+  if (offeredRecords.has(key)) return
+  offeredRecords.add(key)
+  const events = 'attacker' in record ? eventsFromAttack(record) : record.events ?? []
+  const ran = 'source' in record ? `${JSON.stringify(record.source)}-${record.action.id}` : ''
+  queueEventOffers(events, ran)
+}
+// `ran` is the feature that caused the events; it is not offered back to itself
+function queueEventOffers(events: FeatureEvent[], ran = '') {
+  if (!events.length) return
+  for (const e of events) {
+    if (e.name === 'defeated' && e.targetId !== null && !downQueue.value.includes(e.targetId)) downQueue.value.push(e.targetId)
+  }
+  reactionQueue.value.push(...findOffers(events, reactors()).filter(o => `${JSON.stringify(o.source)}-${o.action.id}` !== ran))
+}
+// combatants that just dropped to 0 HP; their popup waits for other dialogs and queued reactions
+const downQueue = ref<number[]>([])
+const downPending = ref(false)
+const downCombatant = computed(() => {
+  if (dialogOpen.value || reactionQueue.value.length || !downQueue.value.length) return null
+  return combatants.value.find(c => c.id === downQueue.value[0]) ?? null
+})
+// a queued id whose combatant is gone (removed) would block the queue
+watch(downQueue, queue => { if (queue.length && !combatants.value.some(c => c.id === queue[0])) queue.shift() }, { deep: true })
+function closeDown() {
+  downQueue.value.shift()
+}
+async function saveDownFlavor(flavor: string) {
+  const c = downCombatant.value
+  if (!c || !flavor) return closeDown()
+  downPending.value = true
+  runError.value = ''
+  try {
+    await refreshTimeline()
+    // attacks and features already logged "X is down": add the flavor to that entry, else log it now (HP − on the card)
+    const logged = events.value.filter(e => !e.deleted && e.eventType === 'combatant_down' && e.content.startsWith(c.name)).at(-1)
+    if (logged) {
+      await api.put(`/api/sessions/${sessionId}/timeline/${logged.id}`, { content: `${logged.content} — ${flavor}` })
+      await refreshTimeline()
+    } else {
+      await addEvent({ eventType: 'combatant_down', content: `${c.name} is down — ${flavor}`, entityRef: c.pcSlug ?? undefined })
+    }
+    closeDown()
+  } catch (err) {
+    runError.value = err instanceof Error ? err.message : 'Could not add the flavor to the timeline'
+  } finally {
+    downPending.value = false
+  }
+}
+const dialogOpen = computed(() => !!(selectedAction.value || inspectedAction.value || attackPair.value || inspectedAttack.value || damageTargetId.value))
+watch([dialogOpen, () => reactionQueue.value.length], ([open, queued]) => {
+  if (open) return
+  if (!queued) {
+    // every before-attack feature is done (applied or cancelled): the attack goes ahead unless one stopped it
+    const attack = pendingAttack
+    pendingAttack = null
+    attack?.()
+    return
+  }
+  const next = reactionQueue.value.shift()!
+  // a feature reacting to its own creature's defeat still runs once it is down
+  const alive = next.source.kind === 'environment' || actsWhileDown(next.action) || combatants.value.some(c => next.source.kind === 'adversary' && c.id === next.source.combatantId && c.currentHp > 0)
+  if (!alive) return
+  closeAttack()
+  inspectedAction.value = null
+  const targetId = next.event.targetId !== null && next.event.targetId !== (next.source.kind === 'adversary' ? next.source.combatantId : null) ? next.event.targetId : undefined
+  selectedAction.value = { source: next.source, sourceName: next.sourceName, action: next.action, targetId, reason: describeTrigger(next.trigger) }
+})
+
+async function handleAttackApplied(record?: CombatAttackRecord | EncounterActionRecord) {
+  if (record && 'stopped' in record && record.stopped) {
+    pendingAttack = null
+    reactionQueue.value = reactionQueue.value.filter(o => o.event.name !== 'attack.declared')
+  }
+  if (record && 'reminders' in record && record.status === 'applied') {
+    record.reminders?.forEach((text, i) => reminderToasts.remind(`reminder:${record.id}:${i}`, text, `${record.sourceName} · ${record.action.name}`))
+  }
+  queueOffers(record)
+  void refreshCombatProfiles().catch(() => { /* usage refreshes on the next load */ })
   try {
     await Promise.all([refreshCombat(), refreshTimeline(), refreshParty(), refreshAssist()])
   } catch (cause) {
@@ -121,7 +227,9 @@ function closeAttack() {
 function handleUseAction(source: EncounterActionSource, sourceName: string, action: EncounterAction, targetId?: number) {
   closeAttack()
   inspectedAction.value = null
-  selectedAction.value = { source, sourceName, action, targetId }
+  const open = () => { selectedAction.value = { source, sourceName, action, targetId } }
+  if (action.type === 'attack' && source.kind === 'adversary') beforeAttack(source.combatantId, targetId ?? null, open)
+  else open()
 }
 function handleCombatantAction(combatantId: number, action: EncounterAction, targetId?: number) {
   handleUseAction({ kind: 'adversary', combatantId }, combatantLabel(combatantId), action, targetId)
@@ -168,19 +276,6 @@ const combatEnvironments = computed(() => assistState.value.references.filter(re
   && (!combatState.value?.environmentReferenceIds || combatState.value.environmentReferenceIds.includes(reference.id)),
 ))
 
-const INITIALS_COLORS = ['#5a9aaa', '#d0985c', '#9080b8', '#508a70', '#b86050']
-
-function pcInitials(pc: { data: Record<string, unknown>; slug: string }): string {
-  const name = String(pc.data.name ?? pc.slug)
-  const parts = name.split(/\s+/)
-  if (parts.length >= 2) return (parts[0][0] + parts[1][0]).toUpperCase()
-  return name.slice(0, 2).toUpperCase()
-}
-
-function pcInitialsColor(index: number): string {
-  return INITIALS_COLORS[index % INITIALS_COLORS.length]
-}
-
 function pcImageUrl(pc: { data: Record<string, unknown>; slug: string }): string | null {
   if (!pc.data.image) return null
   return `/api/vault/pc/${pc.slug}/image/${pc.data.image}`
@@ -224,6 +319,16 @@ async function handleAddPrepared(reference: SessionReference) {
     await addPrepared(reference.id)
   } catch (cause) {
     runError.value = cause instanceof Error ? cause.message : 'Could not add the prepared adversary to combat.'
+  }
+}
+
+async function handleAddLibrary({ slug, source, count }: { slug: string; source: 'adversary' | 'npc'; count: number }) {
+  runError.value = ''
+  try {
+    const { references } = await assistAction<{ references: SessionReference[] }>('reference-pull', { entityType: 'adversary', entitySlug: slug, source, count })
+    for (const reference of references) await addPrepared(reference.id)
+  } catch (cause) {
+    runError.value = cause instanceof Error ? cause.message : 'Could not add the adversary to combat.'
   }
 }
 
@@ -414,7 +519,12 @@ async function handleEndCombat() {
 }
 
 async function handleUpdateCombatant(id: number, updates: Partial<{ currentHp: number; currentStress: number; armorSlotsUsed: number; conditions: string; currentHope: number }>) {
+  const before = combatants.value.find(c => c.id === id)
+  const snapshot = before ? { ...before } : undefined
   await updateCombatant(id, updates)
+  // hand changes on the card (HP −, Stress +, conditions) fire the same triggers as attacks
+  const after = combatants.value.find(c => c.id === id)
+  if (snapshot && after) queueEventOffers(eventsFromChange(snapshot, after))
   await refreshTimeline()
   await refreshParty()
 }
@@ -491,50 +601,39 @@ function pcExperiences(pc: { data: Record<string, unknown> }): string[] {
         <PhaseNav :session-id="sessionId" current-phase="run" />
       </div>
       <div class="topbar-center">
-        <span class="topbar-eyebrow">Session</span>
-        <h1 class="topbar-h1">{{ session?.vaultSessionSlug ?? 'Untitled' }}</h1>
-        <span aria-live="polite"><button v-if="art.reveal.value" type="button" class="art-chip" @click="art.hide()"><Eye :size="12" /> Showing: {{ art.reveal.value.label }} &middot; Hide</button></span>
+        <span class="topbar-eyebrow ui-label ui-label-accent">{{ runEyebrow }}</span>
+        <h1 class="topbar-h1">{{ session?.title || session?.vaultSessionSlug || 'Untitled session' }}</h1>
+        <div class="topbar-tools">
+          <span aria-live="polite"><button v-if="art.reveal.value" type="button" class="art-chip ui-text-btn" @click="art.hide()"><Eye :size="12" /> Showing: {{ art.reveal.value.label }} &middot; Hide</button></span>
+          <a :href="`/table/${sessionId}`" :target="`table-${sessionId}`" class="table-link ui-text-btn" title="Open the table view in its own tab, reusing it if already open"><Monitor :size="12" /> Table view</a>
+        </div>
       </div>
     </Teleport>
 
     <div v-if="runError" class="run-error" role="alert">
       {{ runError }}
-      <button @click="runError = ''">Dismiss</button>
+      <button type="button" class="ui-text-btn danger" @click="runError = ''">Dismiss</button>
     </div>
 
     <div v-if="activeTab !== 'combat'" class="party-strip" :class="{ 'party-strip-empty': !partyPcs.length }">
-      <span v-if="!partyPcs.length" class="party-empty-copy">No player characters in this campaign yet.</span>
+      <span v-if="!partyPcs.length" class="party-empty-copy ui-muted">No player characters in this campaign yet.</span>
       <button
-        v-for="(pc, i) in partyPcs"
+        v-for="pc in partyPcs"
         :key="pc.slug"
-        class="pc-slot"
+        type="button"
+        class="pc-slot ui-art-row mini"
         @click="slideOver.open('pc', pc.slug)"
       >
-        <TokenAvatar v-if="pcTokens[pc.slug]" :image="pcTokens[pc.slug]" :size="32" side="pc" />
-        <img
-          v-else-if="pcImageUrl(pc)"
-          :src="pcImageUrl(pc)!"
-          :alt="String(pc.data.name ?? pc.slug)"
-          class="pc-avatar"
-        />
-        <span
-          v-else
-          class="pc-initials"
-          :style="{
-            color: pcInitialsColor(i),
-            borderColor: pcInitialsColor(i) + '59',
-            background: pcInitialsColor(i) + '1f',
-          }"
-        >{{ pcInitials(pc) }}        </span>
-        <span class="pc-info">
-          <span class="pc-info-name">{{ pc.data.name ?? pc.slug }}</span>
-          <span v-if="pc.data.class" class="pc-info-class">
+        <ArtStrip :image="pcTokens[pc.slug] ?? (pcImageUrl(pc) ? { url: pcImageUrl(pc)! } : null)"  entity-type="pc" />
+        <span class="pc-info ui-art-text">
+          <span class="pc-info-name ui-art-name">{{ pc.data.name ?? pc.slug }}</span>
+          <span v-if="pc.data.class" class="pc-info-class ui-art-aside">
             {{ pc.data.class }}<template v-if="pc.data.subclass"> ({{ pc.data.subclass }})</template><template v-if="pc.data.max_hp"> &middot; {{ pc.data.current_hp ?? pc.data.max_hp }}/{{ pc.data.max_hp }} HP</template>
           </span>
           <span v-if="pcExperiences(pc).length" class="pc-daggerheart-line">{{ pcExperiences(pc).join(' · ') }}</span>
         </span>
       </button>
-      <button class="add-pc-btn" @click="addPc"><Plus :size="12" /> {{ partyPcs.length ? 'PC' : 'Add first PC' }}</button>
+      <button type="button" class="add-pc-btn ui-text-btn" @click="addPc"><Plus :size="14" /> {{ partyPcs.length ? 'PC' : 'Add first PC' }}</button>
     </div>
 
     <div class="fear-bar">
@@ -564,15 +663,6 @@ function pcExperiences(pc: { data: Record<string, unknown> }): string[] {
         </div>
 
         <div v-if="activeTab === 'scene'" class="tab-content">
-          <SceneGallery v-if="activeSceneSlug && sceneData" :slug="activeSceneSlug" mode="run" class="run-gallery" />
-          <SceneEncounterPanel
-            v-if="activeSceneSlug && sceneData"
-            :scene-slug="activeSceneSlug"
-            :scene-data="sceneData.data"
-            :session-id="sessionId"
-            :combat-starting="combatStarting"
-            @start-combat="handleStartSceneCombat"
-          />
           <RunSceneView
             v-if="activeSceneSlug && sceneData"
             :scene-data="sceneData"
@@ -586,7 +676,16 @@ function pcExperiences(pc: { data: Record<string, unknown> }): string[] {
             @beat-unused="handleBeatUnused"
             @deactivate="handleDeactivateScene"
             @cancel="handleCancelScene"
-          />
+          >
+            <SceneGallery :slug="activeSceneSlug" mode="run" class="run-gallery" />
+            <SceneEncounterPanel
+              :scene-slug="activeSceneSlug"
+              :scene-data="sceneData.data"
+              :session-id="sessionId"
+              :combat-starting="combatStarting"
+              @start-combat="handleStartSceneCombat"
+            />
+          </RunSceneView>
           <RunScenelessView
             v-else
             :flow-blocks="flowBlocks"
@@ -611,17 +710,6 @@ function pcExperiences(pc: { data: Record<string, unknown> }): string[] {
             <NuxtLink v-else-if="activeSceneSlug" :to="`/world/scene/${activeSceneSlug}`" class="map-hint">Add a combat image on the scene</NuxtLink>
             <span v-else class="map-hint muted">Activate a scene with a combat image to use the map</span>
           </div>
-          <CombatMap
-            v-if="combatState?.active && combatImage && combatView === 'map'"
-            :image="combatImage"
-            :combatants="combatants"
-            :selected-id="selectedCombatantId"
-            :token-images="tokenImages"
-            @select="id => selectedCombatantId = id"
-            @attack="handleAttack"
-            @move="(id: number, x: number, y: number) => moveToken(id, x, y)"
-            @unplace="(id: number) => moveToken(id, null, null)"
-          />
           <RunCombatTracker
             v-model:selected-id="selectedCombatantId"
             :state="combatState"
@@ -634,6 +722,7 @@ function pcExperiences(pc: { data: Record<string, unknown> }): string[] {
             @add-combatant="addCombatant"
             @add-pc="addPc"
             @add-prepared="handleAddPrepared"
+            @add-library="handleAddLibrary"
             @update-combatant="handleUpdateCombatant"
             @remove-combatant="removeCombatant"
             @damage="handleDamage"
@@ -641,7 +730,20 @@ function pcExperiences(pc: { data: Record<string, unknown> }): string[] {
             @attack="handleAttack"
             @use-action="handleCombatantAction"
             @open-pc="slug => slideOver.open('pc', slug)"
-          />
+          >
+            <template v-if="combatState?.active && combatImage && combatView === 'map'" #map>
+              <CombatMap
+                :image="combatImage"
+                :combatants="combatants"
+                :selected-id="selectedCombatantId"
+                :token-images="tokenImages"
+                @select="id => selectedCombatantId = id"
+                @attack="handleAttack"
+                @move="(id: number, x: number, y: number) => moveToken(id, x, y)"
+                @unplace="(id: number) => moveToken(id, null, null)"
+              />
+            </template>
+          </RunCombatTracker>
         </div>
         <div v-else class="tab-content tools-content">
           <div class="run-encounter-roster">
@@ -669,6 +771,11 @@ function pcExperiences(pc: { data: Record<string, unknown> }): string[] {
             @toggle="timelineExpanded = !timelineExpanded"
           />
         </div>
+        <CombatantDownDialog
+          v-if="downCombatant"
+          :key="downCombatant.id" :name="downCombatant.name" :is-player="downCombatant.isPlayer" :pending="downPending"
+          @save="saveDownFlavor" @close="closeDown"
+        />
         <QuickAttackOutcomeDialog
           v-if="outcomeTarget"
           :key="damageTarget ? `damage-${damageTarget.id}` : `outcome-${attackPair?.attackerId}-${attackPair?.targetId}`"
@@ -677,6 +784,7 @@ function pcExperiences(pc: { data: Record<string, unknown> }): string[] {
           :target="outcomeTarget"
           @close="closeAttack"
           @applied="handleAttackApplied"
+          @events="queueEventOffers"
         />
         <CombatAttackDialog
           v-if="inspectedAttack || (attackPair && attackAttacker && attackTarget && !attackAttacker.isPlayer)"
@@ -699,8 +807,8 @@ function pcExperiences(pc: { data: Record<string, unknown> }): string[] {
           :key="inspectedAction ? `action-record-${inspectedAction.id}` : `${selectedAction?.sourceName}-${selectedAction?.action.id}`"
           :session-id="sessionId" :fear="combatState?.fear ?? 0" :combatants="combatants"
           :source="selectedAction?.source" :source-name="selectedAction?.sourceName"
-          :action="selectedAction?.action" :initial-target-id="selectedAction?.targetId"
-          :record="inspectedAction ?? undefined"
+          :action="selectedAction?.action" :initial-target-id="selectedAction?.targetId" :reason="selectedAction?.reason"
+          :record="inspectedAction ?? undefined" :token-images="tokenImages"
           @close="closeAction" @applied="handleAttackApplied"
         />
         <RunStatusStrip
@@ -721,29 +829,29 @@ function pcExperiences(pc: { data: Record<string, unknown> }): string[] {
 </template>
 
 <style scoped>
-.art-chip { display: inline-flex; align-items: center; gap: 5px; margin-left: 12px; padding: 0; background: none; border: none; color: var(--accent); font-size: 11px; cursor: pointer; }
-.art-chip:hover { text-decoration: underline; }
+.art-chip { font-size: 12px; color: var(--accent); }
 .run-encounter-roster { padding: 16px 24px 0; }
 .combat-environments { margin-bottom: 16px; }
 .combat-environments h3 { font-family: var(--font-display); color: var(--entity-environment); font-weight: 400; font-size: 17px; }
 .run-page { padding: 0; height: 100%; display: flex; flex-direction: column; }
 .run-error {
   display: flex; justify-content: space-between; align-items: center;
-  padding: 6px 20px; background: rgba(200, 80, 96, .1); color: var(--red);
-  border-bottom: 1px solid rgba(200, 80, 96, .25); font-size: 11px;
+  padding: 8px 20px; color: var(--red);
+  border-bottom: 1px solid rgba(200, 80, 96, .25); font-size: 13px;
 }
-.run-error button { border: none; background: none; color: inherit; cursor: pointer; font: inherit; }
+.run-error .ui-text-btn { color: var(--red); }
 
 .topbar-left { position: absolute; left: 20px; top: 50%; transform: translateY(-50%); }
-.topbar-center { display: flex; flex-direction: column; align-items: center; flex: 1; }
-.topbar-eyebrow { font-size: 9px; text-transform: uppercase; letter-spacing: 3px; color: var(--accent); opacity: 0.6; }
-.topbar-h1 { font-family: var(--font-display); font-size: 24px; font-weight: 400; color: var(--text-primary); margin: 0; letter-spacing: 0.5px; }
+.topbar-center { display: flex; flex-direction: column; align-items: center; gap: 2px; flex: 1; }
+.topbar-tools { display: flex; align-items: center; justify-content: center; gap: 16px; flex-wrap: wrap; }
+.topbar-eyebrow { font-size: 11px; letter-spacing: 2px; }
+.topbar-h1 { font-family: var(--font-display); font-size: 26px; font-weight: 400; color: var(--text-primary); margin: 0; line-height: 1.15; }
 .session-clock {
   display: flex;
   align-items: center;
   gap: 5px;
-  color: var(--text-muted);
-  font-size: 11px;
+  color: var(--text-secondary);
+  font-size: 13px;
   font-variant-numeric: tabular-nums;
   margin-left: auto;
 }
@@ -799,8 +907,8 @@ function pcExperiences(pc: { data: Record<string, unknown> }): string[] {
   border: none;
   border-bottom: 2px solid transparent;
   color: var(--text-muted);
-  font-size: 13px;
-  padding: 10px 16px;
+  font-size: 14px;
+  padding: 12px 16px;
   cursor: pointer;
   display: inline-flex;
   align-items: center;
@@ -837,77 +945,14 @@ function pcExperiences(pc: { data: Record<string, unknown> }): string[] {
   flex-shrink: 0;
 }
 .party-strip-empty { min-height: 48px; }
-.party-empty-copy { color: var(--text-muted); font-size: 11px; }
-.add-pc-btn {
-  flex-shrink: 0; display: inline-flex; align-items: center; gap: 5px;
-  padding: 5px 8px; border: 1px dashed var(--border); background: none;
-  color: var(--text-muted); font-size: 10px;
-}
-.add-pc-btn:hover { color: var(--accent); border-color: var(--accent-border); }
+.add-pc-btn { flex-shrink: 0; margin-left: 10px; color: var(--accent); }
 
-.pc-slot {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 5px 10px;
-  border-radius: var(--radius-md);
-  cursor: pointer;
-  background: none;
-  border: none;
-  font-family: inherit;
-  transition: background var(--transition-fast);
-}
-.pc-slot:hover { background: var(--bg-hover); }
-
-.pc-avatar {
-  width: 32px;
-  height: 32px;
-  border-radius: 50%;
-  flex-shrink: 0;
-  object-fit: cover;
-  border: 1.5px solid rgba(107, 143, 168, 0.3);
-  transition: border-color var(--transition-fast);
-}
-.pc-slot:hover .pc-avatar { border-color: rgba(107, 143, 168, 0.6); }
-
-.pc-initials {
-  width: 32px;
-  height: 32px;
-  border-radius: 50%;
-  flex-shrink: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.5px;
-  border: 1.5px solid;
-  transition: filter var(--transition-fast);
-}
-.pc-slot:hover .pc-initials { filter: brightness(1.2); }
-
-.pc-info {
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-  text-align: left;
-}
-.pc-info-name {
-  font-size: 12px;
-  font-weight: 500;
-  color: var(--text-primary);
-  line-height: 1.2;
-}
-.pc-info-class {
-  font-size: 9px;
-  color: var(--text-muted);
-  text-transform: uppercase;
-  letter-spacing: 0.5px;
-  line-height: 1.2;
-}
+/* party bar: faded art rows from .ui-art-row.mini (assets/css/ui.css), side by side */
+.pc-slot { width: auto; flex: 0 1 270px; min-width: 0; }
+.pc-slot::after { display: none; }
 .pc-daggerheart-line {
   color: var(--text-muted);
-  font-size: 9px;
+  font-size: 11px;
   max-width: 240px;
   overflow: hidden;
   text-overflow: ellipsis;

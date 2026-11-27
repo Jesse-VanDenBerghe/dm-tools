@@ -9,6 +9,7 @@ export const DEFAULT_ENTITY_PATHS: Record<string, string> = {
   pc: 'world/characters',
   adversary: 'world/adversaries',
   environment: 'world/environments',
+  gmnote: 'gm-notes',
 }
 
 export const ENTITY_TYPES = Object.keys(DEFAULT_ENTITY_PATHS)

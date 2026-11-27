@@ -48,11 +48,11 @@ const nextSceneIndex = computed(() => {
 
 <template>
   <div class="sceneless-view">
-    <div class="flow-header">
-      <span class="flow-title">Session Flow</span>
-    </div>
+    <h2 class="flow-header ui-section-heading">
+      <span class="flow-title">Session flow</span>
+    </h2>
 
-    <div v-if="flowBlocks.length === 0" class="flow-empty">
+    <div v-if="flowBlocks.length === 0" class="flow-empty ui-muted">
       No session flow prepared. Search for entities or activate a scene from prep.
     </div>
 
@@ -86,10 +86,10 @@ const nextSceneIndex = computed(() => {
 
           <template v-else>
             <div class="scene-block-header">
-              <span v-if="sceneType(block.sceneSlug!)" class="scene-block-type" :style="{ color: typeColor(block.sceneSlug!) }">
+              <span v-if="sceneType(block.sceneSlug!)" class="scene-block-type ui-label" :style="{ color: typeColor(block.sceneSlug!) }">
                 {{ sceneType(block.sceneSlug!) }}
               </span>
-              <span v-if="block.blockType === 'backup'" class="backup-label">Backup</span>
+              <span v-if="block.blockType === 'backup'" class="backup-label ui-label">Backup</span>
             </div>
             <div class="scene-block-name" @click="emit('open-scene', block.sceneSlug!)">
               <Check v-if="block.sceneSlug && completedScenes.has(block.sceneSlug)" :size="14" class="completed-icon" />
@@ -100,10 +100,11 @@ const nextSceneIndex = computed(() => {
             </div>
             <button
               v-if="!block.sceneSlug || !completedScenes.has(block.sceneSlug)"
-              class="activate-btn"
+              type="button"
+              class="activate-btn ui-text-btn"
               @click.stop="emit('activate-scene', block.sceneSlug!, sceneName(block.sceneSlug!))"
             >
-              <Play :size="12" /> Activate
+              <Play :size="14" /> Activate
             </button>
           </template>
         </div>
@@ -112,7 +113,7 @@ const nextSceneIndex = computed(() => {
 
     <!-- Recent entities -->
     <div v-if="recentEntities.length > 0" class="recent-entities">
-      <div class="recent-header">Recent Entities</div>
+      <div class="recent-header ui-label">Recent entities</div>
       <div class="recent-bar">
         <EntityActionMenu
           v-for="entity in recentEntities"
@@ -133,32 +134,11 @@ const nextSceneIndex = computed(() => {
 }
 
 .recent-entities { margin-top: 16px; }
-.recent-header {
-  font-size: 11px;
-  text-transform: uppercase;
-  letter-spacing: 1px;
-  color: var(--text-muted);
-  margin-bottom: 8px;
-}
+.recent-header { margin-bottom: 10px; }
 .recent-bar { display: flex; flex-wrap: wrap; gap: 6px; }
 
-.flow-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-}
-.flow-title {
-  font-family: var(--font-display);
-  font-size: 16px;
-  color: var(--accent);
-}
-.flow-empty {
-  color: var(--text-muted);
-  font-size: 13px;
-  font-style: italic;
-  text-align: center;
-  padding: 30px 0;
-}
+.flow-header { margin-top: 0; }
+.flow-empty { font-size: 13px; padding: 12px 0; }
 
 .flow-list {
   display: flex;
@@ -184,7 +164,7 @@ const nextSceneIndex = computed(() => {
 }
 .flow-block.block-completed { opacity: 0.5; }
 .flow-block.block-next .flow-block-content {
-  background: rgba(208, 152, 92, 0.06);
+  background: linear-gradient(90deg, var(--accent-bg), transparent 85%);
 }
 
 /* Timeline rail */
@@ -203,7 +183,7 @@ const nextSceneIndex = computed(() => {
   border-radius: 50%;
   background: var(--accent);
   flex-shrink: 0;
-  margin-top: 13px;
+  margin-top: 17px;
   transition: background var(--transition-fast), box-shadow var(--transition-fast);
 }
 .block-next .rail-dot {
@@ -228,9 +208,8 @@ const nextSceneIndex = computed(() => {
 
 .flow-block-content {
   flex: 1;
-  padding: 8px 14px;
+  padding: 12px 14px;
   border-left: 2px solid var(--accent);
-  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
   transition: background var(--transition-base);
   position: relative;
 }
@@ -241,7 +220,7 @@ const nextSceneIndex = computed(() => {
   left: 2px;
   right: 0;
   height: 1px;
-  background: linear-gradient(90deg, rgba(208, 152, 92, 0.15), transparent 60%);
+  background: linear-gradient(90deg, var(--accent-line), transparent 80%);
 }
 .flow-block-content:hover { background: rgba(208, 152, 92, 0.04); }
 .block-backup .flow-block-content {
@@ -250,26 +229,16 @@ const nextSceneIndex = computed(() => {
 }
 .block-note .flow-block-content { border-left-color: transparent; }
 
-.note-content { font-size: 13px; color: var(--text-secondary); line-height: 1.5; }
+.note-content { font-size: 14px; color: var(--text-secondary); line-height: 1.55; }
 
 .scene-block-header { display: flex; align-items: center; gap: 8px; }
-.scene-block-type {
-  font-size: 9px;
-  text-transform: uppercase;
-  letter-spacing: 1.5px;
-}
-.backup-label {
-  font-size: 9px;
-  text-transform: uppercase;
-  letter-spacing: 1px;
-  color: var(--text-muted);
-}
+
 
 .scene-block-name {
   font-family: var(--font-display);
-  font-size: 15px;
+  font-size: 17px;
   color: var(--text-primary);
-  margin-top: 2px;
+  margin-top: 3px;
   display: flex;
   align-items: center;
   gap: 6px;
@@ -279,24 +248,12 @@ const nextSceneIndex = computed(() => {
 .completed-icon { color: var(--green); }
 
 .scene-outcome-text {
-  font-size: 12px;
+  font-size: 13px;
   color: var(--green);
-  margin-top: 2px;
+  margin-top: 3px;
   font-style: italic;
 }
 
-.activate-btn {
-  background: none;
-  border: none;
-  color: var(--text-muted);
-  font-size: 11px;
-  padding: 4px 0;
-  cursor: pointer;
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  margin-top: 4px;
-  transition: color var(--transition-fast);
-}
+.activate-btn { margin-top: 6px; }
 .activate-btn:hover { color: var(--accent); }
 </style>

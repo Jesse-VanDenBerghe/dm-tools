@@ -3,6 +3,8 @@ import { computed, onUnmounted, ref, watch } from 'vue'
 import type { Combatant } from '~/server/utils/db'
 import type { TokenImage } from '~/server/utils/tableTokens'
 import type { DeathMoveType } from '~/types/daggerheart'
+import { ArrowRight, Ellipsis, Minus, Plus } from '@lucide/vue'
+import { tokenInitials } from '~/utils/tokenInitials'
 
 const props = defineProps<{
   combatant: Combatant
@@ -100,9 +102,9 @@ function dragEnd() {
 
 <template>
   <article
-    class="combatant-card"
+    class="combatant-card ui-art-row"
     :data-combatant-id="combatant.id"
-    :class="{ selected, targetable, targeting, down, dragging }"
+    :class="{ selected, targetable, targeting, down, dragging, active: selected || targeting || targetable }"
     :draggable="!down"
     @pointerdown.capture="controlOrigin = isDragControl($event.target)"
     @pointerup.capture="controlOrigin = false"
@@ -111,203 +113,179 @@ function dragEnd() {
     @dragover="emit('drag-over', $event)"
     @drop="emit('drop', $event)"
   >
-    <header class="card-header">
-      <TokenAvatar v-if="image" :image="image" :size="28" :side="combatant.isPlayer ? 'pc' : 'adversary'" />
-      <button
-        type="button"
-        class="combatant-select"
-        :aria-pressed="!!selected"
-        :aria-label="targetable ? `Choose ${label} as target` : `Select ${label}`"
-        @click="emit('select')"
-      >{{ label }}</button>
-      <span v-if="down" class="down-label">Down</span>
-      <div ref="menuRef" class="card-menu" @keydown.esc="menuOpen = false">
-        <button type="button" class="menu-btn" :aria-label="`Manage ${label}`" :aria-expanded="menuOpen" @click="menuOpen = !menuOpen">•••</button>
-        <div v-if="menuOpen" class="menu-dropdown">
-          <button v-for="condition in ['Hidden', 'Restrained', 'Vulnerable']" :key="condition" type="button" :aria-pressed="conditions.includes(condition)" @click="toggleCondition(condition)">
-            {{ conditions.includes(condition) ? 'Remove' : 'Add' }} {{ condition }}
-          </button>
-          <form class="custom-condition" @submit.prevent="addCondition">
-            <input v-model="customCondition" aria-label="Other condition" placeholder="Other condition" />
-            <button type="submit" aria-label="Add condition">Add</button>
-          </form>
-          <button v-if="!combatant.isPlayer && combatant.armorSlots > 0" type="button" @click="emit('update', combatant.id, { armorSlotsUsed: 0 }); menuOpen = false">Reset armor</button>
-          <button v-if="!combatant.isPlayer" type="button" class="remove-btn" @click="emit('remove', combatant.id); menuOpen = false">Remove adversary</button>
+    <ArtStrip :image="image" :entity-type="combatant.isPlayer ? 'pc' : 'adversary'" :initials="tokenInitials(label)" />
+    <div class="ui-art-text card-body">
+      <header class="card-header">
+        <button
+          type="button"
+          class="combatant-select ui-art-name"
+          :aria-pressed="!!selected"
+          :aria-label="targetable ? `Choose ${label} as target` : `Select ${label}`"
+          @click="emit('select')"
+        >{{ label }}</button>
+        <span v-if="down" class="down-label ui-chip">Down</span>
+        <div ref="menuRef" class="card-menu" @keydown.esc="menuOpen = false">
+          <button type="button" class="menu-btn icon-btn" :aria-label="`Manage ${label}`" :aria-expanded="menuOpen" @click="menuOpen = !menuOpen"><Ellipsis :size="16" /></button>
+          <div v-if="menuOpen" class="menu-dropdown">
+            <button v-for="condition in ['Hidden', 'Restrained', 'Vulnerable']" :key="condition" type="button" class="ui-text-btn" :aria-pressed="conditions.includes(condition)" @click="toggleCondition(condition)">
+              {{ conditions.includes(condition) ? 'Remove' : 'Add' }} {{ condition }}
+            </button>
+            <form class="custom-condition" @submit.prevent="addCondition">
+              <input v-model="customCondition" class="ui-underline-input" aria-label="Other condition" placeholder="Other condition" />
+              <button type="submit" class="ui-text-btn accent-btn" aria-label="Add condition">Add</button>
+            </form>
+            <button v-if="!combatant.isPlayer && combatant.armorSlots > 0" type="button" class="ui-text-btn" @click="emit('update', combatant.id, { armorSlotsUsed: 0 }); menuOpen = false">Reset armor</button>
+            <button v-if="!combatant.isPlayer" type="button" class="remove-btn ui-text-btn danger" @click="emit('remove', combatant.id); menuOpen = false">Remove adversary</button>
+          </div>
+        </div>
+      </header>
+      <div
+        class="health-bar"
+        :class="healthTone"
+        role="progressbar"
+        :aria-label="`${label} health`"
+        :aria-valuemin="0"
+        :aria-valuemax="healthMax || 1"
+        :aria-valuenow="healthCurrent"
+        :aria-valuetext="`${healthCurrent} of ${healthMax} HP`"
+      >
+        <div class="health-bar-fill" :style="{ width: `${healthPercent}%` }" />
+      </div>
+      <p v-if="targeting && !targetable" class="target-hint">Acting — choose an opponent</p>
+      <div v-if="conditions.length" class="condition-tags">
+        <button v-for="condition in conditions" :key="condition" type="button" class="ui-chip" :aria-label="`Remove ${condition} condition`" @click="toggleCondition(condition)">{{ condition }} ×</button>
+      </div>
+      <div class="resource-pair">
+        <div class="resource-row health-row">
+          <div class="resource-heading"><span class="ui-label">Health</span><strong>{{ combatant.currentHp }} / {{ combatant.maxHp }}</strong></div>
+          <button type="button" class="icon-btn" aria-label="Decrease health" @click="adjust('currentHp', -1)"><Minus :size="13" /></button>
+          <button type="button" class="icon-btn" aria-label="Increase health" @click="adjust('currentHp', 1)"><Plus :size="13" /></button>
+        </div>
+        <div v-if="!combatant.isPlayer" class="resource-row stress-row">
+          <div class="resource-heading"><span class="ui-label">Stress</span><strong>{{ combatant.currentStress }} / {{ combatant.maxStress }}</strong></div>
+          <button type="button" class="icon-btn" aria-label="Decrease stress" @click="adjust('currentStress', -1)"><Minus :size="13" /></button>
+          <button type="button" class="icon-btn" aria-label="Increase stress" @click="adjust('currentStress', 1)"><Plus :size="13" /></button>
+        </div>
+        <small class="thresholds ui-art-aside">Major {{ combatant.thresholdMajor }} / Severe {{ combatant.thresholdSevere }}</small>
+      </div>
+      <div v-if="!combatant.isPlayer && combatant.armorSlots > 0" class="resource-pair secondary-resources">
+        <div class="armor-row">
+          <div class="resource-heading"><span class="ui-label">Armor</span><small :aria-label="`${combatant.armorSlotsUsed} of ${combatant.armorSlots} armor slots used`">{{ combatant.armorSlotsUsed }} / {{ combatant.armorSlots }}</small></div>
+          <div class="armor-slots">
+            <button
+              v-for="slot in combatant.armorSlots" :key="slot" type="button" class="icon-btn"
+              :aria-label="`${slot <= combatant.armorSlotsUsed ? 'Clear' : 'Mark'} armor slot ${slot}`"
+              :aria-pressed="slot <= combatant.armorSlotsUsed"
+              @click="emit('update', combatant.id, { armorSlotsUsed: slot <= combatant.armorSlotsUsed ? slot - 1 : slot })"
+            >{{ slot <= combatant.armorSlotsUsed ? '◆' : '◇' }}</button>
+          </div>
         </div>
       </div>
-    </header>
-    <div
-      class="health-bar"
-      :class="healthTone"
-      role="progressbar"
-      :aria-label="`${label} health`"
-      :aria-valuemin="0"
-      :aria-valuemax="healthMax || 1"
-      :aria-valuenow="healthCurrent"
-      :aria-valuetext="`${healthCurrent} of ${healthMax} HP`"
-    >
-      <div class="health-bar-fill" :style="{ width: `${healthPercent}%` }" />
-    </div>
-    <p v-if="targeting && !targetable" class="target-hint">Acting — choose an opponent</p>
-    <div v-if="conditions.length" class="condition-tags">
-      <button v-for="condition in conditions" :key="condition" type="button" :aria-label="`Remove ${condition} condition`" @click="toggleCondition(condition)">{{ condition }} ×</button>
-    </div>
-    <div class="resource-pair">
-      <div class="resource-row health-row">
-        <div class="resource-heading"><span>Health</span><strong>{{ combatant.currentHp }} / {{ combatant.maxHp }}</strong></div>
-        <button type="button" aria-label="Decrease health" @click="adjust('currentHp', -1)">−</button>
-        <button type="button" aria-label="Increase health" @click="adjust('currentHp', 1)">+</button>
+      <div class="card-actions">
+        <button type="button" class="damage-btn ui-text-btn accent-btn" @click="emit('damage', combatant.id)">Damage</button>
+        <button type="button" class="act-against-btn ui-btn-outline" :disabled="down" @click="emit('act-against')">Act against <ArrowRight :size="14" /></button>
       </div>
-      <div v-if="!combatant.isPlayer" class="resource-row stress-row">
-        <div class="resource-heading"><span>Stress</span><strong>{{ combatant.currentStress }} / {{ combatant.maxStress }}</strong></div>
-        <button type="button" aria-label="Decrease stress" @click="adjust('currentStress', -1)">−</button>
-        <button type="button" aria-label="Increase stress" @click="adjust('currentStress', 1)">+</button>
-      </div>
+      <form v-if="down && combatant.isPlayer" class="death-flow detail-panel" @submit.prevent="recordDeath">
+        <h4 class="ui-label ui-label-accent">Death move</h4>
+        <label class="ui-field"><span class="ui-label">Choose move</span>
+          <select v-model="deathMove" class="ui-underline-input" aria-label="Death move">
+            <option value="blaze_of_glory">Blaze of Glory</option>
+            <option value="avoid_death">Avoid Death</option>
+            <option value="risk_it_all">Risk It All</option>
+          </select>
+        </label>
+        <label class="ui-field"><span class="ui-label">{{ deathMove === 'risk_it_all' ? 'Rolled outcome (required)' : 'Outcome note' }}</span>
+          <input v-model="deathOutcome" class="ui-underline-input" aria-label="Death outcome" :required="deathMove === 'risk_it_all'" />
+        </label>
+        <label class="ui-field"><span class="ui-label">Scar or consequence</span> <input v-model="deathScar" class="ui-underline-input" aria-label="Scar or consequence" /></label>
+        <label class="checkbox-label"><input v-model="deathRetired" aria-label="Retired" type="checkbox" /> Retired</label>
+        <button type="submit" class="ui-btn-outline" :disabled="deathMove === 'risk_it_all' && !deathOutcome.trim()">Record death move</button>
+      </form>
     </div>
-    <div v-if="!combatant.isPlayer && combatant.armorSlots > 0" class="resource-pair secondary-resources">
-      <div class="armor-row">
-        <div class="resource-heading"><span>Armor</span><small :aria-label="`${combatant.armorSlotsUsed} of ${combatant.armorSlots} armor slots used`">{{ combatant.armorSlotsUsed }} / {{ combatant.armorSlots }}</small></div>
-        <div class="armor-slots">
-          <button
-            v-for="slot in combatant.armorSlots" :key="slot" type="button"
-            :aria-label="`${slot <= combatant.armorSlotsUsed ? 'Clear' : 'Mark'} armor slot ${slot}`"
-            :aria-pressed="slot <= combatant.armorSlotsUsed"
-            @click="emit('update', combatant.id, { armorSlotsUsed: slot <= combatant.armorSlotsUsed ? slot - 1 : slot })"
-          >{{ slot <= combatant.armorSlotsUsed ? '◆' : '◇' }}</button>
-        </div>
-      </div>
-    </div>
-    <div class="card-actions">
-      <small>Major {{ combatant.thresholdMajor }} / Severe {{ combatant.thresholdSevere }}</small>
-      <button type="button" class="damage-btn" @click="emit('damage', combatant.id)">Damage</button>
-      <button type="button" class="act-against-btn" :disabled="down" @click="emit('act-against')">Act against...</button>
-    </div>
-    <form v-if="down && combatant.isPlayer" class="death-flow detail-panel" @submit.prevent="recordDeath">
-      <h4>Death move</h4>
-      <label>Choose move
-        <select v-model="deathMove" aria-label="Death move">
-          <option value="blaze_of_glory">Blaze of Glory</option>
-          <option value="avoid_death">Avoid Death</option>
-          <option value="risk_it_all">Risk It All</option>
-        </select>
-      </label>
-      <label>{{ deathMove === 'risk_it_all' ? 'Rolled outcome (required)' : 'Outcome note' }}
-        <input v-model="deathOutcome" aria-label="Death outcome" :required="deathMove === 'risk_it_all'" />
-      </label>
-      <label>Scar or consequence <input v-model="deathScar" aria-label="Scar or consequence" /></label>
-      <label class="checkbox-label"><input v-model="deathRetired" aria-label="Retired" type="checkbox" /> Retired</label>
-      <button type="submit" :disabled="deathMove === 'risk_it_all' && !deathOutcome.trim()">Record death move</button>
-    </form>
   </article>
 </template>
 
 <style scoped>
-.combatant-card {
-  container-type: inline-size;
-  min-width: 0;
-  padding: 8px 10px;
-  border: 1px solid #33414d;
-  border-radius: 8px;
-  background: #111c28;
-  color: #f0e8d8;
-  font: 13px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-}
-.combatant-card.selected { border-color: #d0985c; box-shadow: inset 3px 0 #d0985c; }
-.combatant-card.targetable { border-color: #5a9aaa; outline: 2px solid #5a9aaa; outline-offset: 2px; }
-.combatant-card.targeting { border-color: #d0985c; outline: 2px solid #d0985c; outline-offset: 2px; }
-.combatant-card.down { border-style: dashed; }
+/* open art row: the token fades in on the left, text sits over its tail; no box around the combatant */
+.combatant-card { --art-row-h: 112px; container-type: inline-size; min-width: 0; min-height: 0; justify-content: flex-start; overflow: visible; font-size: 13px; line-height: 1.45; }
+.combatant-card .ui-art-strip { width: 124px; }
+.combatant-card .card-body { margin-left: 120px; padding: 10px 4px 10px 0; gap: 5px; }
+/* selected / acting use the shared .ui-art-row.active; a valid target swaps the copper for blue */
+.combatant-card.targetable { background: linear-gradient(90deg, var(--blue-bg), transparent 85%); }
+.combatant-card.targetable::before { background: var(--blue); }
+.combatant-card.targetable .ui-art-name { color: var(--blue); }
+.combatant-card.down .ui-art-strip { filter: grayscale(1); opacity: .5; }
+.combatant-card.down .combatant-select { color: var(--text-secondary); }
 .combatant-card[draggable="true"] { cursor: grab; }
-.combatant-card.dragging { cursor: grabbing; }
+.combatant-card.dragging { cursor: grabbing; opacity: .6; }
 .combatant-card :is(input, textarea) { cursor: text; }
 .combatant-card :is(select, a, summary) { cursor: pointer; }
-.combatant-card button, .combatant-card input, .combatant-card select {
-  box-sizing: border-box;
-  min-height: 32px;
-  border: 1px solid #43505c;
-  border-radius: 4px;
-  background: #0b1118;
-  color: #f0e8d8;
-  font: inherit;
-}
-.combatant-card button { padding: 4px 9px; cursor: pointer; }
-.combatant-card button:hover:not(:disabled) { border-color: #d0985c; background: #1b2a37; }
-.combatant-card button:disabled { opacity: .5; cursor: not-allowed; }
-.combatant-card :is(button, input, select):focus-visible { outline: 2px solid #5a9aaa; outline-offset: 3px; }
-.card-header { display: flex; align-items: flex-start; gap: 8px; }
-.health-bar {
-  box-sizing: border-box;
-  width: 100%;
-  height: 10px;
-  margin: 6px 0 2px;
-  overflow: hidden;
-  border: 1px solid currentColor;
-  border-radius: 3px;
-  background: #0b1118;
-  color: var(--green, #508a70);
-}
-.health-bar.wounded { color: #d0985c; }
-.health-bar.critical { color: var(--red, #c85060); }
-.health-bar-fill { height: 100%; background: currentColor; }
+.combatant-card button:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+
+.card-header { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .combatant-card .combatant-select {
-  flex: 1;
-  min-width: 0;
-  padding: 3px 0;
-  border: 0;
-  background: none;
-  font-size: 15px;
-  font-weight: 650;
-  text-align: left;
-  white-space: normal;
-  overflow-wrap: anywhere;
+  flex: 1; min-width: 0; padding: 0; border: none; background: none; font-size: 18px; line-height: 1.25;
+  text-align: left; white-space: normal; overflow-wrap: anywhere; cursor: pointer; transition: color var(--transition-fast);
 }
-.down-label { padding-top: 6px; color: #d0985c; }
-.card-menu { position: relative; }
+.combatant-card .combatant-select:hover { color: var(--accent); }
+.down-label { color: var(--red); border-color: var(--red); }
+.card-menu { position: relative; flex-shrink: 0; }
+
+/* fixed-size icon controls: no box, the global button padding reset so the icon keeps its size */
+.icon-btn {
+  display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; padding: 0;
+  border: none; border-radius: 50%; background: none; color: var(--text-secondary); transition: color var(--transition-fast), background var(--transition-fast);
+}
+.icon-btn:hover:not(:disabled) { color: var(--accent); background: var(--accent-bg); }
+.accent-btn, .accent-btn:hover { color: var(--accent); }
+
+/* popover: the one surface here, it floats over the roster */
 .menu-dropdown {
-  position: absolute;
-  top: 36px;
-  right: 0;
-  z-index: 10;
-  display: grid;
-  gap: 6px;
-  width: 240px;
-  max-width: 75vw;
-  padding: 10px;
-  border: 1px solid #5a9aaa;
-  border-radius: 6px;
-  background: #0b1118;
-  box-shadow: 0 8px 24px #0008;
+  position: absolute; top: 30px; right: 0; z-index: 10; display: grid; justify-items: start; gap: 10px;
+  width: 220px; padding: 12px 14px; border: 1px solid var(--accent-line); border-radius: var(--radius-md);
+  background: var(--bg-secondary); box-shadow: var(--shadow-md);
 }
-.menu-dropdown > button { text-align: left; }
-.custom-condition { display: flex; gap: 5px; }
-.custom-condition input { width: 100%; min-width: 0; }
-.combatant-card .remove-btn { color: #e9a297; }
-.target-hint { margin: 4px 0 8px; color: #86bac6; font-size: 12px; }
-.condition-tags { display: flex; flex-wrap: wrap; gap: 5px; margin: 6px 0; }
-.condition-tags button { color: #d9ccea; }
-.resource-pair { display: flex; flex-wrap: wrap; gap: 8px 14px; margin-top: 5px; }
-.resource-pair > div { flex: 1 1 100px; min-width: 0; }
-.resource-row { display: grid; grid-template-columns: 1fr 28px 28px; align-items: center; gap: 3px 4px; }
-.resource-heading { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 2px 6px; grid-column: 1 / -1; }
-.resource-row > button:first-of-type { grid-column: 2; }
-.combatant-card :is(.resource-row, .armor-slots) > button { min-height: 28px; min-width: 28px; padding: 2px 4px; }
-.resource-row strong { font-variant-numeric: tabular-nums; }
-.health-row .resource-heading > span { color: #a9c5ad; }
-.stress-row .resource-heading > span { color: #9080b8; }
-.armor-row { display: flex; flex-direction: column; gap: 3px; }
-.armor-slots { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 4px; }
-.armor-slots button[aria-pressed="true"] { color: #d0985c; border-color: #d0985c; }
-.card-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 6px; margin-top: 5px; padding-top: 4px; border-top: 1px solid #33414d; }
-.combatant-card .card-actions > button { min-height: 28px; padding: 2px 9px; }
-.card-actions small { flex: 1 1 100%; }
-.combatant-card .act-against-btn { margin-left: auto; color: #d0985c; }
-small { font-size: 12px; color: #c2bcb0; }
-.detail-panel { display: grid; gap: 8px; margin-top: 10px; padding-top: 10px; border-top: 1px solid #43505c; }
-.detail-panel h4 { margin: 0; font: 600 16px Palatino, "Palatino Linotype", serif; }
-.detail-panel label { display: grid; gap: 4px; }
-.detail-panel :is(input:not([type="checkbox"]), select) { width: 100%; min-width: 0; padding: 5px 7px; }
-.detail-panel .checkbox-label { display: flex; align-items: center; gap: 7px; }
-.checkbox-label input { min-height: 18px; width: 18px; accent-color: #d0985c; }
-@container (min-width: 390px) {
-  .resource-heading { grid-column: 1; }
+.menu-dropdown > .ui-text-btn { color: var(--text-secondary); }
+.menu-dropdown > .ui-text-btn:hover { color: var(--text-primary); }
+.menu-dropdown > .ui-text-btn[aria-pressed="true"] { color: var(--accent); }
+.custom-condition { display: flex; align-items: center; gap: 10px; width: 100%; }
+.custom-condition input { min-width: 0; }
+
+.health-bar {
+  width: 100%; height: 4px; margin: 2px 0; overflow: hidden; border-radius: 2px;
+  background: var(--border); color: var(--green);
+}
+.health-bar.wounded { color: var(--accent); }
+.health-bar.critical { color: var(--red); }
+.health-bar-fill { height: 100%; background: currentColor; transition: width var(--transition-base); }
+
+.target-hint { margin: 0; color: var(--blue); font-size: 12px; }
+.condition-tags { display: flex; flex-wrap: wrap; gap: 5px; }
+.condition-tags .ui-chip { background: none; cursor: pointer; color: var(--purple); border-color: var(--purple-bg); }
+.condition-tags .ui-chip:hover { border-color: var(--purple); }
+
+.resource-pair { display: flex; flex-wrap: wrap; gap: 4px 18px; }
+.resource-row { display: flex; align-items: center; gap: 2px; }
+.resource-heading { display: flex; align-items: baseline; gap: 6px; margin-right: 4px; }
+.resource-heading strong, .resource-heading small { font-variant-numeric: tabular-nums; font-weight: 500; }
+.resource-heading small { font-size: 12px; color: var(--text-secondary); }
+.stress-row .ui-label { color: var(--purple); }
+.armor-row { display: flex; align-items: center; gap: 6px; }
+.armor-slots { display: flex; flex-wrap: wrap; gap: 0; }
+.armor-slots .icon-btn { width: 20px; color: var(--text-muted); }
+.armor-slots .icon-btn[aria-pressed="true"] { color: var(--accent); }
+
+.resource-pair { align-items: center; }
+.thresholds { margin-left: auto; font-variant-numeric: tabular-nums; }
+.card-actions { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 4px 16px; }
+.act-against-btn { padding: 3px 12px; font-size: 12px; }
+
+.detail-panel { display: grid; gap: 10px; margin-top: 8px; padding-top: 10px; border-top: 1px solid var(--accent-line); justify-items: start; }
+.detail-panel h4 { margin: 0; font-weight: 400; }
+.detail-panel .ui-field { width: 100%; }
+.detail-panel .checkbox-label { display: flex; align-items: center; gap: 7px; font-size: 13px; color: var(--text-secondary); }
+.checkbox-label input { width: 16px; height: 16px; padding: 0; accent-color: var(--accent); }
+@container (max-width: 300px) {
+  .combatant-card .card-body { margin-left: 64px; }
 }
 </style>

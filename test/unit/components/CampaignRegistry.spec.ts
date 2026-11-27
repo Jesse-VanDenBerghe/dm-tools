@@ -101,10 +101,12 @@ describe('shared campaign selection', () => {
     const Sidebar = compileComponent('components/AppSidebar.vue', bindings)
     const Settings = compileComponent('pages/settings.vue', bindings)
     const CampaignDetail = compileComponent('pages/campaigns/[id].vue', bindings)
+    const PageHero = compileComponent('components/PageHero.vue', bindings)
     wrapper = mount(defineComponent({
       setup: () => () => h(Suspense, null, { default: () => h('div', [h(Sidebar), h(Settings), h(CampaignDetail)]) }),
     }), {
       global: {
+        components: { PageHero },
         stubs: {
           Teleport: true,
           NuxtLink: defineComponent({ props: ['to'], setup: (props, { slots }) => () => h('a', { href: props.to }, slots.default?.()) }),

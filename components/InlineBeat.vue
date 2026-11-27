@@ -80,7 +80,8 @@ function submitCustom() {
         <button
           v-for="outcome in outcomes"
           :key="outcome.id"
-          class="outcome-btn"
+          type="button"
+          class="outcome-btn ui-text-btn"
           @click.stop="selectOutcome(outcome.id)"
         >
           {{ outcome.description }}
@@ -88,7 +89,7 @@ function submitCustom() {
         <div class="outcome-custom">
           <input
             v-model="customOutcome"
-            class="custom-input"
+            class="custom-input ui-underline-input"
             placeholder="Custom outcome..."
             @click.stop
             @keydown.enter.stop="submitCustom"
@@ -100,83 +101,55 @@ function submitCustom() {
 </template>
 
 <style scoped>
-.inline-beat {
-  border-left: 2px solid var(--accent);
-  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
-  background: var(--accent-bg);
-  margin: 6px 0;
+.inline-beat { position: relative; }
+.inline-beat::after {
+  content: ''; position: absolute; bottom: 0; left: 0; right: 0; height: 1px; pointer-events: none;
+  background: linear-gradient(90deg, var(--accent-line), transparent 80%);
 }
-.inline-beat.used {
-  opacity: 0.6;
-  border-left-color: var(--green);
-  background: rgba(80, 138, 112, 0.08);
-}
+.inline-beat.used { opacity: 0.6; }
 
 .beat-row {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 8px 12px;
+  gap: 10px;
+  padding: 10px 8px;
   cursor: pointer;
   transition: background var(--transition-fast);
 }
-.beat-row:hover { background: rgba(208, 152, 92, 0.08); }
-.inline-beat.used .beat-row:hover { background: rgba(80, 138, 112, 0.06); }
+.beat-row:hover { background: linear-gradient(90deg, var(--accent-bg), transparent 85%); }
 
 .beat-check { display: flex; align-items: center; flex-shrink: 0; }
 .beat-check-icon { color: var(--green); }
 .beat-check-empty {
   width: 14px;
   height: 14px;
-  border: 1.5px solid var(--text-muted);
+  border: 1.5px solid var(--accent-line-strong);
   border-radius: 3px;
 }
 
-.beat-desc { flex: 1; font-size: 13px; color: var(--text-primary); }
+.beat-desc { flex: 1; font-size: 14px; line-height: 1.5; color: var(--text-primary); }
 .beat-struck { text-decoration: line-through; color: var(--text-muted); }
 
-.beat-expand { color: var(--text-muted); flex-shrink: 0; }
+.beat-expand { color: var(--accent); flex-shrink: 0; }
 
 .beat-resolved-outcome {
-  padding: 0 12px 8px 34px;
-  font-size: 12px;
+  padding: 0 8px 10px 32px;
+  font-size: 13px;
   color: var(--green);
 }
 
 .beat-outcomes {
-  padding: 0 12px 10px 34px;
+  padding: 0 8px 12px 32px;
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 8px;
 }
 
-.outcome-btn {
-  text-align: left;
-  background: var(--bg-tertiary);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  color: var(--text-secondary);
-  font-size: 12px;
-  padding: 6px 10px;
-  cursor: pointer;
-  transition: border-color var(--transition-fast), color var(--transition-fast);
-}
-.outcome-btn:hover { border-color: var(--accent); color: var(--text-primary); }
+.outcome-btn { justify-content: flex-start; text-align: left; color: var(--text-secondary); line-height: 1.45; }
+.outcome-btn::before { content: '→'; color: var(--accent); margin-right: 6px; }
+.outcome-btn:hover { color: var(--accent); }
 
 .outcome-custom { margin-top: 2px; }
-.custom-input {
-  width: 100%;
-  background: var(--bg-tertiary);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  color: var(--text-primary);
-  font-size: 12px;
-  padding: 6px 10px;
-  font-family: inherit;
-  outline: none;
-  box-sizing: border-box;
-}
-.custom-input:focus { border-color: var(--accent); }
 
 .fade-enter-active, .fade-leave-active { transition: opacity 0.15s; }
 .fade-enter-from, .fade-leave-to { opacity: 0; }

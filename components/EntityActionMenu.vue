@@ -92,7 +92,7 @@ onUnmounted(() => document.removeEventListener('click', onDocumentClick))
 <template>
   <div ref="menuRef" class="entity-action-menu">
     <button
-      class="entity-btn"
+      class="ui-pill entity-btn"
       :style="{ color: entityColor, borderColor: entityColor }"
       @click="toggle"
     >
@@ -101,20 +101,20 @@ onUnmounted(() => document.removeEventListener('click', onDocumentClick))
     </button>
 
     <Transition name="fade">
-      <div v-if="open" class="action-dropdown" @click.stop>
+      <div v-if="open" class="ui-menu action-dropdown" @click.stop>
         <template v-if="selectedAction">
           <div class="action-confirm">
-            <div class="action-confirm-label">{{ entity.name }}: {{ selectedAction }}</div>
+            <div class="ui-label ui-label-accent action-confirm-label">{{ entity.name }}: {{ selectedAction }}</div>
             <input
               v-model="detailText"
-              class="action-detail-input"
+              class="ui-underline-input action-detail-input"
               placeholder="Add detail (optional)..."
               @keydown.enter="confirmAction"
               @keydown.escape="selectedAction = null"
             />
             <div class="action-confirm-btns">
-              <button class="confirm-btn" @click="confirmAction">Log</button>
-              <button class="cancel-btn" @click="selectedAction = null">Back</button>
+              <button class="ui-text-btn cancel-btn" @click="selectedAction = null">Back</button>
+              <button class="ui-btn-outline confirm-btn" @click="confirmAction">Log</button>
             </div>
           </div>
         </template>
@@ -122,15 +122,15 @@ onUnmounted(() => document.removeEventListener('click', onDocumentClick))
           <div class="action-confirm">
             <input
               v-model="otherText"
-              class="action-detail-input"
+              class="ui-underline-input action-detail-input"
               placeholder="What happened?"
               autofocus
               @keydown.enter="confirmOther"
               @keydown.escape="showOther = false"
             />
             <div class="action-confirm-btns">
-              <button class="confirm-btn" @click="confirmOther">Log</button>
-              <button class="cancel-btn" @click="showOther = false">Back</button>
+              <button class="ui-text-btn cancel-btn" @click="showOther = false">Back</button>
+              <button class="ui-btn-outline confirm-btn" @click="confirmOther">Log</button>
             </div>
           </div>
         </template>
@@ -138,12 +138,12 @@ onUnmounted(() => document.removeEventListener('click', onDocumentClick))
           <button
             v-for="action in actions"
             :key="action"
-            class="action-item"
+            class="ui-menu-item action-item"
             @click="selectAction(action)"
           >
             {{ action }}
           </button>
-          <button class="action-item action-other" @click="showOther = true">Other...</button>
+          <button class="ui-menu-item action-item action-other" @click="showOther = true">Other...</button>
         </template>
       </div>
     </Transition>
@@ -152,85 +152,13 @@ onUnmounted(() => document.removeEventListener('click', onDocumentClick))
 
 <style scoped>
 .entity-action-menu { position: relative; display: inline-block; }
-
-.entity-btn {
-  background: none;
-  border: 1px solid;
-  border-radius: var(--radius-sm);
-  padding: 4px 10px;
-  font-size: 12px;
-  cursor: pointer;
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  transition: background var(--transition-fast), opacity var(--transition-fast);
-}
-.entity-btn:hover { background: var(--bg-tertiary); }
-
-.action-dropdown {
-  position: absolute;
-  top: calc(100% + 4px);
-  left: 0;
-  background: var(--bg-secondary);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  box-shadow: var(--shadow-overlay);
-  z-index: 200;
-  min-width: 180px;
-  overflow: hidden;
-}
-
-.action-item {
-  display: block;
-  width: 100%;
-  text-align: left;
-  background: none;
-  border: none;
-  color: var(--text-secondary);
-  font-size: 13px;
-  padding: 8px 14px;
-  cursor: pointer;
-  transition: background var(--transition-fast), color var(--transition-fast);
-}
-.action-item:hover { background: var(--bg-tertiary); color: var(--text-primary); }
+.entity-btn:hover { background: var(--bg-hover); }
+.action-dropdown { top: calc(100% + 4px); left: 0; }
 .action-other { color: var(--text-muted); font-style: italic; }
-
-.action-confirm { padding: 10px; display: flex; flex-direction: column; gap: 8px; }
-.action-confirm-label { font-size: 12px; color: var(--text-primary); font-weight: 500; }
-.action-detail-input {
-  width: 100%;
-  background: var(--bg-tertiary);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  color: var(--text-primary);
-  font-size: 12px;
-  padding: 6px 8px;
-  font-family: inherit;
-  outline: none;
-  box-sizing: border-box;
-}
-.action-detail-input:focus { border-color: var(--accent); }
-.action-confirm-btns { display: flex; gap: 6px; }
-.confirm-btn {
-  background: var(--accent-bg);
-  border: 1px solid var(--accent-border);
-  color: var(--accent);
-  font-size: 11px;
-  padding: 4px 12px;
-  border-radius: var(--radius-sm);
-  cursor: pointer;
-}
-.confirm-btn:hover { border-color: var(--accent); }
-.cancel-btn {
-  background: none;
-  border: 1px solid var(--border);
-  color: var(--text-muted);
-  font-size: 11px;
-  padding: 4px 10px;
-  border-radius: var(--radius-sm);
-  cursor: pointer;
-}
-.cancel-btn:hover { color: var(--text-primary); border-color: var(--text-muted); }
+.action-confirm { padding: 10px 14px 12px; display: flex; flex-direction: column; gap: 10px; }
+.action-confirm-btns { display: flex; align-items: center; justify-content: flex-end; gap: 14px; }
+.confirm-btn { padding: 3px 12px; font-size: 12px; }
+.cancel-btn { font-size: 12px; }
 
 .fade-enter-active, .fade-leave-active { transition: opacity 0.1s; }
 .fade-enter-from, .fade-leave-to { opacity: 0; }

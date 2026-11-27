@@ -1,6 +1,7 @@
 import type { SessionRecap } from '~/server/utils/db'
 
-const STEPS = ['timeline', 'followups', 'summary', 'threads', 'world'] as const
+// 'scenes' is optional: finishing does not require it (see finish.post.ts)
+const STEPS = ['timeline', 'followups', 'summary', 'threads', 'scenes', 'world'] as const
 type RecapStep = (typeof STEPS)[number]
 
 export function useRecap(sessionId: number) {

@@ -30,12 +30,13 @@ describe('table map', () => {
     db.setCombatantPosition(g1.id, 0.1, 0.2)
     db.setCombatantPosition(g2.id, 0.3, 0.4)
     db.setCombatantPosition(pc.id, 0.5, 0.6)
+    db.updateCombatant(pc.id, { conditions: 'Hidden, Vulnerable' })
     const tokens = tableTokens(db, db.getCombatants(sessionId))
     expect(tokens).toHaveLength(3)
     expect(tokens).toEqual(expect.arrayContaining([
-      { id: g1.id, label: 'Goblin 1', side: 'adversary', x: 0.1, y: 0.2, down: false, image: null },
-      { id: g2.id, label: 'Goblin 2', side: 'adversary', x: 0.3, y: 0.4, down: true, image: null },
-      { id: pc.id, label: 'Mira', side: 'pc', x: 0.5, y: 0.6, down: false, image: null },
+      { id: g1.id, label: 'Goblin 1', side: 'adversary', x: 0.1, y: 0.2, down: false, image: null, conditions: [] },
+      { id: g2.id, label: 'Goblin 2', side: 'adversary', x: 0.3, y: 0.4, down: true, image: null, conditions: [] },
+      { id: pc.id, label: 'Mira', side: 'pc', x: 0.5, y: 0.6, down: false, image: null, conditions: ['Hidden', 'Vulnerable'] },
     ]))
   })
 
@@ -132,7 +133,7 @@ describe('tokenImage', () => {
     db.setTableImage('adversary_token', 'whelp', 'w.png')
     const c = add({ sourceSlug: 'whelp' })
     db.setCombatantPosition(c.id, 0.1, 0.1)
-    expect(Object.keys(tableTokens(db, db.getCombatants(sessionId))[0]!).sort()).toEqual(['down', 'id', 'image', 'label', 'side', 'x', 'y'])
+    expect(Object.keys(tableTokens(db, db.getCombatants(sessionId))[0]!).sort()).toEqual(['conditions', 'down', 'id', 'image', 'label', 'side', 'x', 'y'])
   })
   it('puts image on the TV token', () => {
     db.setTableImage('adversary_token', 'whelp', 'w.png')
@@ -201,5 +202,32 @@ describe('revealLabel', () => {
     expect(revealLabel({ data: { name: '' } }, 'howe-dead')).toBe('howe-dead')
     expect(revealLabel({ data: {} }, 'howe-dead')).toBe('howe-dead')
     expect(revealLabel(null, 'howe-dead')).toBe('howe-dead')
+  })
+})
+
+describe('token images endpoint', () => {
+  it('serves scene images like token art, and still rejects other owner types', async () => {
+    const { vi } = await import('vitest')
+    const { createError } = await import('h3')
+    const db = createDatabase(':memory:')
+    db.setTableImage('scene', 'the-howe', 'howe.png')
+    db.setTableImage('scene', 'the-bend', 'bend-1.png')
+    const picked = db.addSceneImage('the-bend', 'bend-2.png')
+    db.setShownSceneImage('the-bend', picked)
+    db.setTableImage('adversary_token', 'wolf', 'wolf.png')
+    let ownerType = 'scene'
+    vi.stubGlobal('defineEventHandler', (h: unknown) => h)
+    vi.stubGlobal('createError', createError)
+    vi.stubGlobal('getQuery', () => ({ ownerType }))
+    const handler = (await import('~/server/api/table/images/tokens.get')).default as (e: unknown) => unknown
+    const event = { context: { db } }
+    expect(handler(event)).toEqual({
+      'the-howe': { url: '/api/table/images/howe.png', crop: null },
+      'the-bend': { url: '/api/table/images/bend-2.png', crop: null }, // the picked one, not the first
+    })
+    ownerType = 'session'
+    expect(() => handler(event)).toThrow()
+    vi.unstubAllGlobals()
+    db.close()
   })
 })

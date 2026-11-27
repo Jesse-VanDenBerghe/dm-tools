@@ -94,7 +94,7 @@ export async function startSceneCombat(db: Database, vault: VaultService, sessio
       db.endCombat(sessionId)
       db.addTimelineEvent(sessionId, {
         eventType: 'combat_ended',
-        content: `Combat ended · Round ${previous.round} · Fear ${previous.fear}`,
+        content: 'Combat ended',
         sceneSlug: db.getActiveSceneSlug(sessionId),
       })
     }
@@ -104,6 +104,10 @@ export async function startSceneCombat(db: Database, vault: VaultService, sessio
     db.ensureCombatState(sessionId, pcs.length)
     db.startCombat(sessionId)
     syncPcCombatants(db, pcs, sessionId)
+    // fresh snapshots replace this scene's earlier roster copies instead of piling up
+    for (const reference of db.listSessionReferences(sessionId)) {
+      if (reference.sourceSceneSlug === sceneSlug) db.deleteSessionReference(reference.id)
+    }
     const references = db.importSessionReferences(sessionId, inputs)
     for (const reference of references) {
       if (reference.referenceType === 'adversary') addReferenceCombatant(db, sessionId, reference.id)

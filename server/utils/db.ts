@@ -2,6 +2,7 @@ import BetterSqlite3 from 'better-sqlite3'
 import { createError } from 'h3'
 import { createAiTables, type AiDatabase } from './aiDb'
 import { clampInt } from './daggerheart'
+import { withoutStatParts } from '~/utils/narrativeTimeline'
 import type { ArtOwnerType } from '~/utils/artOwner'
 import type { CombatAttackRecord } from '~/types/combat'
 import type { EncounterActionRecord } from '~/types/encounterActions'
@@ -81,6 +82,12 @@ export interface StoredEncounterAction {
   generation: number
   source: Combatant | SessionReference
   target: Combatant | null
+  /** every target at prepare time; older rows only have target */
+  targets?: Combatant[]
+  /** PCs whose vault sheet still needs the applied state; older rows use pendingPc */
+  pendingPcs?: Combatant[]
+  /** ids in pendingPcs whose Stress or armor was changed by a step */
+  pendingPcStress?: number[]
   pendingPc: Combatant | null
 }
 
@@ -211,6 +218,9 @@ export interface Database {
   saveCombatAttack(attack: StoredCombatAttack): void
   insertEncounterAction(input: Omit<StoredEncounterAction, 'record'> & { record: Omit<EncounterActionRecord, 'id'> }): EncounterActionRecord
   getStoredEncounterAction(id: number, sessionId: number): StoredEncounterAction | undefined
+  listStoredEncounterActions(sessionId: number): StoredEncounterAction[]
+  /** Copies a template's features into the combatants and references made from it, in sessions not yet finished. */
+  syncTemplateActions(type: 'adversary' | 'npc' | 'environment', slug: string, actions: unknown): void
   saveEncounterAction(action: StoredEncounterAction): void
   ai: AiDatabase
 
@@ -248,7 +258,7 @@ export interface Database {
   reorderTimelineEvents(sessionId: number, orderedIds: number[]): void
   getTimelineEvent(id: number): TimelineEvent | undefined
   deleteTimelineEvent(id: number): void
-  updateTimelineEvent(id: number, updates: { editedContent?: string | null; deleted?: boolean }): void
+  updateTimelineEvent(id: number, updates: { editedContent?: string | null; deleted?: boolean; content?: string; metadata?: Record<string, unknown> | null }): void
   getTimelineEventEntities(eventId: number): TimelineEventEntity[]
   setTimelineEventEntities(eventId: number, entities: { entityType: string; entitySlug: string }[]): void
 
@@ -275,6 +285,8 @@ export interface Database {
   clearTableReveal(sessionId: number): void
   getTableImageCrop(type: TableImageOwnerType, ref: string): TokenCrop | null
   listTokenImages(type: ArtOwnerType): Array<{ ref: string; filename: string; crop: TokenCrop | null }>
+  /** Each scene's cover: its picked gallery image, else the first (like getTableImage('scene')). */
+  listSceneCovers(): Array<{ ref: string; filename: string }>
   setTableImageCrop(type: TableImageOwnerType, ref: string, crop: TokenCrop | null): void
   listSceneImages(sceneSlug: string): SceneImage[]
   addSceneImage(sceneSlug: string, filename: string): number
@@ -856,7 +868,10 @@ export function createDatabase(dbPath: string): Database {
       id: row.id as number,
       sessionId: row.session_id as number,
       eventType: row.event_type as string,
-      content: row.content as string,
+      // older attack, feature and combat-end lines carried "3 HP lost · 1 Fear spent" / "Round 1 · Fear 3"; shown without it
+      content: row.event_type === 'combat_attack' || row.event_type === 'combat_action' ? withoutStatParts(row.content as string)
+        : row.event_type === 'combat_ended' ? 'Combat ended'
+        : row.content as string,
       editedContent: (row.edited_content as string) ?? null,
       deleted: (row.deleted as number) === 1,
       entityRef: (row.entity_ref as string) || null,
@@ -1105,6 +1120,26 @@ export function createDatabase(dbPath: string): Database {
       return row ? { record: JSON.parse(row.record_json), ...JSON.parse(row.context_json) } : undefined
     },
 
+    syncTemplateActions(type, slug, actions) {
+      // combat keeps a copy of each stat block; features edited mid-fight must reach that copy or their rules never fire
+      const set = actions === undefined ? "json_remove(COL, '$.actions')" : "json_set(COL, '$.actions', json(@actions))"
+      const params = { slug, actions: actions === undefined ? null : JSON.stringify(actions) }
+      const open = "session_id IN (SELECT id FROM sessions WHERE phase != 'finished')"
+      const npc = type === 'npc' ? "source_type = 'npc'" : "(source_type IS NULL OR source_type != 'npc')"
+      sqlite.transaction(() => {
+        if (type !== 'environment') {
+          sqlite.prepare(`UPDATE combatants SET stat_block_json = ${set.replace('COL', 'stat_block_json')} WHERE source_slug = @slug AND stat_block_json IS NOT NULL AND is_player = 0 AND ${npc} AND ${open}`).run(params)
+        }
+        const refType = type === 'environment' ? "reference_type = 'environment'" : `reference_type = 'adversary' AND ${npc}`
+        sqlite.prepare(`UPDATE session_references SET stat_block = ${set.replace('COL', 'stat_block')} WHERE source_entity_slug = @slug AND stat_block IS NOT NULL AND ${refType} AND ${open}`).run(params)
+      })()
+    },
+
+    listStoredEncounterActions(sessionId) {
+      const rows = sqlite.prepare('SELECT record_json, context_json FROM encounter_actions WHERE session_id = ?').all(sessionId) as Array<{ record_json: string; context_json: string }>
+      return rows.map(row => ({ record: JSON.parse(row.record_json), ...JSON.parse(row.context_json) }))
+    },
+
     saveEncounterAction({ record, ...context }) {
       sqlite.prepare('UPDATE encounter_actions SET record_json = ?, context_json = ? WHERE id = ? AND session_id = ?').run(JSON.stringify(record), JSON.stringify(context), record.id, record.sessionId)
     },
@@ -1165,7 +1200,7 @@ export function createDatabase(dbPath: string): Database {
         if (mode === 'reset') {
           const attacks = sqlite.prepare('SELECT context_json FROM combat_attacks WHERE session_id = ?').all(id) as Array<{ context_json: string }>
           const actions = sqlite.prepare('SELECT context_json FROM encounter_actions WHERE session_id = ?').all(id) as Array<{ context_json: string }>
-          if ([...attacks, ...actions].some(row => JSON.parse(row.context_json).pendingPc != null)) {
+          if ([...attacks, ...actions].some(row => { const context = JSON.parse(row.context_json); return context.pendingPc != null || context.pendingPcs?.length > 0 })) {
             throw createError({ statusCode: 409, statusMessage: 'Resolve pending PC vault synchronization: retry Apply successfully before resetting this session' })
           }
           sqlite.prepare('DELETE FROM follow_ups WHERE timeline_event_id IN (SELECT id FROM timeline_events WHERE session_id = ?)').run(id)
@@ -1419,8 +1454,10 @@ export function createDatabase(dbPath: string): Database {
         SELECT te.*, f.id AS follow_up_id
         FROM timeline_events te LEFT JOIN follow_ups f ON f.timeline_event_id = te.id
         WHERE te.session_id = ?
+          AND te.event_type NOT IN ('combatant_changed', 'condition_changed', 'fear_changed', 'combat_round')
         ORDER BY te.sort_order ASC, te.id ASC
       `).all(sessionId) as Record<string, unknown>[]
+      // HP/Stress/Fear/condition/round lines from before they stopped being logged are table tracking, not story
       return rows.map(mapTimelineEvent)
     },
 
@@ -1455,6 +1492,14 @@ export function createDatabase(dbPath: string): Database {
       if ('deleted' in updates) {
         sets.push('deleted = ?')
         values.push(updates.deleted ? 1 : 0)
+      }
+      if (updates.content !== undefined) {
+        sets.push('content = ?')
+        values.push(updates.content)
+      }
+      if ('metadata' in updates) {
+        sets.push('metadata_json = ?')
+        values.push(updates.metadata ? JSON.stringify(updates.metadata) : null)
       }
       if (sets.length === 0) return
       values.push(id)
@@ -1670,6 +1715,16 @@ export function createDatabase(dbPath: string): Database {
 
     setTableImageCrop(type, ref, crop) {
       sqlite.prepare('UPDATE table_images SET crop_json = ? WHERE owner_type = ? AND owner_ref = ?').run(crop ? JSON.stringify(crop) : null, type, ref)
+    },
+
+    listSceneCovers() {
+      const rows = sqlite.prepare('SELECT scene_slug, filename, shown FROM scene_images ORDER BY scene_slug, position, id').all() as Array<{ scene_slug: string; filename: string; shown: number }>
+      const covers = new Map<string, { filename: string; shown: boolean }>()
+      for (const r of rows) {
+        const cur = covers.get(r.scene_slug)
+        if (!cur || (r.shown && !cur.shown)) covers.set(r.scene_slug, { filename: r.filename, shown: !!r.shown })
+      }
+      return [...covers].map(([ref, c]) => ({ ref, filename: c.filename }))
     },
 
     listSceneImages(sceneSlug) {

@@ -18,6 +18,7 @@ const ENTITY_COLORS: Record<string, string> = {
   scene: 'var(--entity-scene)',
   adversary: 'var(--entity-adversary)',
   environment: 'var(--entity-environment)',
+  gmnote: 'var(--entity-gmnote)',
 }
 
 const resolvedEntities = ref<Record<string, { entityType: string; slug: string }>>({})
@@ -121,12 +122,12 @@ function handleClick(e: MouseEvent) {
 .wikilink-body :deep(h2),
 .wikilink-body :deep(h3),
 .wikilink-body :deep(h4) {
-  margin: 12px 0 4px; color: var(--text-primary); font-weight: 700;
+  margin: 14px 0 6px; color: var(--text-primary); font-family: var(--font-display); font-weight: 400;
 }
-.wikilink-body :deep(h1) { font-size: 18px; }
-.wikilink-body :deep(h2) { font-size: 16px; }
-.wikilink-body :deep(h3) { font-size: 14px; }
-.wikilink-body :deep(h4) { font-size: 13px; color: var(--text-secondary); }
+.wikilink-body :deep(h1) { font-size: 19px; }
+.wikilink-body :deep(h2) { font-size: 16px; color: var(--accent); }
+.wikilink-body :deep(h3) { font-size: 14px; color: var(--accent); }
+.wikilink-body :deep(h4) { font-size: 13px; font-family: var(--font-body); font-weight: 600; }
 .wikilink-body :deep(ul), .wikilink-body :deep(ol) {
   margin: 2px 0 8px; padding-left: 22px;
 }
@@ -138,15 +139,15 @@ function handleClick(e: MouseEvent) {
   font-size: 12px; color: var(--accent);
 }
 .wikilink-body :deep(pre) {
-  background: var(--bg-tertiary); padding: 12px 14px; border-radius: 6px;
+  background: var(--bg-tertiary); padding: 12px 14px; border-radius: var(--radius-md);
   margin: 8px 0; overflow-x: auto;
 }
 .wikilink-body :deep(pre code) { background: none; padding: 0; }
 .wikilink-body :deep(hr) {
-  border: none; border-top: 1px solid var(--border); margin: 14px 0;
+  border: none; height: 1px; margin: 14px 0; background: linear-gradient(90deg, var(--accent-line), transparent 80%);
 }
 .wikilink-body :deep(blockquote) {
-  border-left: 3px solid var(--accent); margin: 8px 0; padding: 4px 14px;
+  border-left: 2px solid var(--accent-line-strong); margin: 8px 0; padding: 3px 12px;
   color: var(--text-secondary); font-style: italic;
 }
 .wikilink-body :deep(.wikilink) {

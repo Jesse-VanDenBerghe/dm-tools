@@ -139,6 +139,17 @@ function openEntityPicker(imageId: string, filename: string) {
   attachingImageFilename.value = filename
   showEntityPicker.value = true
 }
+
+// "Using search_entities" x7 in a row reads as noise; show it once with a count
+const displayMessages = computed(() => {
+  const out: Array<(typeof state.value.messages)[number] & { repeat?: number }> = []
+  for (const m of state.value.messages) {
+    const prev = out.at(-1)
+    if (m.role === 'tool' && prev?.role === 'tool' && prev.content === m.content) prev.repeat = (prev.repeat ?? 1) + 1
+    else out.push(m.role === 'tool' ? { ...m } : m)
+  }
+  return out
+})
 </script>
 
 <template>
@@ -146,14 +157,13 @@ function openEntityPicker(imageId: string, filename: string) {
     <aside v-if="state.isOpen" class="chat-panel">
       <div class="chat-header">
         <div class="header-center">
-          <Feather :size="12" class="header-icon" />
-          <span class="header-label">Quill</span>
+          <span class="ui-label ui-label-accent header-label"><Feather :size="11" /> Quill</span>
           <button class="convo-switcher" @click="switcherOpen = !switcherOpen">
             {{ activeConvoLabel }}
             <ChevronDown :size="10" class="convo-chevron" />
           </button>
         </div>
-        <button class="new-convo-btn" title="New conversation" @click="handleNewConversation">
+        <button class="ui-text-btn new-convo-btn" title="New conversation" @click="handleNewConversation">
           <Plus :size="12" /> New
         </button>
         <div class="header-divider" />
@@ -163,7 +173,7 @@ function openEntityPicker(imageId: string, filename: string) {
         <div
           v-for="c in state.conversations"
           :key="c.id"
-          class="convo-row"
+          class="convo-row ui-divider"
           :class="{ active: c.id === state.activeConversationId }"
         >
           <button
@@ -188,25 +198,25 @@ function openEntityPicker(imageId: string, filename: string) {
           Start a new conversation to chat with Quill.
         </div>
 
-        <template v-for="(msg, idx) in state.messages" :key="msg.id">
+        <template v-for="(msg, idx) in displayMessages" :key="msg.id">
           <!-- Speaker change divider -->
           <div
             v-if="idx > 0
-              && state.messages[idx - 1].role !== msg.role
+              && displayMessages[idx - 1]!.role !== msg.role
               && msg.role !== 'tool'
-              && state.messages[idx - 1].role !== 'tool'"
+              && displayMessages[idx - 1]!.role !== 'tool'"
             class="speaker-divider"
           />
 
           <div v-if="msg.role === 'user'" class="msg msg-user">
-            <div class="msg-label-user">You</div>
+            <div class="ui-label msg-label-user">You</div>
             <div v-if="msg.attachments?.length" class="message-attachments">
               <template v-for="att in msg.attachments" :key="att.id">
                 <template v-if="att.type === 'image'">
                   <a v-if="!brokenImages.has(att.id)" :href="att.url" target="_blank" class="message-image">
                     <img :src="att.url" :alt="att.filename" @error="onImageError(att.id)" />
                   </a>
-                  <div v-else class="image-expired">Image expired</div>
+                  <div v-else class="image-expired ui-muted">Image expired</div>
                 </template>
                 <div v-else class="file-chip">
                   <FileText v-if="att.type === 'pdf'" :size="14" class="file-chip-icon" />
@@ -219,7 +229,7 @@ function openEntityPicker(imageId: string, filename: string) {
             <div class="msg-content">{{ msg.content }}</div>
             <button
               v-if="msg.attachments?.some(a => a.type === 'image' && !brokenImages.has(a.id))"
-              class="attach-button"
+              class="attach-button ui-text-btn"
               @click="openEntityPicker(msg.attachments!.find(a => a.type === 'image')!.id, msg.attachments!.find(a => a.type === 'image')!.filename)"
             >
               <Link :size="14" />
@@ -228,14 +238,14 @@ function openEntityPicker(imageId: string, filename: string) {
           </div>
 
           <div v-else-if="msg.role === 'assistant'" class="msg msg-assistant">
-            <div class="msg-label">Quill</div>
+            <div class="ui-label ui-label-accent msg-label">Quill</div>
             <div class="msg-content markdown-body" v-html="renderMarkdown(msg.content)" />
           </div>
 
           <div v-else-if="msg.role === 'tool'" class="msg msg-tool">
             <div class="tool-indicator">
               <span class="tool-icon">~</span>
-              {{ msg.content }}
+              {{ msg.content }}<span v-if="msg.repeat" class="tool-repeat">×{{ msg.repeat }}</span>
             </div>
           </div>
 
@@ -244,7 +254,7 @@ function openEntityPicker(imageId: string, filename: string) {
           </div>
 
           <div v-else-if="msg.role === 'error'" class="msg msg-error">
-            <div class="msg-error-content">{{ msg.content }}</div>
+            <div class="msg-error-content ui-error">{{ msg.content }}</div>
           </div>
         </template>
 
@@ -287,15 +297,15 @@ function openEntityPicker(imageId: string, filename: string) {
             @keydown="handleKeydown"
           />
           <button
-            class="attach-file-button"
+            class="ui-text-btn attach-file-button"
             :disabled="state.isStreaming"
             title="Attach file"
             @click="fileInputRef?.click()"
           >
             <Paperclip :size="16" />
           </button>
-          <button class="send-btn" :disabled="(!messageInput.trim() && !pendingFile) || state.isStreaming" @click="handleSend()">
-            <Send :size="15" />
+          <button class="ui-btn-outline send-btn" aria-label="Send" :disabled="(!messageInput.trim() && !pendingFile) || state.isStreaming" @click="handleSend()">
+            <Send :size="14" />
           </button>
         </div>
       </div>
@@ -304,7 +314,7 @@ function openEntityPicker(imageId: string, filename: string) {
 
   <div v-if="showEntityPicker" class="entity-picker-overlay" @click.self="showEntityPicker = false">
     <div class="entity-picker">
-      <h4>Attach image to entity</h4>
+      <h4 class="ui-section-heading">Attach image to entity</h4>
       <EntitySearch
         placeholder="Search or browse entities…"
         selection-hint="attach"
@@ -331,7 +341,7 @@ function openEntityPicker(imageId: string, filename: string) {
   left: 0;
   bottom: 0;
   width: 1px;
-  background: linear-gradient(180deg, rgba(208, 152, 92, 0.35), rgba(208, 152, 92, 0.08) 70%, transparent);
+  background: linear-gradient(180deg, var(--accent-line-strong), var(--accent-bg) 70%, transparent);
   pointer-events: none;
   z-index: 1;
 }
@@ -345,15 +355,10 @@ function openEntityPicker(imageId: string, filename: string) {
 .header-center {
   display: flex; flex-direction: column; align-items: center; gap: 2px;
 }
-.header-icon { color: var(--accent); margin-bottom: 2px; }
-.header-label {
-  font-family: var(--font-display);
-  font-size: 9px; text-transform: uppercase;
-  letter-spacing: 3px; color: var(--accent);
-}
+.header-label { display: inline-flex; align-items: center; gap: 5px; } /* text style from .ui-label */
 .convo-switcher {
   background: none; border: none; padding: 0;
-  color: var(--text-primary); font-size: 14px;
+  color: var(--text-primary); font-size: 17px;
   font-family: var(--font-display);
   cursor: pointer; display: inline-flex;
   align-items: center; gap: 4px;
@@ -361,32 +366,20 @@ function openEntityPicker(imageId: string, filename: string) {
 }
 .convo-switcher:hover { color: var(--accent); }
 .convo-chevron { color: var(--text-muted); }
-.new-convo-btn {
-  position: absolute; right: 16px; top: 14px;
-  background: none; border: none;
-  color: var(--text-muted); font-size: 11px;
-  cursor: pointer; display: inline-flex;
-  align-items: center; gap: 3px;
-  transition: color var(--transition-fast);
-}
+.new-convo-btn { position: absolute; right: 16px; top: 16px; font-size: 12px; }
 .new-convo-btn:hover { color: var(--accent); }
 .header-divider {
   position: absolute; bottom: 0;
   left: 10%; right: 10%;
   height: 1px;
-  background: linear-gradient(90deg, transparent, rgba(208, 152, 92, 0.35), transparent);
+  background: linear-gradient(90deg, transparent, var(--accent-line-strong), transparent);
 }
 
-.convo-dropdown {
-  border-bottom: 1px solid var(--border); background: var(--bg-tertiary);
-  max-height: 200px; overflow-y: auto;
-}
-.convo-row {
-  display: flex; align-items: center;
-}
-.convo-row:hover { background: var(--bg-secondary); }
+.convo-dropdown { max-height: 200px; overflow-y: auto; padding: 0 12px; }
+.convo-row { display: flex; align-items: center; } /* hairline from .ui-divider */
+.convo-row:hover, .convo-row.active { background: linear-gradient(90deg, var(--accent-bg), transparent 85%); }
 .convo-option {
-  flex: 1; padding: 8px 16px; font-size: 12px;
+  flex: 1; padding: 9px 8px; font-size: 14px;
   color: var(--text-secondary); background: none; border: none; text-align: left; cursor: pointer;
   font-family: var(--font-display);
   transition: color var(--transition-fast);
@@ -410,7 +403,7 @@ function openEntityPicker(imageId: string, filename: string) {
 /* Speaker divider */
 .speaker-divider {
   height: 1px; margin: 2px 0;
-  background: linear-gradient(90deg, transparent, rgba(208, 152, 92, 0.15), transparent);
+  background: linear-gradient(90deg, transparent, var(--accent-line), transparent);
 }
 
 /* Messages */
@@ -420,42 +413,28 @@ function openEntityPicker(imageId: string, filename: string) {
 .msg-proposal { width: 100%; }
 .msg-error { text-align: left; }
 
-.msg-label {
-  font-family: var(--font-display);
-  font-size: 9px; text-transform: uppercase;
-  letter-spacing: 1.5px; color: var(--accent);
-  margin-bottom: 6px;
-}
-.msg-label-user {
-  font-family: var(--font-display);
-  font-size: 9px; text-transform: uppercase;
-  letter-spacing: 1.5px; color: var(--text-muted);
-  margin-bottom: 6px;
-}
+.msg-label, .msg-label-user { margin-bottom: 6px; } /* text style from .ui-label */
 .msg-content {
-  font-size: 12px; line-height: 1.8;
+  font-size: 13px; line-height: 1.75;
   color: var(--text-secondary);
 }
 .msg-user .msg-content { color: var(--text-primary); }
 
 .tool-indicator {
   display: flex; align-items: center; gap: 6px;
-  font-size: 10px; color: var(--text-muted);
+  font-size: 12px; color: var(--text-muted);
 }
+.tool-repeat { margin-left: 4px; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
 .tool-icon { color: var(--accent); }
 
-.msg-error-content {
-  background: var(--red-bg); color: var(--red);
-  font-size: 12px; padding: 10px 14px; line-height: 1.6;
-  border-radius: 6px;
-}
+.msg-error-content { padding: 2px 0 2px 12px; line-height: 1.6; border-left: 1px solid var(--red); } /* text style from .ui-error */
 
 .streaming-indicator {
   display: flex; gap: 5px; align-items: center;
 }
 .streaming-label {
   font-family: var(--font-display);
-  font-size: 11px; color: var(--text-muted); margin-left: 4px;
+  font-size: 12px; color: var(--text-muted); margin-left: 4px;
 }
 .dot {
   width: 5px; height: 5px; border-radius: 50%; background: var(--accent);
@@ -469,29 +448,21 @@ function openEntityPicker(imageId: string, filename: string) {
 .input-divider {
   position: absolute; top: 0; left: 0; right: 0;
   height: 1px;
-  background: linear-gradient(90deg, rgba(208, 152, 92, 0.2), transparent 60%);
+  background: linear-gradient(90deg, var(--accent-line), transparent 60%);
 }
 .chat-input-row { display: flex; gap: 8px; align-items: flex-end; }
 .chat-input {
   flex: 1; background: transparent;
-  border: 1px solid rgba(208, 152, 92, 0.15);
-  border-radius: 8px; padding: 10px 14px; color: var(--text-primary);
-  font-size: 12px; resize: none; min-height: 36px; max-height: 120px;
+  border: none; border-bottom: 1px solid var(--border); border-radius: 0;
+  padding: 8px 0; color: var(--text-primary);
+  font-size: 13px; resize: none; min-height: 36px; max-height: 120px;
   font-family: inherit;
 }
 .chat-input:focus {
-  border-color: var(--accent); outline: none;
-  box-shadow: 0 0 0 2px rgba(208, 152, 92, 0.1);
+  border-color: transparent; border-bottom-color: var(--accent); outline: none; box-shadow: none;
 }
 .chat-input::placeholder { color: var(--text-muted); }
-.send-btn {
-  background: var(--accent); border: none; border-radius: 8px;
-  width: 36px; height: 36px; display: flex; align-items: center; justify-content: center;
-  color: var(--bg-primary); cursor: pointer; flex-shrink: 0;
-  transition: background var(--transition-fast), opacity var(--transition-fast);
-}
-.send-btn:hover { background: var(--accent-hover); }
-.send-btn:disabled { opacity: 0.4; cursor: default; }
+.send-btn { width: 34px; height: 34px; padding: 0; justify-content: center; flex-shrink: 0; } /* outline look from .ui-btn-outline */
 
 .markdown-body :deep(p) { margin: 0 0 8px; }
 .markdown-body :deep(p:last-child) { margin-bottom: 0; }
@@ -509,7 +480,7 @@ function openEntityPicker(imageId: string, filename: string) {
   content: '';
   position: absolute; bottom: 0; left: 0; right: 0;
   height: 1px;
-  background: linear-gradient(90deg, rgba(208, 152, 92, 0.2), transparent 50%);
+  background: linear-gradient(90deg, var(--accent-line), transparent 50%);
 }
 .markdown-body :deep(h3) {
   font-family: var(--font-display);
@@ -523,7 +494,7 @@ function openEntityPicker(imageId: string, filename: string) {
   margin: 12px 0 4px;
 }
 .markdown-body :deep(blockquote) {
-  border-left: 2px solid rgba(208, 152, 92, 0.3);
+  border-left: 2px solid var(--accent-line-strong);
   margin: 8px 0; padding: 3px 12px;
   color: var(--text-secondary); font-style: italic;
 }
@@ -533,16 +504,16 @@ function openEntityPicker(imageId: string, filename: string) {
 .markdown-body :deep(li) { margin-bottom: 3px; }
 .markdown-body :deep(li::marker) { color: var(--text-muted); }
 .markdown-body :deep(code) {
-  background: var(--bg-primary); padding: 1px 5px; border-radius: 3px;
-  font-size: 11px; color: var(--accent);
+  background: var(--bg-tertiary); padding: 1px 5px; border-radius: var(--radius-sm);
+  font-size: 12px; color: var(--accent);
 }
 .markdown-body :deep(pre) {
-  background: var(--bg-primary); padding: 10px 12px; border-radius: 6px;
+  background: var(--bg-tertiary); padding: 10px 12px; border-radius: var(--radius-md);
   margin: 8px 0; overflow-x: auto;
 }
 .markdown-body :deep(pre code) { background: none; padding: 0; }
 .markdown-body :deep(hr) {
-  border: none; border-top: 1px solid var(--border); margin: 12px 0;
+  border: none; height: 1px; margin: 12px 0; background: linear-gradient(90deg, var(--accent-line), transparent 80%);
 }
 
 .file-preview {
@@ -553,8 +524,7 @@ function openEntityPicker(imageId: string, filename: string) {
 }
 .file-preview-image {
   max-height: 80px;
-  border-radius: 6px;
-  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
 }
 .file-preview-remove {
   position: absolute;
@@ -576,48 +546,23 @@ function openEntityPicker(imageId: string, filename: string) {
   background: var(--red-bg);
   color: var(--red);
 }
-.attach-file-button {
-  background: none; border: none;
-  color: var(--text-muted); cursor: pointer;
-  padding: 4px; border-radius: var(--radius-md);
-  display: flex; align-items: center;
-  transition: color var(--transition-fast);
-}
+.attach-file-button { padding: 4px; } /* text button look from .ui-text-btn */
 .attach-file-button:hover:not(:disabled) { color: var(--accent); }
-.attach-file-button:disabled { opacity: 0.4; cursor: default; }
 .message-attachments {
   margin-bottom: 6px;
 }
 .message-image img {
   max-width: 100%;
   max-height: 200px;
-  border-radius: 6px;
+  border-radius: var(--radius-md);
   cursor: pointer;
 }
 .message-image img:hover {
   opacity: 0.9;
 }
-.image-expired {
-  padding: 12px 16px;
-  border-radius: 6px;
-  background: var(--bg-primary);
-  color: var(--text-muted);
-  font-size: 0.85em;
-  font-style: italic;
-}
-.file-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 6px 10px;
-  background: var(--bg-primary);
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  font-size: 12px;
-}
-.file-chip-preview {
-  padding: 8px 12px;
-}
+.image-expired { font-style: italic; } /* text style from .ui-muted */
+.file-chip { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; }
+.file-chip-preview { padding: 4px 0; }
 .file-chip-icon {
   color: var(--accent);
   flex-shrink: 0;
@@ -633,24 +578,8 @@ function openEntityPicker(imageId: string, filename: string) {
   color: var(--text-muted);
   flex-shrink: 0;
 }
-.attach-button {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  background: none;
-  border: none;
-  color: var(--text-muted);
-  font-size: 0.8em;
-  cursor: pointer;
-  padding: 2px 6px;
-  border-radius: 4px;
-  margin-top: 4px;
-  align-self: flex-end;
-}
-.attach-button:hover {
-  color: var(--text-primary);
-  background: var(--bg-tertiary);
-}
+.attach-button { margin-top: 6px; font-size: 12px; } /* text button look from .ui-text-btn */
+.attach-button:hover { color: var(--accent); }
 </style>
 
 <style>
@@ -666,16 +595,13 @@ function openEntityPicker(imageId: string, filename: string) {
 .entity-picker {
   background: var(--bg-primary);
   border: 1px solid var(--border);
-  border-radius: 8px;
-  padding: 16px 0 0;
+  border-radius: var(--radius-lg);
+  padding: 4px 0 0;
   width: min(520px, 92vw);
   height: min(520px, 82vh);
   display: flex;
   flex-direction: column;
 }
-.entity-picker h4 {
-  margin: 0 16px 12px;
-  color: var(--text-primary);
-}
+.entity-picker h4 { margin: 12px 16px 4px; } /* heading look from .ui-section-heading */
 .entity-picker > .entity-search { flex: 1; min-height: 0; }
 </style>

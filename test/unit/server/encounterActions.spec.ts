@@ -60,7 +60,7 @@ describe('configured encounter actions', () => {
     expect(applied).toMatchObject({ status: 'applied', fearBefore: 6, fearAfter: 5, useArmor: true, resolution: { hpLoss: 2, armorUsed: true }, after: { currentHp: 4, armorSlotsUsed: 0 } })
     expect(db.getCampaignFear()).toBe(5)
     expect(db.getCombatant(pc.id)?.currentHp).toBe(4)
-    expect(db.getTimelineEvents(sessionId)).toMatchObject([{ eventType: 'combat_action', metadata: { actionId: draft.id }, content: expect.stringContaining('1 Fear spent') }])
+    expect(db.getTimelineEvents(sessionId)).toMatchObject([{ eventType: 'combat_action', metadata: { actionId: draft.id }, content: expect.not.stringMatching(/Fear|HP/) }])
     const saved = await vault.readEntity('pc', 'hero')
     expect(saved).toMatchObject({ body: expect.stringContaining('Biography'), data: { current_hp: 4, current_stress: 2, current_hope: 5, armor_slots_used: 1, custom: 'keep' } })
   })
@@ -95,6 +95,160 @@ describe('configured encounter actions', () => {
     expect(db.getCampaignFear()).toBe(3)
     expect(db.getTimelineEvents(sessionId)).toHaveLength(3)
     expect(db.getTimelineEvents(sessionId)[0]?.content).toContain('manual effects')
+  })
+
+  describe('feature steps', () => {
+    function leaderWith(features: EncounterAction[], extra: { maxStress?: number } = {}) {
+      const leader = db.addCombatant(sessionId, { name: 'Leader', maxHp: 6, currentHp: 6, maxStress: 3, isPlayer: false, statBlock: { actions: features }, ...extra })
+      return { kind: 'adversary', combatantId: leader.id } as EncounterActionSource
+    }
+
+    it('pays a Stress cost, spotlights the targets, gains Fear and records each line', async () => {
+      const tactician: EncounterAction = { ...manual, id: 'tactician', fearCost: 0, cost: { stress: 1 }, steps: [{ do: 'spotlight', who: 'targets' }, { do: 'fear', amount: 1 }, { do: 'condition', who: 'targets', add: 'Restrained' }] }
+      const from = leaderWith([tactician])
+      const whelp = db.addCombatant(sessionId, { name: 'Whelp', maxHp: 1, currentHp: 1, maxStress: 1, isPlayer: false })
+      const draft = createEncounterAction(db, { sessionId, source: from, actionId: 'tactician', targetIds: [whelp.id, enemy.id] })
+      const applied = await applyEncounterAction(db, vault, draft.id, sessionId, false)
+      expect(db.getCombatant((from as { combatantId: number }).combatantId)?.currentStress).toBe(1)
+      expect(db.getCampaignFear()).toBe(7)
+      expect(applied.effectResults).toEqual(['Leader marks 1 Stress', 'Spotlight: Whelp, Raider', 'Gain 1 Fear', 'Whelp is Restrained', 'Raider is Restrained'])
+      expect(applied.events?.filter(e => e.name === 'condition.gained')).toHaveLength(2)
+      expect(db.getTimelineEvents(sessionId)[0]!.content).toContain('Rally -> Whelp, Raider')
+    })
+
+    it('lets a down adversary use only features that react to its own defeat', async () => {
+      const graves: EncounterAction = { ...manual, id: 'graves', fearCost: 0, when: [{ on: 'defeated' }], steps: [{ do: 'ask', prompt: 'Attack d20+2 vs Evasion' }] }
+      const from = leaderWith([graves, { ...manual, id: 'push' }])
+      db.updateCombatant((from as { combatantId: number }).combatantId, { currentHp: 0 })
+      expect(() => createEncounterAction(db, { sessionId, source: from, actionId: 'push' })).toThrow(expect.objectContaining({ statusCode: 409 }))
+      const draft = createEncounterAction(db, { sessionId, source: from, actionId: 'graves', targetIds: [pc.id] })
+      const applied = await applyEncounterAction(db, vault, draft.id, sessionId, false)
+      expect(applied.reminders).toEqual(['Attack d20+2 vs Evasion'])
+    })
+
+    it('refuses a Stress cost the adversary cannot pay, without spending anything', async () => {
+      const from = leaderWith([{ ...manual, id: 'push', cost: { stress: 1 } }], { maxStress: 0 })
+      const draft = createEncounterAction(db, { sessionId, source: from, actionId: 'push' })
+      await expect(applyEncounterAction(db, vault, draft.id, sessionId, false)).rejects.toMatchObject({ statusCode: 409 })
+      expect(db.getCampaignFear()).toBe(6)
+    })
+
+    it('runs onHit steps only on a hit and reports attack events for reactions', async () => {
+      const coup: EncounterAction = { ...attack, id: 'coup', steps: [{ do: 'onHit', then: [{ do: 'mark', what: 'stress', who: 'targets', amount: 1 }] }, { do: 'onMiss', then: [{ do: 'note', text: 'The blade glances off' }] }] }
+      const from = leaderWith([coup])
+      const missed = createEncounterAction(db, { sessionId, source: from, actionId: 'coup', targetId: pc.id }, () => 1)
+      const missResult = await applyEncounterAction(db, vault, missed.id, sessionId, false)
+      expect(missResult.effectResults).toEqual(['The blade glances off'])
+      expect(missResult.events?.map(e => e.name)).toEqual(['attack.missed'])
+      const hit = createEncounterAction(db, { sessionId, source: from, actionId: 'coup', targetId: pc.id }, () => 15)
+      const hitResult = await applyEncounterAction(db, vault, hit.id, sessionId, false)
+      // the test PC has no Stress slots, so the marked Stress becomes 1 HP (33 damage is Severe: 3 HP, then 1 more)
+      expect(hitResult.effectResults).toEqual(['Hero marks 1 HP (Stress full)'])
+      expect(db.getCombatant(pc.id)?.currentHp).toBe(2)
+      expect(hitResult.events?.[0]).toMatchObject({ name: 'attack.hit', actorId: (from as { combatantId: number }).combatantId, facts: expect.arrayContaining(['target:pc']) })
+      expect(hitResult.events?.map(e => e.name)).toContain('damage.dealt')
+      expect((await vault.readEntity('pc', 'hero')).data).toMatchObject({ current_hp: 2, current_stress: 2 })
+    })
+
+    it('keeps target steps off a missed attack unless they are under onMiss', async () => {
+      const seax: EncounterAction = { ...attack, id: 'seax', steps: [
+        { do: 'damage', who: 'targets', amount: 5 }, { do: 'fear', amount: 1 },
+        { do: 'onMiss', then: [{ do: 'mark', what: 'stress', who: 'targets' }] },
+      ] }
+      const from = leaderWith([seax])
+      const missed = await applyEncounterAction(db, vault, createEncounterAction(db, { sessionId, source: from, actionId: 'seax', targetId: pc.id }, () => 1).id, sessionId, false)
+      expect(missed.effectResults).toEqual(['Gain 1 Fear', 'Hero marks 1 HP (Stress full)'])
+      expect(db.getTimelineEvents(sessionId).at(-1)!.content).toMatch(/· miss$/)
+    })
+
+    it('needs a reaction roll result per target and branches on it', async () => {
+      const eruption: EncounterAction = { ...manual, id: 'eruption', fearCost: 0, check: { trait: 'Agility' }, steps: [
+        { do: 'onFail', then: [{ do: 'condition', who: 'targets', add: 'Vulnerable' }] },
+        { do: 'onSuccess', then: [{ do: 'mark', what: 'stress', who: 'targets' }] },
+      ] }
+      const from = leaderWith([eruption])
+      const draft = createEncounterAction(db, { sessionId, source: from, actionId: 'eruption', targetIds: [pc.id, enemy.id] })
+      await expect(applyEncounterAction(db, vault, draft.id, sessionId, false, { outcomes: { [pc.id]: 'fail' } })).rejects.toMatchObject({ statusCode: 400, statusMessage: expect.stringContaining('Raider') })
+      const applied = await applyEncounterAction(db, vault, draft.id, sessionId, false, { outcomes: { [pc.id]: 'fail', [enemy.id]: 'success' } })
+      expect(applied.effectResults).toEqual(['Hero is Vulnerable', 'Raider marks 1 HP (Stress full)'])
+    })
+
+    it('runs the chosen option and rolls dice inside steps', async () => {
+      const acid: EncounterAction = { ...manual, id: 'acid', fearCost: 0, steps: [
+        { do: 'damage', who: 'targets', amount: '2d6', type: 'physical' },
+        { do: 'choose', prompt: 'Can the target mark an Armor Slot?', options: [
+          { label: 'Yes', then: [{ do: 'mark', what: 'armor', who: 'targets' }] },
+          { label: 'No', then: [{ do: 'mark', what: 'hp', who: 'targets' }, { do: 'fear', amount: 1 }] },
+        ] },
+      ] }
+      const from = leaderWith([acid])
+      const draft = createEncounterAction(db, { sessionId, source: from, actionId: 'acid', targetIds: [pc.id] })
+      await expect(applyEncounterAction(db, vault, draft.id, sessionId, false)).rejects.toMatchObject({ statusCode: 400 })
+      const applied = await applyEncounterAction(db, vault, draft.id, sessionId, false, { choices: { 1: 1 } }, () => 3)
+      // 2d6 = 6 damage vs Major 6 -> 2 HP, then 1 more HP
+      expect(applied.effectResults).toEqual(['Hero takes 6 (2d6) physical damage, marks 2 HP', 'Can the target mark an Armor Slot? No', 'Hero marks 1 HP', 'Gain 1 Fear'])
+      expect(db.getCombatant(pc.id)?.currentHp).toBe(3)
+    })
+
+    it('splits targets on an if about the target, and marks HP when Stress is full', async () => {
+      const finish: EncounterAction = { ...manual, id: 'finish', fearCost: 0, steps: [
+        { do: 'if', test: 'target:condition:vulnerable', then: [{ do: 'mark', what: 'stress', who: 'targets', amount: 2 }], else: [{ do: 'note', text: 'Not vulnerable' }] },
+      ] }
+      const from = leaderWith([finish])
+      db.updateCombatant(enemy.id, { conditions: 'Vulnerable' })
+      const draft = createEncounterAction(db, { sessionId, source: from, actionId: 'finish', targetIds: [pc.id, enemy.id] })
+      const applied = await applyEncounterAction(db, vault, draft.id, sessionId, false)
+      expect(applied.effectResults).toEqual(['Not vulnerable', 'Raider marks 1 HP (Stress full)'])
+      expect(db.getCombatant(enemy.id)?.currentHp).toBe(5)
+    })
+
+    it('summons copies of an adversary template into the fight', async () => {
+      await vault.writeEntity('adversary', 'heath-whelp', { name: 'Heath-Whelp', tier: 1, role: 'minion', difficulty: 10, maxHp: 1, maxStress: 1, thresholdMajor: 3, thresholdSevere: 6, attackModifier: 0, attackName: 'Bite', attackRange: 'melee', attackDamage: '1', attackDamageType: 'physical', motivesTactics: 'Swarm', experiences: '' }, '')
+      const from = leaderWith([{ ...manual, id: 'more', fearCost: 0, steps: [{ do: 'summon', slug: 'heath-whelp', count: 3 }] }])
+      const draft = createEncounterAction(db, { sessionId, source: from, actionId: 'more' })
+      const applied = await applyEncounterAction(db, vault, draft.id, sessionId, false)
+      expect(db.getCombatants(sessionId).filter(c => c.name === 'Heath-Whelp')).toHaveLength(3)
+      expect(applied.effectResults).toEqual(['3 Heath-Whelps join the fight'])
+    })
+
+    it('limits uses per fight and records a stop step', async () => {
+      const warning: EncounterAction = { ...manual, id: 'warning', fearCost: 0, uses: { max: 1, per: 'combat' }, when: [{ on: 'attack.declared', who: 'self' }],
+        steps: [{ do: 'mark', what: 'stress', who: 'targets' }, { do: 'if', test: { not: 'source:hp:marked' }, then: [{ do: 'stop' }] }] }
+      const from = leaderWith([warning])
+      const first = createEncounterAction(db, { sessionId, source: from, actionId: 'warning', targetIds: [enemy.id] })
+      const applied = await applyEncounterAction(db, vault, first.id, sessionId, false)
+      expect(applied.stopped).toBe(true)
+      expect(applied.effectResults).toEqual(['Raider marks 1 HP (Stress full)', 'The attack does not happen'])
+      expect(() => createEncounterAction(db, { sessionId, source: from, actionId: 'warning', targetIds: [enemy.id] })).toThrow(/used up/)
+    })
+
+    it('gives combat copies the features of a template saved mid-fight', () => {
+      const mother = db.addCombatant(sessionId, { name: 'White Mother', maxHp: 4, currentHp: 4, isPlayer: false, sourceSlug: 'white-mother', sourceType: 'adversary', statBlock: { name: 'White Mother', actions: [manual] } })
+      const ref = db.createSessionReference(sessionId, { referenceType: 'adversary', label: 'White Mother', sourceEntitySlug: 'white-mother', statBlock: { actions: [] } })
+      const flee: EncounterAction = { ...manual, id: 'flee', when: [{ on: 'hp.marked', who: 'self' }], steps: [{ do: 'ask', prompt: 'Flee' }] }
+      db.syncTemplateActions('adversary', 'white-mother', [flee])
+      expect(db.getCombatant(mother.id)?.statBlock).toEqual({ name: 'White Mother', actions: [flee] })
+      expect(db.listSessionReferences(sessionId).find(r => r.id === ref.id)?.statBlock).toEqual({ actions: [flee] })
+      // an NPC with the same slug is a different template
+      db.syncTemplateActions('npc', 'white-mother', [])
+      expect(db.getCombatant(mother.id)?.statBlock?.actions).toEqual([flee])
+    })
+
+    it('returns the reminders that ran, skipping ones on a branch that did not', async () => {
+      const hamstring: EncounterAction = { ...attack, id: 'hamstring', steps: [{ do: 'onHit', then: [{ do: 'ask', prompt: 'Disadvantage on their next Agility roll' }] }, { do: 'ask', prompt: 'She circles back' }] }
+      const from = leaderWith([hamstring])
+      const missed = await applyEncounterAction(db, vault, createEncounterAction(db, { sessionId, source: from, actionId: 'hamstring', targetId: pc.id }, () => 1).id, sessionId, false)
+      expect(missed.reminders).toEqual(['She circles back'])
+      const hit = await applyEncounterAction(db, vault, createEncounterAction(db, { sessionId, source: from, actionId: 'hamstring', targetId: pc.id }, () => 15).id, sessionId, false)
+      expect(hit.reminders).toEqual(['Disadvantage on their next Agility roll', 'She circles back'])
+    })
+
+    it('rejects invalid edited steps and unknown summons without spending Fear', async () => {
+      expect(() => createEncounterAction(db, { sessionId, source, actionId: 'rally', steps: [{ do: 'explode' } as never] })).toThrow(/step/)
+      const draft = createEncounterAction(db, { sessionId, source, actionId: 'rally', steps: [{ do: 'summon', slug: 'nobody', count: 1 }] })
+      await expect(applyEncounterAction(db, vault, draft.id, sessionId, false)).rejects.toMatchObject({ statusCode: 404 })
+      expect(db.getCampaignFear()).toBe(6)
+    })
   })
 
   it('rejects passive execution for both sources and manual armor', async () => {
@@ -299,7 +453,7 @@ describe('configured encounter actions', () => {
     const applied = await applyEncounterAction(db, vault, draft.id, sessionId, false)
     expect(applied.after?.currentHp).toBe(0)
     expect(db.getTimelineEvents(sessionId).map(event => event.eventType)).toEqual(['combat_action', 'combatant_down'])
-    expect(db.getTimelineEvents(sessionId)[0]?.content).toContain('1 HP lost')
+    expect(db.getTimelineEvents(sessionId)[0]?.content).not.toMatch(/HP|Fear/)
     await applyEncounterAction(db, vault, draft.id, sessionId, false)
     expect(db.getTimelineEvents(sessionId)).toHaveLength(2)
   })

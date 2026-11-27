@@ -51,47 +51,51 @@ function record() {
 <template>
   <Teleport to="body">
     <Transition name="fade">
-      <div v-if="visible" class="dialog-overlay" @click.self="close">
-        <div class="dialog-panel">
-          <header>
+      <div v-if="visible" class="ui-dialog-backdrop" @click.self="close">
+        <div class="ui-dialog wide">
+          <header class="ui-dialog-head">
             <div>
-              <span>Downtime</span>
-              <h2>Record a rest</h2>
+              <span class="ui-label ui-label-accent">Downtime</span>
+              <h2 class="ui-dialog-title">Record a rest</h2>
             </div>
-            <button title="Close" @click="close"><X :size="16" /></button>
+            <button class="ui-dialog-close" title="Close" @click="close"><X :size="16" /></button>
           </header>
 
           <div class="rest-options">
-            <label>Rest type
-              <select v-model="kind"><option value="short">Short rest</option><option value="long">Long rest</option></select>
-            </label>
-            <label>Fear gained
-              <input v-model.number="fearGain" type="number" min="0" max="12" />
+            <div class="ui-field">
+              <span class="ui-label">Rest type</span>
+              <div class="ui-pills" role="radiogroup" aria-label="Rest type">
+                <button type="button" role="radio" class="ui-pill" :class="{ active: kind === 'short' }" :aria-checked="kind === 'short'" @click="kind = 'short'">Short rest</button>
+                <button type="button" role="radio" class="ui-pill" :class="{ active: kind === 'long' }" :aria-checked="kind === 'long'" @click="kind = 'long'">Long rest</button>
+              </div>
+            </div>
+            <label class="ui-field fear-field"><span class="ui-label">Fear gained</span>
+              <input v-model.number="fearGain" class="ui-underline-input" type="number" min="0" max="12" />
             </label>
           </div>
 
           <div v-if="pcs.length" class="party-recovery">
-            <div class="recovery-head"><span>Character</span><span>HP healed</span></div>
+            <div class="recovery-head ui-label"><span>Character</span><span>HP healed</span></div>
             <div v-for="combatant in pcs" :key="combatant.id" class="recovery-row">
               <strong>{{ combatant.name }}</strong>
-              <input v-model.number="values(combatant.id).hpRecovery" :aria-label="`${combatant.name} HP healed`" type="number" min="0" />
+              <input v-model.number="values(combatant.id).hpRecovery" class="ui-underline-input" :aria-label="`${combatant.name} HP healed`" type="number" min="0" />
             </div>
-            <p class="player-bookkeeping">Players manage Hope, Stress, and armor repair at the table.</p>
+            <p class="ui-help player-bookkeeping">Players manage Hope, Stress, and armor repair at the table.</p>
           </div>
 
-          <input v-model="moves" placeholder="Downtime moves chosen" />
-          <input v-model="projectNotes" placeholder="Project or repair notes" />
+          <input v-model="moves" class="ui-underline-input notes-input" placeholder="Downtime moves chosen" />
+          <input v-model="projectNotes" class="ui-underline-input notes-input" placeholder="Project or repair notes" />
 
           <div v-if="countdowns.length" class="countdown-options">
-            <span>Advance during rest</span>
+            <span class="ui-label ui-label-accent">Advance during rest</span>
             <label v-for="countdown in countdowns" :key="countdown.id">
               <input v-model="countdownIds" type="checkbox" :value="countdown.id" /> {{ countdown.label }}
             </label>
           </div>
 
-          <footer>
-            <button class="cancel" @click="close">Cancel</button>
-            <button class="record" @click="record">Record rest</button>
+          <footer class="ui-dialog-foot">
+            <button class="ui-text-btn cancel" @click="close">Cancel</button>
+            <button class="ui-btn-outline record" @click="record">Record rest</button>
           </footer>
         </div>
       </div>
@@ -100,38 +104,20 @@ function record() {
 </template>
 
 <style scoped>
-.dialog-overlay {
-  position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center;
-  padding: 24px; background: rgba(0, 0, 0, .68);
-}
-.dialog-panel {
-  width: min(720px, 94vw); max-height: 88vh; overflow-y: auto;
-  background: var(--bg-secondary); border: 1px solid var(--border); border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-overlay);
-}
-header { display: flex; justify-content: space-between; align-items: flex-start; padding: 18px 20px; border-bottom: 1px solid var(--border); }
-header span { color: var(--accent); font-size: 8px; text-transform: uppercase; letter-spacing: 1.5px; }
-h2 { margin: 2px 0 0; font-family: var(--font-display); font-size: 22px; font-weight: 400; }
-header button { border: none; background: none; color: var(--text-muted); padding: 4px; }
-.rest-options { display: grid; grid-template-columns: 1fr 120px; gap: 10px; padding: 16px 20px 10px; }
-label { display: flex; flex-direction: column; gap: 4px; color: var(--text-muted); font-size: 9px; }
-input, select { width: 100%; padding: 7px 9px; font-size: 11px; }
-.party-recovery { margin: 8px 20px 14px; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); }
+.rest-options { display: grid; grid-template-columns: 1fr 120px; gap: 20px; align-items: end; margin-bottom: 18px; }
+.party-recovery { margin-bottom: 14px; }
 .recovery-head, .recovery-row { display: grid; grid-template-columns: minmax(140px, 1fr) 110px; gap: 8px; align-items: center; }
-.recovery-head { padding: 8px 0; color: var(--text-secondary); font-size: 11px; text-transform: uppercase; letter-spacing: .7px; }
-.recovery-row { padding: 7px 0; border-top: 1px solid rgba(30, 48, 64, .55); }
+.recovery-head { padding: 6px 0; border-bottom: 1px solid var(--accent-line); }
+.recovery-row { padding: 6px 0; border-bottom: 1px solid var(--border); }
 .recovery-row strong { color: var(--text-primary); font-size: 13px; font-weight: 500; }
-.player-bookkeeping { margin: 8px 20px 14px; color: var(--text-secondary); font-size: 12px; }
-.dialog-panel > input { display: block; width: calc(100% - 40px); margin: 8px 20px; }
-.countdown-options { display: flex; flex-wrap: wrap; gap: 7px 14px; padding: 10px 20px; }
-.countdown-options > span { width: 100%; color: var(--accent); font-size: 9px; text-transform: uppercase; letter-spacing: 1px; }
-.countdown-options label { flex-direction: row; align-items: center; }
-.countdown-options input { width: auto; }
-footer { display: flex; justify-content: flex-end; gap: 8px; padding: 16px 20px; border-top: 1px solid var(--border); }
-footer button { padding: 7px 13px; font-size: 11px; }
-.cancel { border-color: transparent; background: none; color: var(--text-muted); }
-.record { color: var(--green); border-color: rgba(80, 138, 112, .35); background: var(--green-bg); }
+.player-bookkeeping { margin-top: 8px; }
+.notes-input { display: block; margin: 6px 0; }
+.countdown-options { display: flex; flex-wrap: wrap; gap: 8px 16px; margin-top: 16px; }
+.countdown-options > span { width: 100%; }
+.countdown-options label { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--text-secondary); }
+.countdown-options input { accent-color: var(--accent); }
 @media (max-width: 650px) {
+  .rest-options { grid-template-columns: 1fr; }
   .recovery-head { display: none; }
   .recovery-row { grid-template-columns: minmax(0, 1fr) 90px; }
 }

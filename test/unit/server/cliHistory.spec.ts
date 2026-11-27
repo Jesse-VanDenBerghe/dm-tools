@@ -5,6 +5,7 @@ vi.mock('fs/promises', () => ({
 }))
 vi.mock('fs', () => ({
   existsSync: vi.fn(() => true),
+  readdirSync: vi.fn(() => ['-quill-project']),
 }))
 
 import { loadCliHistory } from '~/server/utils/cliHistory'
@@ -29,6 +30,51 @@ describe('cliHistory', () => {
     expect(messages).toHaveLength(1)
     expect(messages[0].role).toBe('user')
     expect(messages[0].content).toBe('Create me a random npc')
+  })
+
+  it('skips the CLI\'s own queued task notifications', async () => {
+    vi.mocked(readFile).mockResolvedValue(jsonl(
+      { type: 'queue-operation', operation: 'enqueue', timestamp: '2026-06-17T09:00:00Z', content: '<task-notification>\nA hook was skipped.\n</task-notification>' },
+      { type: 'queue-operation', operation: 'enqueue', timestamp: '2026-06-17T09:00:01Z', content: 'Can you do the same for Kolbeinn?' },
+    ))
+    expect((await loadCliHistory('test-session')).map(m => m.content)).toEqual(['Can you do the same for Kolbeinn?'])
+  })
+
+  it('reads prompts the CLI stores as user entries, without the appended party and wikilink note', async () => {
+    const prompt = 'You are a tabletop RPG assistant.\n\nWhen proposing changes to entities, always use the propose_entity_update tool.\n\nContext:\n\n## Session Timeline\n[08:45 PM] Pink\n\n## Party\n- Barnacle, Rogue\n- Khari Nix, Guardian\n\nIMPORTANT: When writing wikilinks in entity bodies, use names.'
+    vi.mocked(readFile).mockResolvedValue(jsonl(
+      { type: 'queue-operation', operation: 'enqueue', timestamp: '2026-06-17T09:00:00Z', content: '' },
+      { type: 'user', timestamp: '2026-06-17T09:00:00Z', message: { role: 'user', content: prompt } },
+      { type: 'user', isMeta: true, timestamp: '2026-06-17T09:00:01Z', message: { role: 'user', content: 'Caveat: meta' } },
+      { type: 'user', timestamp: '2026-06-17T09:00:02Z', message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'x', content: 'ok' }] } },
+    ))
+    expect((await loadCliHistory('test-session')).map(m => [m.role, m.content])).toEqual([['user', 'Context:\n\n## Session Timeline\n[08:45 PM] Pink']])
+  })
+
+  it('takes a plain message whole, minus the attachment line', async () => {
+    vi.mocked(readFile).mockResolvedValue(jsonl(
+      { type: 'user', timestamp: '2026-06-17T09:00:00Z', message: { role: 'user', content: 'Make a wolf.\nGive it a howl.\n\n[Attached image: "wolf.png" at /tmp/x.png (upload ID: abc). You can reference this ID.]' } },
+    ))
+    expect((await loadCliHistory('test-session')).map(m => m.content)).toEqual(['Make a wolf.\nGive it a howl.'])
+  })
+
+  it('shows a prompt logged both as enqueue and as a user entry once', async () => {
+    const prompt = 'When proposing changes to entities, always use the propose_entity_update tool.\n\nMake a wolf'
+    vi.mocked(readFile).mockResolvedValue(jsonl(
+      { type: 'queue-operation', operation: 'enqueue', timestamp: '2026-06-17T09:00:00Z', content: prompt },
+      { type: 'user', timestamp: '2026-06-17T09:00:00Z', message: { role: 'user', content: prompt } },
+    ))
+    expect((await loadCliHistory('test-session')).map(m => m.content)).toEqual(['Make a wolf'])
+  })
+
+  it('shows a proposal card for stat block proposals too', async () => {
+    vi.mocked(readFile).mockResolvedValue(jsonl(
+      { type: 'assistant', timestamp: '2026-06-17T09:01:00Z', message: { role: 'assistant', content: [{ type: 'tool_use', id: 't1', name: 'mcp__dm-tools__propose_stat_block', input: { kind: 'npc', slug: 'kolbeinn' } }] } },
+      { type: 'user', timestamp: '2026-06-17T09:01:01Z', message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 't1', content: 'Proposal #28 created for the npc stat block "Kolbeinn".' }] } },
+    ))
+    const messages = await loadCliHistory('test-session')
+    expect(messages.map(m => [m.role, m.content])).toEqual([['tool', 'Proposing changes to npc/kolbeinn'], ['proposal', '']])
+    expect(messages[1]!.proposalId).toBe(28)
   })
 
   it('extracts assistant text messages', async () => {

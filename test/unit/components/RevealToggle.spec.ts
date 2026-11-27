@@ -25,6 +25,11 @@ describe('RevealToggle', () => {
   it('is hidden without art', () => {
     expect(setup(null).w.find('button').exists()).toBe(false)
   })
+  it('is hidden when no session is live', () => {
+    const ctl = { reveal: ref(null), live: ref(false), show: vi.fn(), hide: vi.fn() }
+    const Comp = compileComponent('components/RevealToggle.vue', { inject: () => ctl })
+    expect(mount(Comp, { props: { owner, artUrl: '/api/table/images/a.png' } }).find('button').exists()).toBe(false)
+  })
   it('Show art posts the owner', async () => {
     const { w, ctl } = setup('/api/table/images/a.png')
     expect(w.text()).toBe('Show art')

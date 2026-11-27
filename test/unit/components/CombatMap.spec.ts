@@ -73,6 +73,15 @@ describe('CombatMap', () => {
     expect(wrapper.findAll('.tray .token').map(t => t.text())).toEqual(['GH1', 'GH2'])
   })
 
+  it('fades hidden tokens and badges their other conditions', async () => {
+    const marked = combatants.map((c, i) => i === 0 ? { ...c, conditions: 'Hidden,Restrained,Burning' } : c)
+    const wrapper = mount(CombatMap, { props: { image: '/x.png', combatants: marked } })
+    await loaded(wrapper)
+    const wrap = wrapper.get(`[data-token="${marked[0]!.id}"]`).element.parentElement!
+    expect(wrap.classList.contains('cond-hidden')).toBe(true)
+    expect([...wrap.querySelectorAll('.cond-badge')].map(b => [b.getAttribute('aria-label'), b.className])).toEqual([['Restrained', 'cond-badge restrained'], ['Burning', 'cond-badge other']])
+  })
+
   it('emits move with fractions on drop over the map, and unplace on drop over the tray', async () => {
     const wrapper = mount(CombatMap, { props: { image: '/x.png', combatants }, attachTo: document.body })
     await loaded(wrapper)

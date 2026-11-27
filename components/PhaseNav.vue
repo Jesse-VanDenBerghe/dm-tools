@@ -48,18 +48,16 @@ async function returnedToPrep() {
 
 <template>
   <div class="phase-control">
-    <span class="phase-label">{{ phaseLabel }}</span>
-    <button v-if="currentPhase === 'run'" :disabled="busy || returningToPrep" @click="returningToPrep = true">Back to prep</button>
-    <button v-if="nextAction" :disabled="busy || returningToPrep" @click="advance">{{ busy ? 'Working…' : nextAction.label }}</button>
-    <span v-if="error" class="phase-error">{{ error }}</span>
+    <span class="phase-label ui-label ui-label-accent">{{ phaseLabel }}</span>
+    <button v-if="currentPhase === 'run'" type="button" class="ui-text-btn" :disabled="busy || returningToPrep" @click="returningToPrep = true">Back to prep</button>
+    <button v-if="nextAction" type="button" class="ui-btn-outline" :disabled="busy || returningToPrep" @click="advance">{{ busy ? 'Working…' : nextAction.label }}</button>
+    <span v-if="error" class="phase-error ui-error">{{ error }}</span>
     <ReturnToPrepDialog v-if="returningToPrep" :session-id="sessionId" @cancel="returningToPrep = false" @returned="returnedToPrep" />
   </div>
 </template>
 
 <style scoped>
-.phase-control { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.phase-label { color: var(--text-muted); font-size: 9px; font-weight: 600; text-transform: uppercase; letter-spacing: 1.5px; }
-button { padding: 4px 9px; border: 1px solid var(--accent-border); background: var(--accent-bg); color: var(--accent); font-size: 9px; }
+.phase-control { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+.phase-label { font-size: 11px; letter-spacing: 2px; }
 button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.phase-error { max-width: 220px; color: var(--red); font-size: 9px; }
 </style>

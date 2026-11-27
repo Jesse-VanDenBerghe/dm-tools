@@ -15,12 +15,15 @@ export default defineEventHandler(async (event) => {
 
   const body = await readBody(event)
 
-  const allowed = ['editedContent', 'deleted']
+  if ('content' in body && (typeof body.content !== 'string' || !body.content.trim())) {
+    throw createError({ statusCode: 400, statusMessage: 'Content must be non-empty text' })
+  }
+  const allowed = ['editedContent', 'deleted', 'content']
   const updates: Record<string, unknown> = {}
   for (const key of allowed) {
     if (key in body) updates[key] = body[key]
   }
 
-  db.updateTimelineEvent(eventId, updates as { editedContent?: string | null; deleted?: boolean })
+  db.updateTimelineEvent(eventId, updates as { editedContent?: string | null; deleted?: boolean; content?: string })
   return { ok: true }
 })

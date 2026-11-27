@@ -6,4 +6,8 @@ describe('entityTypes', () => {
     expect(ENTITY_TYPES).toContain('pc')
     expect(DEFAULT_ENTITY_PATHS.pc).toBe('world/characters')
   })
+
+  it('reads GM notes from gm-notes, outside world/', () => {
+    expect(DEFAULT_ENTITY_PATHS.gmnote).toBe('gm-notes')
+  })
 })

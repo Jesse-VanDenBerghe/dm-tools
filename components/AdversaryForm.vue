@@ -40,36 +40,33 @@ function submit() {
 
 <template>
   <div class="adversary-form">
-    <input v-model="name" class="name-input" placeholder="Adversary name" autofocus />
-    <label>HP<input v-model.number="maxHp" type="number" min="0" /></label>
-    <label>Stress<input v-model.number="maxStress" type="number" min="0" /></label>
-    <label>Armor<input v-model.number="armorSlots" type="number" min="0" /></label>
-    <label>Evasion<input v-model.number="evasion" type="number" min="0" /></label>
-    <label>Major<input v-model.number="thresholdMajor" type="number" min="0" /></label>
-    <label>Severe<input v-model.number="thresholdSevere" type="number" min="0" /></label>
-    <input v-model="notes" class="features-input" placeholder="Feature cues or notes" @keydown.enter="submit" />
+    <label class="name-field"><span class="ui-label">Name</span><input v-model="name" class="ui-underline-input name-input" placeholder="Adversary name" autofocus /></label>
+    <label><span class="ui-label">HP</span><input v-model.number="maxHp" class="ui-underline-input" type="number" min="0" /></label>
+    <label><span class="ui-label">Stress</span><input v-model.number="maxStress" class="ui-underline-input" type="number" min="0" /></label>
+    <label><span class="ui-label">Armor</span><input v-model.number="armorSlots" class="ui-underline-input" type="number" min="0" /></label>
+    <label><span class="ui-label">Evasion</span><input v-model.number="evasion" class="ui-underline-input" type="number" min="0" /></label>
+    <label><span class="ui-label">Major</span><input v-model.number="thresholdMajor" class="ui-underline-input" type="number" min="0" /></label>
+    <label><span class="ui-label">Severe</span><input v-model.number="thresholdSevere" class="ui-underline-input" type="number" min="0" /></label>
+    <input v-model="notes" class="ui-underline-input features-input" placeholder="Feature cues or notes" @keydown.enter="submit" />
     <div class="form-actions">
-      <button class="cancel" @click="emit('cancel')">Cancel</button>
-      <button class="save" :disabled="!name.trim()" @click="submit">{{ submitLabel }}</button>
+      <button class="ui-text-btn cancel" @click="emit('cancel')">Cancel</button>
+      <button class="ui-btn-outline save" :disabled="!name.trim()" @click="submit">{{ submitLabel }}</button>
     </div>
   </div>
 </template>
 
 <style scoped>
+/* one open row of fields under a hairline; shared looks live in assets/css/ui.css */
 .adversary-form {
-  display: grid; grid-template-columns: minmax(160px, 1fr) repeat(6, 70px);
-  gap: 7px; padding: 10px 0; border-top: 1px solid var(--border);
+  display: grid; grid-template-columns: minmax(160px, 1fr) repeat(6, 64px);
+  gap: 12px 14px; padding: 14px 0; border-top: 1px solid var(--accent-line);
 }
-label { display: flex; flex-direction: column; gap: 3px; color: var(--text-muted); font-size: 8px; }
-input { min-width: 0; padding: 6px 7px; font-size: 10px; }
-.name-input { align-self: end; }
+label { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+input[type="number"] { font-variant-numeric: tabular-nums; }
 .features-input { grid-column: 1 / -1; }
-.form-actions { grid-column: 1 / -1; display: flex; justify-content: flex-end; gap: 7px; }
-.form-actions button { padding: 5px 9px; font-size: 10px; }
-.cancel { border-color: transparent; background: none; color: var(--text-muted); }
-.save { color: var(--accent); border-color: var(--accent-border); background: var(--accent-bg); }
+.form-actions { grid-column: 1 / -1; display: flex; justify-content: flex-end; align-items: center; gap: 16px; }
 @media (max-width: 900px) {
   .adversary-form { grid-template-columns: repeat(3, 1fr); }
-  .name-input, .features-input, .form-actions { grid-column: 1 / -1; }
+  .name-field, .features-input, .form-actions { grid-column: 1 / -1; }
 }
 </style>

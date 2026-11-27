@@ -13,6 +13,8 @@
   --accent-hover: #e0a86c;
   --accent-bg: rgba(208, 152, 92, 0.09);
   --accent-border: rgba(208, 152, 92, 0.25);
+  --accent-line: rgba(208, 152, 92, 0.2);        /* hairlines and dividers */
+  --accent-line-strong: rgba(208, 152, 92, 0.4); /* outline buttons, focused rules */
   --red: #c85060;
   --red-bg: #c8506015;
   --orange: #d0985c;
@@ -54,6 +56,8 @@
   --entity-adversary-bg: #c8506015;
   --entity-environment: #5a9aaa;
   --entity-environment-bg: #5a9aaa15;
+  --entity-gmnote: #a89a70;
+  --entity-gmnote-bg: #a89a7015;
 
   --font-display: 'Palatino Linotype', Palatino, 'Book Antiqua', Georgia, serif;
   --font-body: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;

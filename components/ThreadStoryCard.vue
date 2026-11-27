@@ -178,10 +178,13 @@ function conclude() {
 
 <style scoped>
 .thread-card {
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  overflow: hidden;
+  position: relative;
   transition: opacity var(--transition-fast);
+}
+/* row divider, same as .ui-row in assets/css/ui.css */
+.thread-card::after {
+  content: ''; position: absolute; bottom: 0; left: 0; right: 0; height: 1px; pointer-events: none;
+  background: linear-gradient(90deg, var(--accent-line), transparent 80%);
 }
 
 .thread-card.status-dormant {
@@ -200,27 +203,29 @@ function conclude() {
   width: 100%;
   background: none;
   border: none;
-  padding: 10px 12px;
+  padding: 14px 8px;
   cursor: pointer;
   text-align: left;
   color: var(--text-primary);
   font-family: inherit;
+  border-radius: 0;
   transition: background var(--transition-fast);
 }
 
 .card-header:hover {
-  background: var(--bg-hover);
+  background: linear-gradient(90deg, var(--accent-bg), transparent 85%);
 }
 
 /* Status badges */
 .status-badge {
-  font-size: 9px;
-  text-transform: uppercase;
-  letter-spacing: 0.6px;
-  padding: 2px 7px;
-  border-radius: 10px;
+  font-size: 10px;
+  padding: 1px 8px;
+  border: 1px solid currentColor;
+  border-radius: 999px;
   flex-shrink: 0;
+  order: 2;
 }
+.status-badge.badge-active, .status-badge.badge-dormant, .status-badge.badge-concluded { background: none; }
 
 .badge-active {
   background: rgba(74, 222, 128, 0.12);
@@ -240,9 +245,9 @@ function conclude() {
 /* Thread title */
 .thread-title {
   flex: 1;
-  font-size: 13px;
+  font-size: 17px;
   font-family: var(--font-display);
-  font-weight: 600;
+  font-weight: 400;
   color: var(--text-primary);
   white-space: nowrap;
   overflow: hidden;
@@ -291,8 +296,7 @@ function conclude() {
 
 /* Expanded body */
 .card-body {
-  border-top: 1px solid var(--border);
-  padding: 12px 14px;
+  padding: 0 8px 18px 30px;
   display: flex;
   flex-direction: column;
   gap: 14px;
@@ -372,15 +376,13 @@ function conclude() {
   display: flex;
   align-items: center;
   gap: 8px;
-  background: var(--bg-secondary);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  padding: 6px 8px;
+  border-bottom: 1px solid var(--border);
+  padding: 6px 0;
   transition: border-color var(--transition-fast);
 }
 
 .add-dev-row:focus-within {
-  border-color: var(--accent);
+  border-bottom-color: var(--accent);
 }
 
 .dev-input {
@@ -494,10 +496,10 @@ function conclude() {
   gap: 4px;
   background: none;
   border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
+  border-radius: 999px;
   font-size: 11px;
   font-family: inherit;
-  padding: 4px 10px;
+  padding: 3px 11px;
   cursor: pointer;
   transition: background var(--transition-fast), color var(--transition-fast), border-color var(--transition-fast);
   color: var(--text-muted);

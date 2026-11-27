@@ -1,6 +1,8 @@
 import type { Database } from '~/server/utils/db'
 import type { Campaign } from '~/server/utils/appDb'
+import type { VaultService } from '~/server/utils/vault'
 import { getActiveSession, dispatchEvent } from '~/server/utils/aiSessionManager'
+import { validateStatBlockChanges } from '~/server/utils/encounterValidation'
 
 export default defineEventHandler(async (event) => {
   const db = event.context.db as Database
@@ -11,6 +13,10 @@ export default defineEventHandler(async (event) => {
   if (!entityType || !slug || !changes) {
     throw createError({ statusCode: 400, statusMessage: 'Missing required fields: entityType, slug, changes' })
   }
+
+  const parsed = typeof changes === 'string' ? JSON.parse(changes) : changes
+  if (!Array.isArray(parsed)) throw createError({ statusCode: 400, statusMessage: 'changes must be a list of { field, old, new }' })
+  await validateStatBlockChanges(event.context.vault as VaultService, entityType, slug, parsed)
 
   const proposal = db.ai.createProposal({
     conversationId: conversationId ?? getActiveSession(campaign.slug)?.conversationId ?? null,

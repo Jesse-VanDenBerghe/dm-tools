@@ -43,78 +43,60 @@ async function transition(item: FollowUp, status: 'resolved' | 'thread' | 'world
 
 <template>
   <div class="follow-up-inbox">
-    <header>
-      <div>
-        <span class="eyebrow">Session handoff</span>
-        <h2>Loose ends</h2>
-        <p>Decide what carries forward.</p>
-      </div>
-      <span class="inbox-count">{{ actionable.length }} open</span>
-    </header>
-    <p v-if="error" class="error">{{ error }}</p>
-    <div v-if="!actionable.length" class="empty">All follow-ups from this session are handled.</div>
-    <section v-for="(items, kind) in grouped" :key="kind">
-      <h3>{{ kind }} <span>{{ items.length }}</span></h3>
-      <article v-for="item in items" :key="item.id" class="follow-card">
-        <div class="follow-copy">
-          <strong>{{ item.content }}</strong>
-          <span>{{ item.sceneSlug ? `Scene: ${item.sceneSlug}` : 'Session-wide' }} · {{ item.status }}</span>
-        </div>
-        <div class="follow-actions">
-          <button class="resolved" @click="transition(item, 'resolved')"><Check :size="11" /> Done</button>
-          <button @click="transition(item, 'world')"><Globe2 :size="11" /> World</button>
-          <button @click="transition(item, 'deferred')"><Clock3 :size="11" /> Next session</button>
-        </div>
-        <input v-model="resolutionNotes[item.id]" class="resolution-note" placeholder="Add a note (optional)" />
-        <div class="thread-target">
-          <select v-model="selectedThreads[item.id]">
-            <option :value="undefined">New thread</option>
-            <option v-for="thread in threads" :key="thread.id" :value="thread.id">{{ thread.title }}</option>
-          </select>
-          <button @click="transition(item, 'thread')"><GitBranch :size="11" /> Send to thread</button>
-        </div>
-      </article>
+    <h2 class="ui-section-heading">
+      Loose ends
+      <span class="ui-section-meta">{{ actionable.length ? `${actionable.length} open · decide what carries forward` : 'All handled' }}</span>
+    </h2>
+    <p v-if="error" class="ui-error">{{ error }}</p>
+    <p v-if="!actionable.length" class="ui-help">Every follow-up from this session is handled. Nothing carries forward unless you add it.</p>
+
+    <section v-for="(items, kind) in grouped" :key="kind" class="kind-group">
+      <div class="ui-label ui-label-accent">{{ kind }} · {{ items.length }}</div>
+      <ul class="ui-list">
+        <li v-for="item in items" :key="item.id" class="follow-row">
+          <div class="follow-copy">
+            <strong>{{ item.content }}</strong>
+            <span class="ui-row-meta">{{ item.sceneSlug ? `Scene: ${item.sceneSlug}` : 'Session-wide' }}<template v-if="item.status === 'deferred'"> · pushed to next session</template></span>
+          </div>
+          <div class="follow-controls">
+            <input v-model="resolutionNotes[item.id]" class="ui-underline-input note" placeholder="Add a note (optional)" :aria-label="`Note for ${item.content}`" />
+            <div class="follow-actions">
+              <button class="ui-text-btn done" @click="transition(item, 'resolved')"><Check :size="12" /> Done</button>
+              <button class="ui-text-btn" @click="transition(item, 'world')"><Globe2 :size="12" /> World</button>
+              <button class="ui-text-btn" @click="transition(item, 'deferred')"><Clock3 :size="12" /> Next session</button>
+              <span class="thread-target">
+                <select v-model="selectedThreads[item.id]" class="thread-select" :aria-label="`Thread for ${item.content}`">
+                  <option :value="undefined">New thread</option>
+                  <option v-for="thread in threads" :key="thread.id" :value="thread.id">{{ thread.title }}</option>
+                </select>
+                <button class="ui-text-btn" @click="transition(item, 'thread')"><GitBranch :size="12" /> To thread</button>
+              </span>
+            </div>
+          </div>
+        </li>
+      </ul>
     </section>
   </div>
 </template>
 
 <style scoped>
-.follow-up-inbox { display: flex; flex-direction: column; gap: 16px; }
-header { display: flex; justify-content: space-between; align-items: flex-start; padding-bottom: 12px; border-bottom: 1px solid var(--border); }
-.eyebrow { color: var(--accent); font-size: 8px; text-transform: uppercase; letter-spacing: 1.5px; }
-h2 { margin: 1px 0 0; color: var(--text-primary); font-family: var(--font-display); font-size: 22px; font-weight: 400; }
-header p { margin: 4px 0 0; color: var(--text-muted); font-size: 11px; }
-.inbox-count { color: var(--red); font-size: 10px; text-transform: uppercase; letter-spacing: 1px; }
-section { display: flex; flex-direction: column; gap: 7px; }
-h3 { margin: 0; color: var(--text-muted); font-size: 9px; text-transform: uppercase; letter-spacing: 1.3px; }
-h3 span { margin-left: 4px; color: var(--accent); }
-.follow-card {
-  display: grid; grid-template-columns: minmax(220px, 1fr) auto;
-  gap: 8px 14px; align-items: center; padding: 11px 2px;
-  border-bottom: 1px solid var(--border);
+/* follow-up-only pieces; shared looks live in assets/css/ui.css */
+.follow-up-inbox { display: flex; flex-direction: column; gap: 10px; }
+.kind-group { display: flex; flex-direction: column; gap: 4px; margin-top: 12px; }
+.follow-row {
+  position: relative; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); gap: 10px 32px;
+  align-items: start; padding: 14px 8px;
 }
-.follow-copy { display: flex; flex-direction: column; gap: 3px; }
-.follow-copy strong { color: var(--text-primary); font-size: 12px; font-weight: 500; }
-.follow-copy span { color: var(--text-muted); font-size: 9px; }
-input, select {
-  background: var(--bg-tertiary); border: 1px solid var(--border); border-radius: var(--radius-sm);
-  color: var(--text-primary); font: inherit; font-size: 10px; padding: 5px 7px; min-width: 0;
-}
-.resolution-note { grid-column: 1; }
-.thread-target { grid-column: 2; display: flex; gap: 4px; }
-.thread-target select { flex: 1; }
-.follow-actions { display: flex; justify-content: flex-end; gap: 5px; }
-button {
-  display: inline-flex; align-items: center; gap: 4px; border: 1px solid var(--border);
-  background: none; color: var(--text-secondary); border-radius: var(--radius-sm);
-  padding: 4px 7px; font: inherit; font-size: 10px; cursor: pointer;
-}
-button:hover { color: var(--accent); border-color: var(--accent); }
-button.resolved { color: var(--green); border-color: rgba(80, 138, 112, .35); }
-.empty { padding: 36px 0; text-align: center; color: var(--text-muted); font-size: 12px; border-bottom: 1px solid var(--border); }
-.error { color: var(--red); font-size: 11px; }
-@media (max-width: 760px) {
-  .follow-card { grid-template-columns: 1fr; }
-  .follow-actions, .resolution-note, .thread-target { grid-column: 1; justify-content: flex-start; flex-wrap: wrap; }
+.follow-row::after { content: ''; position: absolute; bottom: 0; left: 0; right: 0; height: 1px; background: linear-gradient(90deg, var(--accent-line), transparent 80%); }
+.follow-copy { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.follow-copy strong { font-family: var(--font-display); font-size: 16px; font-weight: 400; color: var(--text-primary); }
+.follow-controls { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.follow-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; }
+.follow-actions .ui-text-btn { font-size: 12px; }
+.done { color: var(--green); }
+.thread-target { display: inline-flex; align-items: center; gap: 8px; }
+.thread-select { background: none; border: none; border-bottom: 1px solid var(--border); border-radius: 0; padding: 2px 0; font-size: 12px; color: var(--accent); cursor: pointer; }
+@media (max-width: 900px) {
+  .follow-row { grid-template-columns: minmax(0, 1fr); }
 }
 </style>

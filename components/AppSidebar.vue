@@ -2,7 +2,7 @@
 import {
   LayoutDashboard, BookOpen, Users, MapPin, Shield, Sword, ScrollText,
   Settings, ChevronLeft, ChevronRight, ChevronUp, ChevronDown, Plus,
-  Clapperboard, Globe, UserRound, Swords, Trees,
+  Clapperboard, Swords, Trees, NotebookPen,
 } from '@lucide/vue'
 import type { FunctionalComponent } from 'vue'
 
@@ -45,8 +45,9 @@ const topNavItems: Array<{ label: string; to: string; icon: FunctionalComponent 
   { label: 'Dashboard', to: '/', icon: LayoutDashboard },
   { label: 'Sessions', to: '/sessions', icon: BookOpen },
   { label: 'Scenes', to: '/world/scene', icon: Clapperboard },
-  { label: 'Adversaries', to: '/world/adversary', icon: Swords },
+  { label: 'Stat blocks', to: '/world/adversary', icon: Swords },
   { label: 'Environments', to: '/world/environment', icon: Trees },
+  { label: 'GM notes', to: '/world/gmnote', icon: NotebookPen },
 ]
 
 const worldNavItems: Array<{ label: string; to: string; icon: FunctionalComponent }> = [
@@ -79,17 +80,19 @@ watch(() => settings.value.active_campaign_id, (id) => {
 <template>
   <nav class="sidebar" :class="{ collapsed }">
     <div class="sidebar-header">
-      <span v-if="!collapsed" class="sidebar-title">DM Tools</span>
-      <button class="sidebar-toggle" @click="collapsed = !collapsed">
+      <div v-if="!collapsed" class="brand">
+        <span class="brand-eyebrow">DM Tools</span>
+        <button class="campaign-btn" :disabled="switchingCampaign" :aria-expanded="switcherOpen" @click="switcherOpen = !switcherOpen">
+          <span class="campaign-name">{{ activeCampaign?.name ?? (campaigns.length ? 'Select campaign' : 'No campaigns') }}</span>
+          <component :is="switcherOpen ? ChevronUp : ChevronDown" :size="12" class="caret" />
+        </button>
+      </div>
+      <button class="sidebar-toggle" :aria-label="collapsed ? 'Expand sidebar' : 'Collapse sidebar'" @click="collapsed = !collapsed">
         <component :is="collapsed ? ChevronRight : ChevronLeft" :size="14" />
       </button>
     </div>
 
     <div v-if="!collapsed" class="campaign-switcher">
-      <button class="campaign-btn" :disabled="switchingCampaign" :aria-expanded="switcherOpen" @click="switcherOpen = !switcherOpen">
-        {{ activeCampaign?.name ?? (campaigns.length ? 'Select campaign' : 'No campaigns') }}
-        <component :is="switcherOpen ? ChevronUp : ChevronDown" :size="12" class="caret" />
-      </button>
       <div v-if="switcherOpen" class="campaign-dropdown">
         <button
           v-for="c in campaigns"
@@ -122,42 +125,41 @@ watch(() => settings.value.active_campaign_id, (id) => {
 
       <!-- Party section -->
       <template v-if="!collapsed">
-        <div class="sidebar-section-label">
+        <div class="sidebar-section-label ui-label ui-label-accent">
           Party
-          <NuxtLink :to="addPcPath" class="section-new-btn">Add PC</NuxtLink>
+          <NuxtLink :to="addPcPath" class="section-new-btn"><Plus :size="10" /> Add PC</NuxtLink>
         </div>
         <NuxtLink
           v-for="pc in partyPcs"
           :key="pc.slug"
           :to="`/world/pc/${pc.slug}`"
-          class="sidebar-item sidebar-item--nested"
+          class="ui-art-row mini sidebar-pc"
+          active-class="active"
         >
-          <TokenAvatar :image="pcTokens[pc.slug]" :size="20" side="pc">
-            <UserRound :size="16" class="sidebar-icon" :style="{ color: 'var(--entity-pc)' }" />
-          </TokenAvatar>
-          <span class="sidebar-label">
-            {{ pc.data.name ?? pc.slug }}
-            <span v-if="pc.data.class" class="pc-class">{{ pc.data.class }}</span>
+          <ArtStrip :image="pcTokens[pc.slug]" entity-type="pc" />
+          <span class="ui-art-text">
+            <span class="ui-art-name">{{ pc.data.name ?? pc.slug }}</span>
+            <span v-if="pc.data.class" class="ui-art-aside">{{ pc.data.class }}</span>
           </span>
         </NuxtLink>
       </template>
 
       <template v-if="!collapsed">
         <button
-          class="sidebar-group-header"
+          class="sidebar-section-label ui-label ui-label-accent sidebar-group-header"
           :class="{ active: worldActive }"
+          :aria-expanded="worldOpen"
           @click="worldOpen = !worldOpen"
         >
-          <Globe :size="16" class="sidebar-icon" />
-          <span class="sidebar-label">World</span>
-          <component :is="worldOpen ? ChevronDown : ChevronRight" :size="12" class="group-caret" />
+          World
+          <component :is="worldOpen ? ChevronDown : ChevronRight" :size="11" class="group-caret" />
         </button>
         <div v-if="worldOpen" class="sidebar-group-items">
           <NuxtLink
             v-for="item in worldNavItems"
             :key="item.to"
             :to="item.to"
-            class="sidebar-item sidebar-item--nested"
+            class="sidebar-item"
           >
             <component :is="item.icon" :size="16" class="sidebar-icon" />
             <span class="sidebar-label">{{ item.label }}</span>
@@ -190,7 +192,6 @@ watch(() => settings.value.active_campaign_id, (id) => {
 .sidebar {
   width: 200px;
   background: var(--bg-sidebar);
-  border-right: none;
   display: flex;
   flex-direction: column;
   flex-shrink: 0;
@@ -199,161 +200,90 @@ watch(() => settings.value.active_campaign_id, (id) => {
   position: relative;
 }
 .sidebar::after {
-  content: '';
-  position: absolute;
-  top: 0;
-  right: 0;
-  bottom: 0;
-  width: 1px;
+  content: ''; position: absolute; top: 0; right: 0; bottom: 0; width: 1px; pointer-events: none;
   background: linear-gradient(180deg, rgba(208, 152, 92, 0.35), rgba(208, 152, 92, 0.08) 70%, transparent);
-  pointer-events: none;
 }
 .sidebar.collapsed { width: 48px; }
-.sidebar-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 18px 14px 14px;
-  position: relative;
+
+/* gradient hairline used under the header and above the footer, like the page dividers */
+.sidebar-header::after, .sidebar-footer::before {
+  content: ''; position: absolute; left: 14px; right: 14px; height: 1px;
+  background: linear-gradient(90deg, var(--accent-border), transparent 80%);
 }
-.sidebar-header::after {
-  content: '';
-  position: absolute;
-  bottom: 0;
-  left: 14px;
-  right: 14px;
-  height: 1px;
-  background: linear-gradient(90deg, rgba(208, 152, 92, 0.3), transparent 80%);
-}
-.sidebar-title {
-  font-family: var(--font-display);
-  font-weight: 400;
-  color: var(--accent);
-  font-size: 16px;
-  letter-spacing: 0.5px;
-}
-.sidebar-toggle {
-  background: none; border: none; color: var(--text-muted); padding: 4px;
-  cursor: pointer; display: flex; align-items: center;
-  border-radius: var(--radius-sm); transition: color var(--transition-fast), background var(--transition-fast);
-}
-.sidebar-toggle:hover { color: var(--text-secondary); background: var(--bg-tertiary); }
-.campaign-switcher { padding: 12px 14px; position: relative; }
-.campaign-switcher::after {
-  content: '';
-  position: absolute;
-  bottom: 0;
-  left: 14px;
-  right: 14px;
-  height: 1px;
-  background: linear-gradient(90deg, rgba(208, 152, 92, 0.2), transparent 70%);
-}
+
+/* header: app name as eyebrow, campaign as the title, like the page heroes */
+.sidebar-header { position: relative; display: flex; align-items: flex-start; justify-content: space-between; gap: 6px; padding: 18px 10px 14px 14px; }
+.sidebar-header::after { bottom: 0; }
+.collapsed .sidebar-header { padding: 18px 0 14px; justify-content: center; }
+.brand { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.brand-eyebrow { font-size: 10px; letter-spacing: 2px; text-transform: uppercase; color: var(--accent); }
 .campaign-btn {
-  width: 100%; display: flex; justify-content: space-between; align-items: center;
-  background: none; border: none; border-radius: 0;
-  color: var(--text-primary); padding: 0; font-size: 12px; font-weight: 500; cursor: pointer;
-  font-family: var(--font-display); letter-spacing: 0.3px;
+  display: flex; align-items: baseline; gap: 6px; padding: 0; min-width: 0;
+  background: none; border: none; border-radius: 0; cursor: pointer; text-align: left;
+  color: var(--text-primary); font-family: var(--font-display); font-size: 19px; font-weight: 400; line-height: 1.2;
   transition: color var(--transition-fast);
 }
-.campaign-btn:hover { color: var(--accent); border-color: transparent; }
-.caret { color: var(--text-muted); font-size: 10px; transition: color var(--transition-fast); }
+.campaign-btn:hover { color: var(--accent); }
+.campaign-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.caret { flex-shrink: 0; color: var(--text-muted); transition: color var(--transition-fast); }
 .campaign-btn:hover .caret { color: var(--accent); }
+.sidebar-toggle {
+  flex-shrink: 0; display: flex; align-items: center; padding: 4px; margin-top: -2px;
+  background: none; border: none; color: var(--text-muted); cursor: pointer; transition: color var(--transition-fast);
+}
+.sidebar-toggle:hover { color: var(--accent); }
+
+.campaign-switcher { position: relative; padding: 0 14px; }
 .campaign-dropdown {
-  position: absolute; left: 14px; right: 14px; top: 100%; z-index: 100;
-  background: var(--bg-tertiary); border: 1px solid var(--border); border-radius: var(--radius-md);
-  margin-top: 6px; overflow: hidden; box-shadow: var(--shadow-md);
+  position: absolute; left: 14px; right: 14px; top: 0; z-index: 100; margin-top: 4px; overflow: hidden;
+  background: var(--bg-secondary); border: 1px solid var(--border); border-radius: var(--radius-md); box-shadow: var(--shadow-md);
 }
 .campaign-option {
-  display: block; width: 100%; padding: 8px 10px; font-size: 12px;
-  color: var(--text-secondary); background: none; border: none; text-align: left; cursor: pointer;
-  text-decoration: none; transition: background var(--transition-fast), color var(--transition-fast);
-}
-.campaign-option:hover { background: var(--bg-secondary); color: var(--text-primary); }
-.campaign-option.current { color: var(--accent); font-weight: 600; }
-.campaign-btn:disabled, .campaign-option:disabled { cursor: default; }
-.campaign-error { margin-top: 8px; color: var(--red); font-size: 11px; }
-.settings-link { border-top: 1px solid var(--border); color: var(--text-muted); }
-.sidebar-nav { display: flex; flex-direction: column; padding: 12px 0; flex: 1; gap: 2px; }
-.sidebar-footer {
-  position: relative;
-  padding: 8px 0;
-}
-.sidebar-footer::before {
-  content: '';
-  position: absolute;
-  top: 0;
-  left: 14px;
-  right: 14px;
-  height: 1px;
-  background: linear-gradient(90deg, rgba(208, 152, 92, 0.2), transparent 70%);
-}
-.sidebar-item {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 10px 14px;
-  color: var(--text-secondary);
-  font-size: 13px;
-  text-decoration: none;
+  display: block; width: 100%; padding: 8px 12px; background: none; border: none; text-align: left; cursor: pointer;
+  color: var(--text-secondary); font-family: var(--font-display); font-size: 14px; text-decoration: none;
   transition: background var(--transition-fast), color var(--transition-fast);
-  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
-  margin-right: 8px;
 }
-.sidebar-item:hover { background: var(--bg-tertiary); color: var(--text-primary); text-decoration: none; }
+.campaign-option:hover { background: var(--accent-bg); color: var(--text-primary); text-decoration: none; }
+.campaign-option.current { color: var(--accent); }
+.campaign-btn:disabled, .campaign-option:disabled { cursor: default; }
+.campaign-error { margin: 8px 0 0; color: var(--red); font-size: 11px; }
+.settings-link { border-top: 1px solid var(--border); color: var(--text-muted); font-family: var(--font-body); font-size: 12px; }
+
+.sidebar-nav { display: flex; flex-direction: column; flex: 1; gap: 1px; padding: 10px 0; overflow-y: auto; }
+.sidebar-footer { position: relative; padding: 8px 0; }
+.sidebar-footer::before { top: 0; }
+
+/* items: open rows, active gets a copper edge and a fading wash instead of a filled box */
+.sidebar-item {
+  position: relative; display: flex; align-items: center; gap: 10px; padding: 8px 14px;
+  color: var(--text-secondary); font-size: 13px; text-decoration: none;
+  transition: background var(--transition-fast), color var(--transition-fast);
+}
+.sidebar-item:hover { color: var(--text-primary); background: linear-gradient(90deg, var(--accent-bg), transparent 60%); text-decoration: none; }
 .sidebar-item.router-link-active {
   color: var(--accent);
-  background: var(--accent-bg);
+  background: linear-gradient(90deg, var(--accent-bg), transparent 85%);
+  box-shadow: inset 2px 0 0 var(--accent);
 }
-.sidebar-icon { width: 20px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; }
-.sidebar-item.router-link-active .sidebar-icon { opacity: 1; }
-.sidebar-group-header {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 10px 14px;
-  padding-right: 10px;
-  color: var(--text-secondary);
-  font-size: 13px;
-  background: none;
-  border: none;
-  width: 100%;
-  cursor: pointer;
-  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
-  margin-right: 8px;
-  transition: background var(--transition-fast), color var(--transition-fast);
-  text-align: left;
-}
-.sidebar-group-header:hover { background: var(--bg-tertiary); color: var(--text-primary); }
-.sidebar-group-header.active { color: var(--accent); }
-.group-caret { margin-left: auto; color: var(--text-muted); flex-shrink: 0; }
-.sidebar-group-header:hover .group-caret { color: var(--text-secondary); }
-.sidebar-group-items { display: flex; flex-direction: column; gap: 2px; }
-.sidebar-item--nested { padding-left: 28px; }
+.collapsed .sidebar-item { justify-content: center; padding: 9px 0; }
+.sidebar-icon { width: 20px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; opacity: 0.85; }
+.sidebar-item:hover .sidebar-icon, .sidebar-item.router-link-active .sidebar-icon { opacity: 1; }
+
+/* section labels: text style from .ui-label (assets/css/ui.css), spacing here */
 .sidebar-section-label {
-  font-size: 9px;
-  text-transform: uppercase;
-  letter-spacing: 1px;
-  color: var(--accent);
-  padding: 10px 14px 2px;
-  font-weight: 600;
-  display: flex;
-  align-items: center;
+  display: flex; align-items: center; gap: 6px; padding: 16px 14px 6px;
 }
+.sidebar-group-header { width: 100%; background: none; border: none; cursor: pointer; text-align: left; font-family: inherit; }
+.sidebar-group-header:hover { color: var(--text-primary); }
+.group-caret { margin-left: auto; color: var(--text-muted); }
+.sidebar-group-items { display: flex; flex-direction: column; gap: 1px; }
 .section-new-btn {
-  color: var(--text-muted);
-  font-size: 9px;
-  text-decoration: none;
-  margin-left: auto;
-  padding: 0 4px;
-  line-height: 1;
-  text-transform: none;
-  letter-spacing: 0;
+  margin-left: auto; display: inline-flex; align-items: center; gap: 3px;
+  font-size: 10px; letter-spacing: 0.3px; text-transform: none; color: var(--text-muted); text-decoration: none;
   transition: color var(--transition-fast);
 }
 .section-new-btn:hover { color: var(--accent); text-decoration: none; }
-.pc-class {
-  color: var(--text-muted);
-  font-size: 11px;
-  margin-left: 4px;
-}
+
+/* party: faded art rows from .ui-art-row.mini (assets/css/ui.css), flush with the sidebar edge */
+.sidebar-pc::after { display: none; }
 </style>

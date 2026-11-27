@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { TableToken } from '~/server/utils/tableTokens'
+import { Link, ShieldOff } from '@lucide/vue'
 
 definePageMeta({ layout: false })
 
@@ -63,9 +64,14 @@ onBeforeUnmount(() => { es?.close(); clearTimeout(timer) })
         <div class="mapbox" :style="{ '--ratio': ratio || 1, opacity: ratio ? 1 : 0 }">
           <img ref="mapImg" :src="data.map.image" alt="" @load="readRatio" @error="mapFailed = true">
           <template v-if="ratio">
-            <span v-for="t in data.map.tokens" :key="t.id" class="token" :class="[t.side, { down: t.down }]"
+            <span v-for="t in data.map.tokens" :key="t.id" class="token" :class="[t.side, { down: t.down, 'cond-hidden': tokenConditions(t.conditions ?? []).hidden }]"
               :style="{ left: `${t.x * 100}%`, top: `${t.y * 100}%` }">
               <span class="disc" :class="{ pic: t.image }" :style="tokenBackground(t.image)">{{ t.image ? '' : tokenInitials(t.label) }}</span>
+              <span v-if="tokenConditions(t.conditions ?? []).marks.length" class="cond-badges">
+                <span v-for="m in tokenConditions(t.conditions ?? []).marks" :key="m.label" class="cond-badge" :class="m.key">
+                  <Link v-if="m.key === 'restrained'" /><ShieldOff v-else-if="m.key === 'vulnerable'" /><template v-else>{{ m.label[0] }}</template>
+                </span>
+              </span>
               <span class="name">{{ t.label }}</span>
             </span>
           </template>
@@ -120,6 +126,12 @@ onBeforeUnmount(() => { es?.close(); clearTimeout(timer) })
 .token.pc .disc.pic { border-color: #c9a15a; }
 .token.adversary .disc.pic { border-color: #c85060; }
 .token.down .disc { filter: grayscale(1) brightness(.6); }
+/* conditions: Hidden fades the token, the rest are badges on its top-right */
+.token.cond-hidden .disc { opacity: .45; }
+.cond-badges { position: absolute; top: -.2vw; right: -.6vw; display: flex; flex-direction: column; gap: .15vw; z-index: 1; }
+.cond-badge { width: 1.3vw; height: 1.3vw; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: .75vw; font-weight: 700; color: #fff; background: #9080b8; border: .1vw solid #0d0d12; box-shadow: 0 0 .4vw rgba(0, 0, 0, .7); }
+.cond-badge svg { width: .8vw; height: .8vw; }
+.cond-badge.vulnerable { background: #c85060; }
 .token.down::after { content: '✕'; position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 3.4vw; font-weight: 700; color: #fff; text-shadow: 0 0 .5vw #000, 0 0 .2vw #000; }
 /* Above the map and atmosphere (DOM order, z 1), below pips and countdowns (z 2). */
 @media (prefers-reduced-motion: reduce) { .layer, .layer.show, .vignette, .pip, .token, .disc, .mapbox, .map-enter-active, .map-leave-active { transition: none; } }

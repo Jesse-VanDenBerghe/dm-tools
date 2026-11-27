@@ -151,7 +151,7 @@ export default defineEventHandler(async (event) => {
     if (!ENCOUNTER_ENTITY_TYPES.includes(body.entityType)) {
       throw createError({ statusCode: 400, statusMessage: 'Invalid encounter entity type' })
     }
-    return { references: await pullEncounterReference(db, vault, sessionId, body.entityType, requireText(body.entitySlug, 'entitySlug'), body.count === undefined ? 1 : body.count) }
+    return { references: await pullEncounterReference(db, vault, sessionId, body.entityType, requireText(body.entitySlug, 'entitySlug'), body.count === undefined ? 1 : body.count, body.source === 'npc' ? 'npc' : 'adversary') }
   }
 
   if (action === 'scene-references-pull') {

@@ -4,7 +4,7 @@ export default defineNuxtConfig({
   devServer: { port: 3000 },
   ignore: ['.claude/**'],
 
-  css: ['~/assets/css/main.css', '~/assets/css/markdown.css'],
+  css: ['~/assets/css/main.css', '~/assets/css/ui.css', '~/assets/css/markdown.css'],
 
   imports: {
     dirs: ['composables/**'],

@@ -139,57 +139,51 @@ async function remove(type: 'adversary' | 'environment', slug: string, npc = fal
 
 <template>
   <section v-if="editable || hasReferences || attachmentState.error" class="scene-encounter">
-    <header>
-      <div>
-        <span>Prepared for this scene</span>
-        <h3>Adversaries &amp; environments</h3>
-      </div>
-      <button v-if="editable" type="button" :disabled="pending || !links" @click="pickerOpen = !pickerOpen"><Plus :size="12" /> Attach from library</button>
+    <header class="ui-section-heading">
+      <span>Adversaries &amp; environments <span class="ui-section-meta">Stat blocks prepared for this scene</span></span>
+      <button v-if="editable" type="button" class="attach-btn ui-text-btn" :disabled="pending || !links" @click="pickerOpen = !pickerOpen"><Plus :size="14" /> Attach from library</button>
     </header>
-    <p v-if="error || referenceError || attachmentState.error" class="error" role="alert">{{ error || referenceError || attachmentState.error }}</p>
+    <p v-if="error || referenceError || attachmentState.error" class="error ui-error" role="alert">{{ error || referenceError || attachmentState.error }}</p>
     <template v-if="links">
-      <div v-for="entry in links.adversaries" :key="entryKey(entry)" class="attached-row">
-        <span class="kind adversary">{{ entry.type === 'npc' ? 'NPC' : 'Adversary' }}</span>
-        <button class="reference-name" type="button" @click="open(entry.type ?? 'adversary', entry.slug)">{{ names[entryKey(entry)] ?? entry.slug }}</button>
-        <input v-if="editable" type="number" min="1" max="100" :value="entry.count" :disabled="pending" :aria-label="`Count for ${names[entryKey(entry)] ?? entry.slug}`" @change="changeCount(entryKey(entry), $event)" />
-        <span v-else class="count">&times; {{ entry.count }}</span>
+      <div v-for="entry in links.adversaries" :key="entryKey(entry)" class="attached-row ui-row">
+        <span class="kind adversary ui-label">{{ entry.type === 'npc' ? 'NPC' : 'Adversary' }}</span>
+        <button class="reference-name ui-row-title" type="button" @click="open(entry.type ?? 'adversary', entry.slug)">{{ names[entryKey(entry)] ?? entry.slug }}</button>
+        <input v-if="editable" class="ui-underline-input" type="number" min="1" max="100" :value="entry.count" :disabled="pending" :aria-label="`Count for ${names[entryKey(entry)] ?? entry.slug}`" @change="changeCount(entryKey(entry), $event)" />
+        <span v-else class="count ui-row-meta">&times; {{ entry.count }}</span>
         <RevealToggle :owner="{ ownerType: entry.type === 'npc' ? 'npc_token' : 'adversary_token', ownerRef: entry.slug }" :art-url="artUrls[entryKey(entry)]" :name="names[entryKey(entry)]" />
-        <button v-if="editable" type="button" class="remove-btn" :disabled="pending" :aria-label="`Detach ${entry.slug}`" @click="remove('adversary', entry.slug, entry.type === 'npc')"><Trash2 :size="12" /></button>
+        <button v-if="editable" type="button" class="remove-btn" :disabled="pending" :aria-label="`Detach ${entry.slug}`" @click="remove('adversary', entry.slug, entry.type === 'npc')"><Trash2 :size="14" /></button>
       </div>
-      <div v-for="slug in links.environments" :key="`environment:${slug}`" class="attached-row">
-        <span class="kind environment">Environment</span>
-        <button class="reference-name" type="button" @click="open('environment', slug)">{{ names[`environment:${slug}`] ?? slug }}</button>
-        <button v-if="editable" type="button" class="remove-btn" :disabled="pending" :aria-label="`Detach ${slug}`" @click="remove('environment', slug)"><Trash2 :size="12" /></button>
+      <div v-for="slug in links.environments" :key="`environment:${slug}`" class="attached-row ui-row">
+        <span class="kind environment ui-label">Environment</span>
+        <button class="reference-name ui-row-title" type="button" @click="open('environment', slug)">{{ names[`environment:${slug}`] ?? slug }}</button>
+        <button v-if="editable" type="button" class="remove-btn" :disabled="pending" :aria-label="`Detach ${slug}`" @click="remove('environment', slug)"><Trash2 :size="14" /></button>
       </div>
-      <p v-if="!hasReferences" class="empty">Attach reusable stat blocks without copying them into the scene text.</p>
+      <p v-if="!hasReferences" class="empty ui-help">Attach reusable stat blocks without copying them into the scene text.</p>
       <div v-if="pickerOpen && editable && !pending" class="library-picker">
         <EntitySearch :entity-types="['adversary', 'environment', 'npc']" :filter="e => e.entityType !== 'npc' || !!npcStatBlock({ ...e.data, slug: e.slug })" :excluded-statuses="['retired', 'draft']" placeholder="Find an adversary, NPC with a stat block, or environment..." selection-hint="attach" @select="attach" @close="pickerOpen = false" />
       </div>
-      <button v-if="sessionId && hasReferences" type="button" class="start-combat-btn" :disabled="pending || combatStarting" @click="emit('startCombat', sceneSlug)">{{ combatStarting ? 'Starting combat...' : 'Start combat' }}</button>
+      <button v-if="sessionId && hasReferences" type="button" class="start-combat-btn ui-btn-outline" :disabled="pending || combatStarting" @click="emit('startCombat', sceneSlug)">{{ combatStarting ? 'Starting combat...' : 'Start combat' }}</button>
     </template>
   </section>
 </template>
 
 <style scoped>
-.scene-encounter { margin: 18px 0; padding: 14px 0; border-top: 1px solid var(--accent-border); border-bottom: 1px solid var(--border); }
-header { display: flex; justify-content: space-between; align-items: end; gap: 12px; margin-bottom: 10px; }
-header span { color: var(--text-secondary); font-size: 9px; }
-h3 { margin: 2px 0 0; color: var(--text-primary); font-family: var(--font-display); font-size: 18px; font-weight: 400; }
-header button, .start-combat-btn { padding: 5px 8px; display: inline-flex; align-items: center; gap: 5px; color: var(--accent); background: var(--accent-bg); border-color: var(--accent-border); font-size: 11px; }
-.attached-row { display: flex; align-items: center; gap: 10px; padding: 9px 0; border-top: 1px solid var(--border); }
-.kind { min-width: 75px; font-size: 9px; }
+/* heading, rows, labels and buttons come from assets/css/ui.css; here only the row layout */
+.scene-encounter { margin: 8px 0; }
+.attach-btn { display: inline-flex; align-items: center; gap: 6px; color: var(--accent); }
+.attached-row { gap: 14px; padding: 10px 4px; }
+.kind { min-width: 92px; }
 .adversary { color: var(--entity-adversary); }
 .environment { color: var(--entity-environment); }
-.reference-name { flex: 1; min-width: 0; padding: 0; border: none; background: none; text-align: left; color: var(--text-primary); font-size: 12px; overflow-wrap: anywhere; }
+.reference-name { flex: 1; min-width: 0; padding: 0; border: none; background: none; text-align: left; overflow-wrap: anywhere; cursor: pointer; }
 .reference-name:hover { color: var(--accent); }
-input { width: 54px; padding: 4px 6px; font-size: 11px; }
-.count { font-size: 11px; color: var(--text-secondary); }
-.remove-btn { padding: 3px; background: none; border: none; color: var(--text-secondary); }
+input { width: 54px; }
+.remove-btn { display: inline-flex; padding: 0; background: none; border: none; color: var(--text-secondary); }
 .remove-btn:hover { color: var(--red); }
-.library-picker { margin-top: 10px; border: 1px solid var(--border); border-radius: var(--radius-md); max-height: 320px; overflow: auto; }
-.start-combat-btn { margin-top: 10px; }
-.empty { font-size: 11px; color: var(--text-secondary); }
-.error { font-size: 12px; color: var(--red); margin-bottom: 8px; }
+.library-picker { margin-top: 10px; border-top: 1px solid var(--accent-line); max-height: 320px; overflow: auto; }
+.start-combat-btn { margin-top: 14px; }
+.empty { margin-top: 6px; }
+.error { margin-bottom: 8px; }
 button:disabled, input:disabled { opacity: .5; cursor: not-allowed; }
 button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 @media (max-width: 600px) { header { align-items: start; flex-direction: column; } }

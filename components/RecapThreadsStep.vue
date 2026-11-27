@@ -146,370 +146,100 @@ const hasSuggestions = computed(() =>
 </script>
 
 <template>
-  <div class="threads-step">
-    <!-- AI suggest bar -->
-    <div class="suggest-bar">
-      <button class="suggest-btn" :disabled="isSuggesting" @click="fetchSuggestions">
-        <Loader2 v-if="isSuggesting" :size="13" class="spin" />
-        <Sparkles v-else :size="13" />
-        {{ isSuggesting ? 'Analyzing timeline...' : 'Suggest from Timeline' }}
-      </button>
-      <span class="suggest-hint">AI reads the cleaned timeline and proposes new threads and developments</span>
-    </div>
+  <div class="ui-two-col threads-step">
+    <div>
+      <h2 class="ui-section-heading">Story threads <span class="ui-section-meta">{{ threads.length }} thread{{ threads.length === 1 ? '' : 's' }} · click one to log what happened</span></h2>
+      <p v-if="!threads.length" class="ui-help">No story threads yet. Name one below, or let Quill suggest them.</p>
 
-    <!-- AI suggestion cards -->
-    <div v-if="hasSuggestions" class="suggestions-block">
-      <div class="suggestions-title">AI Suggestions</div>
-
-      <div v-if="visibleNewThreadSuggestions.length" class="suggestion-group">
-        <div class="suggestion-group-label">New Threads</div>
-        <div
-          v-for="(s, i) in suggestions!.newThreads"
-          v-show="!dismissedNewThreads.has(i)"
-          :key="`nt-${i}`"
-          class="suggestion-card"
-        >
-          <div class="suggestion-content">
-            <span class="suggestion-title">{{ s.title }}</span>
-            <span v-if="s.description" class="suggestion-desc">{{ s.description }}</span>
-          </div>
-          <div class="suggestion-actions">
-            <button class="sug-accept" @click="acceptNewThread(i)">
-              <Check :size="11" />
-              Accept
-            </button>
-            <button class="sug-dismiss" @click="dismissNewThread(i)">
-              <X :size="11" />
-            </button>
-          </div>
-        </div>
+      <div class="thread-list">
+        <ThreadStoryCard
+          v-for="thread in sortedThreads.visible"
+          :key="thread.id"
+          :thread="thread"
+          :developments="developments[thread.id] ?? []"
+          :entities="threadEntities[thread.id] ?? []"
+          :session-id="sessionId"
+          @add-development="handleAddDevelopment"
+          @delete-development="handleDeleteDevelopment"
+          @update-thread="handleUpdateThread"
+          @set-entities="handleSetEntities"
+        />
       </div>
 
-      <div v-if="visibleDevelopmentSuggestions.length" class="suggestion-group">
-        <div class="suggestion-group-label">Developments</div>
-        <div
-          v-for="(s, i) in suggestions!.developments"
-          v-show="!dismissedDevelopments.has(i)"
-          :key="`dev-${i}`"
-          class="suggestion-card"
-        >
-          <div class="suggestion-content">
-            <span class="suggestion-title">{{ s.threadTitle }}</span>
-            <span class="suggestion-desc">{{ s.content }}</span>
-          </div>
-          <div class="suggestion-actions">
-            <button class="sug-accept" @click="acceptDevelopment(i)">
-              <Check :size="11" />
-              Accept
-            </button>
-            <button class="sug-dismiss" @click="dismissDevelopment(i)">
-              <X :size="11" />
-            </button>
-          </div>
-        </div>
+      <button v-if="sortedThreads.hiddenCount > 0" class="ui-text-btn show-concluded" @click="showOldConcluded = !showOldConcluded">
+        {{ showOldConcluded ? 'Hide' : `Show ${sortedThreads.hiddenCount} older concluded` }} thread{{ sortedThreads.hiddenCount !== 1 ? 's' : '' }}
+      </button>
+
+      <div class="ui-field-row create-row">
+        <input
+          v-model="newThreadTitle"
+          class="ui-underline-input"
+          placeholder="Name a new thread"
+          aria-label="New thread title"
+          :disabled="creatingThread"
+          @keydown="onCreateKeydown"
+        />
+        <button class="ui-btn-outline" :disabled="creatingThread || !newThreadTitle.trim()" @click="handleCreateThread">
+          <Plus :size="13" /> Create
+        </button>
       </div>
     </div>
 
-    <!-- Thread list -->
-    <div v-if="!threads.length" class="threads-empty">
-      No story threads yet. Create one below or use Suggest from Timeline.
-    </div>
+    <aside class="ui-rail">
+      <div class="ui-field">
+        <div class="ui-label ui-label-accent">Quill</div>
+        <button class="ui-btn-outline suggest" :disabled="isSuggesting" @click="fetchSuggestions">
+          <Loader2 v-if="isSuggesting" :size="13" class="spin" />
+          <Sparkles v-else :size="13" />
+          {{ isSuggesting ? 'Reading the timeline…' : 'Suggest from the timeline' }}
+        </button>
+        <p class="ui-help">Proposes new threads and developments for existing ones. Nothing changes until you accept.</p>
+      </div>
 
-    <div class="thread-list">
-      <ThreadStoryCard
-        v-for="thread in sortedThreads.visible"
-        :key="thread.id"
-        :thread="thread"
-        :developments="developments[thread.id] ?? []"
-        :entities="threadEntities[thread.id] ?? []"
-        :session-id="sessionId"
-        @add-development="handleAddDevelopment"
-        @delete-development="handleDeleteDevelopment"
-        @update-thread="handleUpdateThread"
-        @set-entities="handleSetEntities"
-      />
-    </div>
+      <div v-if="visibleNewThreadSuggestions.length" class="ui-field">
+        <div class="ui-label">New threads</div>
+        <ul class="ui-list">
+          <li v-for="(s, i) in suggestions!.newThreads" v-show="!dismissedNewThreads.has(i)" :key="`nt-${i}`" class="suggestion">
+            <strong>{{ s.title }}</strong>
+            <span v-if="s.description">{{ s.description }}</span>
+            <div class="suggestion-actions">
+              <button class="ui-text-btn accept" @click="acceptNewThread(i)"><Check :size="11" /> Accept</button>
+              <button class="ui-text-btn" @click="dismissNewThread(i)"><X :size="11" /> Dismiss</button>
+            </div>
+          </li>
+        </ul>
+      </div>
 
-    <!-- Show hidden concluded threads -->
-    <button
-      v-if="sortedThreads.hiddenCount > 0"
-      class="show-concluded-btn"
-      @click="showOldConcluded = !showOldConcluded"
-    >
-      {{ showOldConcluded ? 'Hide' : `Show ${sortedThreads.hiddenCount} older concluded` }} thread{{ sortedThreads.hiddenCount !== 1 ? 's' : '' }}
-    </button>
-
-    <!-- Create new thread -->
-    <div class="create-row">
-      <input
-        v-model="newThreadTitle"
-        class="create-input"
-        placeholder="New thread title..."
-        :disabled="creatingThread"
-        @keydown="onCreateKeydown"
-      />
-      <button
-        class="create-btn"
-        :disabled="creatingThread || !newThreadTitle.trim()"
-        @click="handleCreateThread"
-      >
-        <Plus :size="13" />
-        Create
-      </button>
-    </div>
+      <div v-if="visibleDevelopmentSuggestions.length" class="ui-field">
+        <div class="ui-label">Developments</div>
+        <ul class="ui-list">
+          <li v-for="(s, i) in suggestions!.developments" v-show="!dismissedDevelopments.has(i)" :key="`dev-${i}`" class="suggestion">
+            <strong>{{ s.threadTitle }}</strong>
+            <span>{{ s.content }}</span>
+            <div class="suggestion-actions">
+              <button class="ui-text-btn accept" @click="acceptDevelopment(i)"><Check :size="11" /> Accept</button>
+              <button class="ui-text-btn" @click="dismissDevelopment(i)"><X :size="11" /> Dismiss</button>
+            </div>
+          </li>
+        </ul>
+      </div>
+    </aside>
   </div>
 </template>
 
 <style scoped>
-.threads-step {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-}
-
-/* Suggest bar */
-.suggest-bar {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-
-.suggest-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  background: none;
-  border: 1px solid var(--accent);
-  color: var(--accent);
-  font-size: 12px;
-  font-family: inherit;
-  padding: 6px 14px;
-  border-radius: var(--radius-md);
-  cursor: pointer;
-  transition: background var(--transition-fast), opacity var(--transition-fast);
-  flex-shrink: 0;
-}
-
-.suggest-btn:hover:not(:disabled) {
-  background: rgba(208, 152, 92, 0.1);
-}
-
-.suggest-btn:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
-
-.suggest-hint {
-  font-size: 11px;
-  color: var(--text-muted);
-}
-
-/* AI suggestions block */
-.suggestions-block {
-  border: 1px dashed var(--accent);
-  border-radius: var(--radius-md);
-  padding: 14px;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  background: rgba(208, 152, 92, 0.03);
-}
-
-.suggestions-title {
-  font-size: 11px;
-  text-transform: uppercase;
-  letter-spacing: 0.6px;
-  color: var(--accent);
-  font-weight: 600;
-}
-
-.suggestion-group {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.suggestion-group-label {
-  font-size: 10px;
-  text-transform: uppercase;
-  letter-spacing: 0.4px;
-  color: var(--text-muted);
-  font-weight: 600;
-}
-
-.suggestion-card {
-  display: flex;
-  align-items: flex-start;
-  gap: 10px;
-  padding: 8px 10px;
-  border: 1px dashed var(--border);
-  border-radius: var(--radius-md);
-  background: var(--bg-secondary);
-}
-
-.suggestion-content {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.suggestion-title {
-  font-size: 13px;
-  font-family: var(--font-display);
-  font-weight: 600;
-  color: var(--text-primary);
-}
-
-.suggestion-desc {
-  font-size: 12px;
-  color: var(--text-secondary);
-  line-height: 1.4;
-}
-
-.suggestion-actions {
-  display: flex;
-  gap: 6px;
-  align-items: center;
-  flex-shrink: 0;
-}
-
-.sug-accept {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  background: none;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  color: var(--text-muted);
-  font-size: 11px;
-  font-family: inherit;
-  padding: 3px 8px;
-  cursor: pointer;
-  transition: color var(--transition-fast), border-color var(--transition-fast);
-}
-
-.sug-accept:hover {
-  color: var(--green);
-  border-color: var(--green);
-}
-
-.sug-dismiss {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  background: none;
-  border: none;
-  color: var(--text-muted);
-  cursor: pointer;
-  padding: 3px;
-  transition: color var(--transition-fast);
-}
-
-.sug-dismiss:hover {
-  color: var(--red);
-}
-
-/* Thread list */
-.threads-empty {
-  font-size: 13px;
-  color: var(--text-muted);
-  font-style: italic;
-  text-align: center;
-  padding: 24px 0;
-}
-
-.thread-list {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-/* Show older concluded */
-.show-concluded-btn {
-  background: none;
-  border: none;
-  color: var(--text-muted);
-  font-size: 11px;
-  font-family: inherit;
-  cursor: pointer;
-  padding: 2px 0;
-  text-align: left;
-  transition: color var(--transition-fast);
-}
-
-.show-concluded-btn:hover {
-  color: var(--text-secondary);
-}
-
-/* Create row */
-.create-row {
-  display: flex;
-  gap: 8px;
-  align-items: center;
-  padding-top: 4px;
-  border-top: 1px solid var(--border);
-}
-
-.create-input {
-  flex: 1;
-  background: var(--bg-secondary);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  color: var(--text-primary);
-  font-size: 13px;
-  font-family: inherit;
-  padding: 7px 12px;
-  outline: none;
-  transition: border-color var(--transition-fast);
-}
-
-.create-input:focus {
-  border-color: var(--accent);
-}
-
-.create-input::placeholder {
-  color: var(--text-muted);
-}
-
-.create-input:disabled {
-  opacity: 0.5;
-}
-
-.create-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  background: none;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  color: var(--text-secondary);
-  font-size: 12px;
-  font-family: inherit;
-  padding: 7px 14px;
-  cursor: pointer;
-  flex-shrink: 0;
-  transition: color var(--transition-fast), border-color var(--transition-fast), background var(--transition-fast);
-}
-
-.create-btn:hover:not(:disabled) {
-  color: var(--accent);
-  border-color: var(--accent);
-  background: rgba(208, 152, 92, 0.06);
-}
-
-.create-btn:disabled {
-  opacity: 0.4;
-  cursor: not-allowed;
-}
-
-/* Spinner */
-.spin {
-  animation: spin 1s linear infinite;
-}
-
-@keyframes spin {
-  from { transform: rotate(0deg); }
-  to { transform: rotate(360deg); }
-}
+/* threads-only pieces; shared looks live in assets/css/ui.css */
+.thread-list { display: flex; flex-direction: column; }
+.show-concluded { margin-top: 12px; font-size: 12px; }
+.create-row { margin-top: 18px; }
+.suggest { align-self: flex-start; }
+.suggestion { position: relative; display: flex; flex-direction: column; gap: 3px; padding: 10px 0; }
+.suggestion::after { content: ''; position: absolute; bottom: 0; left: 0; right: 0; height: 1px; background: linear-gradient(90deg, var(--accent-line), transparent 80%); }
+.suggestion strong { font-family: var(--font-display); font-size: 15px; font-weight: 400; color: var(--text-primary); }
+.suggestion span { font-size: 12px; line-height: 1.5; color: var(--text-secondary); }
+.suggestion-actions { display: flex; gap: 14px; margin-top: 4px; }
+.suggestion-actions .ui-text-btn { font-size: 12px; }
+.accept { color: var(--accent); }
+.spin { animation: spin 1s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
 </style>

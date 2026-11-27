@@ -172,6 +172,9 @@ async function move(s: Session, delta: -1 | 1) {
   refresh()
 }
 
+const stats = computed(() => [`${past.value.length} played`, running.value ? 'one live' : '', queued.value.length ? `${queued.value.length} planned` : ''].filter(Boolean).join(' · '))
+const backdrop = computed(() => selected.value?.cover ? [selected.value.cover] : past.value.map(s => s.cover).filter(Boolean).slice(-4) as string[])
+
 const canMove = (s: Session, delta: -1 | 1) => {
   const zone = queued.value.filter(q => q.phase === s.phase)
   const j = zone.findIndex(q => q.id === s.id) + delta
@@ -180,328 +183,156 @@ const canMove = (s: Session, delta: -1 | 1) => {
 </script>
 
 <template>
-  <div class="sessions-page">
-    <Teleport to="#page-title">
-      <h1 class="topbar-h1">Sessions</h1>
-    </Teleport>
+  <div class="ui-page sessions-page">
+    <PageHero eyebrow="Campaign" title="Sessions" :stats="stats" :backdrop="backdrop">
+      <template #action>
+        <button type="button" class="ui-btn-outline" :disabled="creating" @click="createSession"><Plus :size="14" /> Next session</button>
+      </template>
+    </PageHero>
 
-    <nav class="track" aria-label="Session timeline">
-      <span v-if="older.length" class="older-label">{{ olderLabel }}</span>
-      <template v-for="({ s, dot }, i) in items" :key="s.id">
+    <div class="ui-two-col">
+      <nav class="session-list" aria-label="Session timeline">
+        <h2 class="ui-section-heading">Timeline <span class="ui-section-meta">← → to step through</span></h2>
+        <div v-if="older.length" class="ui-label older-label">{{ olderLabel }}</div>
         <button
-          v-if="dot"
-          class="dot"
-          :title="`${displayName(s)} · ${formatDate(s.runStartedAt)}`"
-          :aria-label="`${displayName(s)}, played ${formatDate(s.runStartedAt)}`"
-          @click="selectedId = s.id"
-        />
-        <template v-else>
-        <span v-if="i > 0" class="link" :class="{ future: s.phase === 'prep' || s.phase === 'ready' }" />
-        <button
-          class="node"
-          :class="[`node--${s.phase}`, { 'node--selected': selected?.id === s.id }]"
+          v-for="{ s, dot } in items"
+          :key="s.id"
+          type="button"
+          class="ui-art-row compact node session-row"
+          :class="[`node--${s.phase}`, { 'node--selected': selected?.id === s.id, active: selected?.id === s.id, 'no-art': dot, 'older-row': dot }]"
           :aria-current="selected?.id === s.id ? 'true' : undefined"
           @click="selectedId = s.id"
         >
-          <span class="cover" :style="s.cover ? { backgroundImage: `url(${s.cover})` } : undefined">
-            <span v-if="!s.cover" class="cover-num">{{ s.sessionNumber ?? '?' }}</span>
-            <span v-if="s.phase !== 'finished'" class="tag" :class="`tag--${s.phase}`">{{ PHASE_LABEL[s.phase] }}</span>
-          </span>
-          <span class="node-name">{{ displayName(s) }}</span>
-          <span class="node-date">{{ s.runStartedAt ? formatDate(s.runStartedAt) : PHASE_LABEL[s.phase] }}</span>
+          <div v-if="!dot" class="ui-art-strip" :class="{ 'no-art': !s.cover }" :style="s.cover ? { backgroundImage: `url(&quot;${s.cover}&quot;)` } : undefined">
+            <span v-if="!s.cover" class="ui-art-initials">{{ s.sessionNumber ?? '?' }}</span>
+          </div>
+          <div class="ui-art-text">
+            <div class="ui-art-top">
+              <span class="ui-art-name">{{ displayName(s) }}</span>
+              <span v-if="s.phase !== 'finished'" class="ui-chip" :class="`phase--${s.phase}`">{{ PHASE_LABEL[s.phase] }}</span>
+              <span v-if="dot" class="ui-art-aside">{{ formatDate(s.runStartedAt) }}</span>
+            </div>
+            <div v-if="!dot" class="ui-art-meta">{{ subtitle(s) }}</div>
+          </div>
         </button>
-        </template>
-      </template>
-      <span v-if="track.length" class="link future" />
-      <button class="node node--new" :disabled="creating" @click="createSession">
-        <span class="cover"><Plus :size="20" /></span>
-        <span class="node-name">Next session</span>
-        <span class="node-date">Start prep</span>
-      </button>
-    </nav>
+        <p v-if="!track.length" class="ui-muted empty">No sessions yet. Start prep with Next session above.</p>
+      </nav>
 
-    <section v-if="selected" class="detail">
-      <div class="hero" :class="{ 'hero--plain': !selected.cover }" :style="selected.cover ? { backgroundImage: `url(${selected.cover})` } : undefined">
-        <div class="hero-text">
-          <div class="hero-sub">{{ subtitle(selected) }}</div>
+      <aside v-if="selected" class="ui-rail detail">
+        <div class="detail-head">
+          <div class="ui-label ui-label-accent">{{ subtitle(selected) }}</div>
           <input
             v-if="editing"
             ref="titleInput"
             v-model="editingTitle"
-            class="hero-title-input"
+            class="detail-title-input"
             placeholder="Session title"
             @keydown.enter.prevent="commitEdit(selected)"
             @keydown.escape="editing = false"
             @blur="commitEdit(selected)"
           />
-          <h2 v-else class="hero-title" :class="{ dim: !selected.title }">
+          <h2 v-else class="detail-title" :class="{ dim: !selected.title }">
             {{ displayName(selected) }}
             <button class="icon-btn" title="Rename" aria-label="Rename session" @click="startEdit(selected)"><Pencil :size="13" /></button>
           </h2>
+          <div>
+            <button class="ui-btn-outline" @click="open(selected)">
+              <component :is="ACTION[selected.phase].icon" :size="14" />
+              {{ ACTION[selected.phase].label }}
+            </button>
+          </div>
         </div>
-        <button class="primary" @click="open(selected)">
-          <component :is="ACTION[selected.phase].icon" :size="14" />
-          {{ ACTION[selected.phase].label }}
-        </button>
-      </div>
 
-      <div class="hero-actions">
-        <button v-if="selected.phase === 'prep'" class="link-btn" @click="setPhase(selected, 'ready')">Mark ready</button>
-        <button v-if="selected.phase === 'ready'" class="link-btn" @click="setPhase(selected, 'prep')">Back to prep</button>
-        <button v-if="selected.phase === 'run'" class="link-btn" @click="returningSession = selected">Back to prep</button>
-        <template v-if="selected.phase === 'prep' || selected.phase === 'ready'">
-          <button class="link-btn" :disabled="!canMove(selected, -1)" aria-label="Move earlier" @click="move(selected, -1)"><ArrowLeft :size="12" /> Earlier</button>
-          <button class="link-btn" :disabled="!canMove(selected, 1)" aria-label="Move later" @click="move(selected, 1)">Later <ArrowRight :size="12" /></button>
-        </template>
-        <span class="spacer" />
-        <template v-if="confirmingDelete">
-          <span class="confirm-text">{{ DELETE_WARNING[selected.phase] }}</span>
-          <button class="link-btn danger" @click="deleteSession(selected)">Delete</button>
-          <button class="link-btn" @click="confirmingDelete = false">Cancel</button>
-        </template>
-        <button v-else class="link-btn" @click="confirmingDelete = true"><Trash2 :size="12" /> Delete</button>
-      </div>
+        <div class="hero-actions">
+          <button v-if="selected.phase === 'prep'" class="ui-text-btn" @click="setPhase(selected, 'ready')">Mark ready</button>
+          <button v-if="selected.phase === 'ready'" class="ui-text-btn" @click="setPhase(selected, 'prep')">Back to prep</button>
+          <button v-if="selected.phase === 'run'" class="ui-text-btn" @click="returningSession = selected">Back to prep</button>
+          <template v-if="selected.phase === 'prep' || selected.phase === 'ready'">
+            <button class="ui-text-btn" :disabled="!canMove(selected, -1)" aria-label="Move earlier" @click="move(selected, -1)"><ArrowLeft :size="12" /> Earlier</button>
+            <button class="ui-text-btn" :disabled="!canMove(selected, 1)" aria-label="Move later" @click="move(selected, 1)">Later <ArrowRight :size="12" /></button>
+          </template>
+          <span class="spacer" />
+          <template v-if="confirmingDelete">
+            <span class="ui-help confirm-text">{{ DELETE_WARNING[selected.phase] }}</span>
+            <button class="ui-text-btn danger confirm-delete" @click="deleteSession(selected)">Delete</button>
+            <button class="ui-text-btn" @click="confirmingDelete = false">Cancel</button>
+          </template>
+          <button v-else class="ui-text-btn danger" @click="confirmingDelete = true"><Trash2 :size="12" /> Delete</button>
+        </div>
 
-      <div class="columns">
-        <div>
-          <h3 class="col-label">{{ selected.phase === 'run' ? 'Latest at the table' : 'Recap' }}</h3>
-          <ul v-if="selected.phase === 'run' && selected.recentEvents.length" class="events">
-            <li v-for="(e, i) in selected.recentEvents" :key="i">{{ e }}</li>
+        <section class="detail-block">
+          <div class="ui-label ui-label-accent">{{ selected.phase === 'run' ? 'Latest at the table' : 'Recap' }}</div>
+          <ul v-if="selected.phase === 'run' && selected.recentEvents.length" class="ui-list detail-list">
+            <li v-for="(e, i) in selected.recentEvents" :key="i" class="ui-divider">{{ e }}</li>
           </ul>
-          <p v-else-if="selected.recapExcerpt" class="recap">{{ selected.recapExcerpt }}<span v-if="selected.recapExcerpt.length >= 280">…</span></p>
-          <p v-else class="muted">
+          <p v-else-if="selected.recapExcerpt" class="ui-prose recap">{{ selected.recapExcerpt }}<span v-if="selected.recapExcerpt.length >= 280">…</span></p>
+          <p v-else class="ui-muted">
             {{ selected.phase === 'run' ? 'Nothing captured yet.' : selected.phase === 'recap' ? 'No recap written yet.' : selected.phase === 'finished' ? 'No recap saved.' : 'Recap appears after the session is played.' }}
           </p>
-        </div>
-        <div>
-          <TableImageDrop :key="selected.id" owner-type="session" :owner-ref="String(selected.id)" label="Cover image" @change="refresh()" />
-          <h3 class="col-label">Scenes</h3>
-          <ul v-if="selected.scenes.length" class="plain">
-            <li v-for="sc in selected.scenes" :key="sc.slug" :class="{ active: sc.active }">
+        </section>
+
+        <section class="detail-block">
+          <div class="ui-label">Scenes</div>
+          <ul v-if="selected.scenes.length" class="ui-list detail-list">
+            <li v-for="sc in selected.scenes" :key="sc.slug" class="ui-divider" :class="{ active: sc.active }">
               {{ sc.name }}<span v-if="sc.active" class="active-tag"> · active</span>
             </li>
           </ul>
-          <p v-else class="muted">No scenes planned.</p>
-          <h3 class="col-label">Threads</h3>
-          <ul v-if="selected.threads.length" class="plain">
-            <li v-for="t in selected.threads" :key="t">{{ t }}</li>
-          </ul>
-          <p v-else class="muted">No threads linked to these scenes.</p>
-        </div>
-      </div>
-    </section>
+          <p v-else class="ui-muted">No scenes planned.</p>
+        </section>
 
-    <p v-else class="muted empty">Start your first session with the tile above.</p>
+        <section class="detail-block">
+          <div class="ui-label">Threads</div>
+          <ul v-if="selected.threads.length" class="ui-list detail-list">
+            <li v-for="t in selected.threads" :key="t" class="ui-divider">{{ t }}</li>
+          </ul>
+          <p v-else class="ui-muted">No threads linked to these scenes.</p>
+        </section>
+
+        <TableImageDrop :key="selected.id" owner-type="session" :owner-ref="String(selected.id)" label="Cover image" @change="refresh()" />
+      </aside>
+    </div>
+
     <ReturnToPrepDialog v-if="returningSession" :session-id="returningSession.id" @cancel="returningSession = null" @returned="returningSession = null; refresh()" />
   </div>
 </template>
 
 <style scoped>
-.sessions-page { padding: 28px 32px; }
+/* layout and timeline-only pieces; shared looks live in assets/css/ui.css, the header in PageHero */
+.session-list { display: flex; flex-direction: column; }
+.session-list .ui-section-heading { margin-top: 0; }
+.older-label { padding: 0 8px 4px; }
 
-.topbar-h1 {
-  font-family: var(--font-display);
-  font-size: 20px;
-  font-weight: 400;
-  color: var(--accent);
-  margin: 0;
-}
+/* the rows are buttons (they select, not navigate): undo the global button box */
+.node--finished .ui-art-strip { filter: saturate(0.7); }
+.older-row .ui-art-text { padding: 8px 0; }
+.older-row .ui-art-name { font-size: 15px; color: var(--text-secondary); }
 
-/* Timeline track */
-.track {
-  display: flex;
-  align-items: flex-start;
-  overflow-x: auto;
-  padding: 4px 2px 18px;
-  margin-bottom: 8px;
-  scroll-snap-type: x proximity;
-}
-.link {
-  flex: 1 0 24px;
-  height: 1px;
-  margin-top: 40px;
-  background: var(--border-hover);
-}
-.older-label {
-  flex: 0 0 auto;
-  align-self: flex-start;
-  margin: 33px 10px 0 0;
-  font-size: 11px;
-  color: var(--text-muted);
-  white-space: nowrap;
-}
-.dot {
-  flex: 0 0 auto;
-  width: 10px;
-  height: 10px;
-  margin: 36px 3px 0;
-  padding: 0;
-  border-radius: 50%;
-  border: 1px solid var(--border-hover);
-  background: var(--bg-tertiary);
-  cursor: pointer;
-  transition: background var(--transition-fast), border-color var(--transition-fast), transform var(--transition-fast);
-}
-.dot:hover, .dot:focus-visible { background: var(--accent); border-color: var(--accent); transform: scale(1.3); }
-.dot + .dot { margin-left: 0; }
-.link.future { background: none; border-top: 1px dashed var(--border-hover); }
+.phase--run { color: var(--green); border-color: currentColor; }
+.phase--recap { color: var(--orange); border-color: currentColor; }
+.phase--prep, .phase--ready { color: var(--blue); border-color: currentColor; }
 
-.node {
-  flex: 0 0 132px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 4px;
-  background: none;
-  border: none;
-  padding: 0;
-  cursor: pointer;
-  scroll-snap-align: center;
-  color: var(--text-secondary);
+.detail { margin-top: 0; }
+.detail-head { display: flex; flex-direction: column; gap: 8px; }
+.detail-title { display: flex; align-items: center; gap: 8px; margin: 0; font-family: var(--font-display); font-size: 26px; font-weight: 400; line-height: 1.2; color: var(--text-primary); }
+.detail-title.dim { color: var(--text-secondary); }
+.detail-title-input {
+  padding: 0 0 2px; background: none; border: none; border-bottom: 1px solid var(--accent-line-strong); border-radius: 0;
+  font-family: var(--font-display); font-size: 26px; line-height: 1.2; color: var(--text-primary);
 }
-.cover {
-  position: relative;
-  width: 132px;
-  height: 80px;
-  border-radius: var(--radius-lg);
-  border: 1px solid var(--border);
-  background: var(--bg-secondary) center / cover no-repeat;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  transition: border-color var(--transition-fast), transform var(--transition-fast);
-}
-.node:hover .cover { border-color: var(--border-hover); }
-.node--selected .cover { border: 2px solid var(--accent); transform: translateY(-2px); }
-.node--finished .cover { filter: saturate(0.7); }
-.node--prep .cover, .node--ready .cover { border-style: dashed; }
-.node--new .cover { border: 1px dashed var(--border-hover); color: var(--text-muted); }
-.node--new:hover .cover { border-color: var(--accent); color: var(--accent); }
-.cover-num { font-family: var(--font-display); font-size: 28px; color: var(--text-muted); }
-
-.tag {
-  position: absolute;
-  top: 6px;
-  right: 6px;
-  font-size: 10px;
-  font-weight: 600;
-  letter-spacing: .4px;
-  padding: 1px 6px;
-  border-radius: var(--radius-sm);
-  background: rgba(11, 17, 24, 0.75);
-}
-.tag--run { color: var(--green); }
-.tag--recap { color: var(--orange); }
-.tag--prep, .tag--ready { color: var(--blue); }
-
-.node-name { font-size: 13px; color: var(--text-primary); max-width: 132px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.node--selected .node-name { color: var(--accent); }
-.node-date { font-size: 11px; color: var(--text-muted); }
-
-/* Detail */
-.hero {
-  position: relative;
-  min-height: 34vh;
-  border-radius: var(--radius-lg);
-  background: var(--bg-secondary) center / cover no-repeat;
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 16px;
-  padding: 20px 24px;
-  overflow: hidden;
-}
-.hero::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(to top, rgba(11, 17, 24, 0.92), rgba(11, 17, 24, 0.15) 60%);
-}
-.hero--plain { min-height: 0; padding: 12px 0 16px; background: none; border-radius: 0; border-bottom: 1px solid var(--border); }
-.hero--plain::before { display: none; }
-.hero > * { position: relative; }
-.hero-sub { font-size: 13px; color: var(--text-secondary); margin-bottom: 4px; }
-.hero-title {
-  font-family: var(--font-display);
-  font-size: 28px;
-  font-weight: 400;
-  color: var(--text-primary);
-  margin: 0;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-.hero-title.dim { color: var(--text-secondary); }
-.hero-title-input {
-  font-family: var(--font-display);
-  font-size: 28px;
-  background: transparent;
-  border: none;
-  border-bottom: 1px solid var(--accent);
-  color: var(--text-primary);
-  outline: none;
-  padding: 0;
-}
-.icon-btn { background: none; border: none; color: var(--text-muted); cursor: pointer; padding: 4px; }
+.detail-title-input:focus { box-shadow: none; border-color: transparent; border-bottom-color: var(--accent); }
+.icon-btn { display: inline-flex; padding: 0; background: none; border: none; color: var(--text-muted); cursor: pointer; }
 .icon-btn:hover { color: var(--accent); }
 
-.primary {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 14px;
-  font-weight: 500;
-  color: var(--accent);
-  background: rgba(11, 17, 24, 0.6);
-  border: 1px solid var(--accent-border);
-  border-radius: var(--radius-md);
-  padding: 9px 18px;
-  cursor: pointer;
-  white-space: nowrap;
-  transition: border-color var(--transition-fast), background var(--transition-fast);
-}
-.primary:hover { border-color: var(--accent); background: var(--accent-bg); }
-
-.hero-actions { display: flex; gap: 16px; min-height: 20px; margin: 10px 2px 0; }
-.link-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  background: none;
-  border: none;
-  padding: 0;
-  font-size: 12px;
-  color: var(--text-secondary);
-  cursor: pointer;
-}
-.link-btn:hover:not(:disabled) { color: var(--accent); }
-.link-btn:disabled { color: var(--text-muted); cursor: default; }
-.link-btn.danger { color: var(--red); }
-.link-btn.danger:hover { color: var(--red); text-decoration: underline; }
+.hero-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
 .spacer { flex: 1; }
-.confirm-text { font-size: 12px; color: var(--text-secondary); }
+.confirm-text { flex-basis: 100%; }
+.confirm-delete { color: var(--red); }
 
-.columns {
-  display: grid;
-  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
-  gap: 32px;
-  margin-top: 20px;
-}
-.col-label {
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: .8px;
-  text-transform: uppercase;
-  color: var(--text-secondary);
-  margin: 0 0 8px;
-}
-.col-label:not(:first-child) { margin-top: 20px; }
-.columns :deep(.tid) { margin-bottom: 20px; }
-.recap { font-size: 15px; line-height: 1.7; color: var(--text-primary); margin: 0; white-space: pre-line; }
-.events { margin: 0; padding-left: 16px; font-size: 14px; line-height: 1.8; color: var(--text-primary); }
-.plain { list-style: none; margin: 0; padding: 0; font-size: 14px; line-height: 1.9; color: var(--text-primary); }
-.plain .active { color: var(--green); }
+.detail-block { display: flex; flex-direction: column; gap: 8px; }
+.recap { margin: 0; white-space: pre-line; }
+.detail-list li { padding: 7px 0; font-size: 14px; color: var(--text-primary); }
+.detail-list .active { color: var(--green); }
 .active-tag { font-size: 12px; }
-.muted { font-size: 14px; color: var(--text-muted); margin: 0; }
-.empty { margin-top: 24px; }
+.empty { padding: 14px 8px; }
 </style>

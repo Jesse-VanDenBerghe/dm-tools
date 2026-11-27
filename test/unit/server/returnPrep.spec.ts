@@ -349,7 +349,7 @@ describe('returning a running session to prep', () => {
     expect(transitioned).toBe(false)
     expect(db.getSession(sessionId)?.phase).toBe('run')
     const pending = kind === 'basic' ? db.getStoredCombatAttack(id, sessionId) : db.getStoredEncounterAction(id, sessionId)
-    expect(pending?.pendingPc).toMatchObject({ id: pc.id, currentHp: 5 })
+    expect(pending && ('pendingPcs' in pending ? pending.pendingPcs?.[0] : pending.pendingPc)).toMatchObject({ id: pc.id, currentHp: 5 })
     release()
     expect((await applying).pcSyncPending).toBeUndefined()
     expect((await transition).phase).toBe('prep')
@@ -391,7 +391,7 @@ describe('returning a running session to prep', () => {
     await failedApply
     await returned
     const pending = kind === 'basic' ? db.getStoredCombatAttack(id, sessionId) : db.getStoredEncounterAction(id, sessionId)
-    expect(pending?.pendingPc).toMatchObject({ id: pc.id, currentHp: 5 })
+    expect(pending && ('pendingPcs' in pending ? pending.pendingPcs?.[0] : pending.pendingPc)).toMatchObject({ id: pc.id, currentHp: 5 })
     expect(db.getSession(sessionId)?.phase).toBe(mode === 'reset' ? 'run' : 'prep')
     expect(db.getCombatant(pc.id)?.currentHp).toBe(5)
     expect(db.getTimelineEvents(sessionId)).toHaveLength(2)

@@ -6,11 +6,14 @@ import { tokenBackground } from '~/utils/tokenCrop'
 import type { TokenImage } from '~/server/utils/tableTokens'
 import { canTarget, isDown } from '~/utils/combatTarget'
 import { hitToken, insideRect, isTap, pointToFraction } from '~/utils/mapPoint'
+import { tokenConditions } from '~/utils/tokenConditions'
+import { Link, ShieldOff } from '@lucide/vue'
 
 const props = defineProps<{ image: string; combatants: Combatant[]; selectedId?: number | null; tokenImages?: Record<number, TokenImage> }>()
 
 // Picture disc: the image as background (the side colour stays as the ring via .pic); undefined without an image.
 const picOf = (c: Combatant) => props.tokenImages?.[c.id]
+const condOf = (c: Combatant) => tokenConditions(c.conditions ?? '')
 const emit = defineEmits<{
   move: [id: number, x: number, y: number]
   unplace: [id: number]
@@ -95,7 +98,7 @@ function lost(event: PointerEvent) {
         v-for="c in aspect ? placed : []"
         :key="c.id"
         class="token-wrap"
-        :class="['in-map', targetState(c)]"
+        :class="['in-map', targetState(c), { 'cond-hidden': condOf(c).hidden }]"
         :style="{ left: `${(c.mapX ?? 0) * 100}%`, top: `${(c.mapY ?? 0) * 100}%` }"
       >
         <button
@@ -112,16 +115,22 @@ function lost(event: PointerEvent) {
           @pointercancel="lost"
           @lostpointercapture="lost"
         >{{ picOf(c) ? '' : tokenInitials(label(c)) }}</button>
+        <span v-if="condOf(c).marks.length" class="cond-badges" :title="condOf(c).marks.map(m => m.label).join(', ')">
+          <span v-for="m in condOf(c).marks" :key="m.label" class="cond-badge" :class="m.key" :aria-label="m.label">
+            <Link v-if="m.key === 'restrained'" :size="10" /><ShieldOff v-else-if="m.key === 'vulnerable'" :size="10" /><template v-else>{{ m.label[0] }}</template>
+          </span>
+        </span>
         <span class="bar hp"><i :style="{ width: pct(c.currentHp, c.maxHp) }" /></span>
         <span class="bar stress"><i :style="{ width: pct(c.currentStress, c.maxStress) }" /></span>
       </span>
     </div>
     <div ref="tray" class="tray" aria-label="Unplaced tokens">
-      <span class="tray-title">Tray</span>
+      <span class="tray-title ui-label">Tray</span>
       <span
         v-for="c in unplaced"
         :key="c.id"
         class="token-wrap"
+        :class="{ 'cond-hidden': condOf(c).hidden }"
       >
         <button
           type="button"
@@ -137,6 +146,11 @@ function lost(event: PointerEvent) {
           @pointercancel="lost"
           @lostpointercapture="lost"
         >{{ picOf(c) ? '' : tokenInitials(label(c)) }}</button>
+        <span v-if="condOf(c).marks.length" class="cond-badges" :title="condOf(c).marks.map(m => m.label).join(', ')">
+          <span v-for="m in condOf(c).marks" :key="m.label" class="cond-badge" :class="m.key" :aria-label="m.label">
+            <Link v-if="m.key === 'restrained'" :size="10" /><ShieldOff v-else-if="m.key === 'vulnerable'" :size="10" /><template v-else>{{ m.label[0] }}</template>
+          </span>
+        </span>
         <span class="bar hp"><i :style="{ width: pct(c.currentHp, c.maxHp) }" /></span>
         <span class="bar stress"><i :style="{ width: pct(c.currentStress, c.maxStress) }" /></span>
       </span>
@@ -149,9 +163,9 @@ function lost(event: PointerEvent) {
 .combat-map { display: flex; gap: 16px; align-items: stretch; }
 .map-box { align-self: flex-start; position: relative; flex: 0 1 auto; overflow: hidden; background: var(--bg-primary); }
 .map-box img { width: 100%; height: 100%; display: block; user-select: none; pointer-events: none; }
-.tray { flex: 1 1 140px; min-width: 120px; display: flex; flex-wrap: wrap; gap: 8px; align-content: flex-start; min-height: 120px; padding: 8px; border-left: 1px solid var(--border); }
+.tray { flex: 1 1 140px; min-width: 120px; display: flex; flex-wrap: wrap; gap: 8px; align-content: flex-start; min-height: 120px; padding: 0 0 0 16px; border-left: 1px solid var(--border); }
 .map-failed { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; margin: 0; font-size: 12px; color: var(--text-muted); }
-.tray-title { width: 100%; font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--text-muted); }
+.tray-title { width: 100%; }
 .token {
   width: 52px; height: 52px; border-radius: 50%; padding: 2px; border: 2px solid rgba(0, 0, 0, 0.7); font-size: 14px; font-weight: 700; line-height: 1;
   --tk-shadow: 0 1px 4px rgba(0, 0, 0, 0.6); box-shadow: var(--tk-shadow);
@@ -165,9 +179,14 @@ function lost(event: PointerEvent) {
 .token.pic.adversary { border-color: var(--red); }
 .token.down.pic { opacity: 1; }
 .token.down.pic::before { content: ''; position: absolute; inset: 0; background: rgba(0, 0, 0, 0.45); } /* darkens the picture only; the ✕ (::after) stays white */
-.token-wrap { display: flex; flex-direction: column; align-items: center; gap: 2px; width: 52px; }
+.token-wrap { position: relative; display: flex; flex-direction: column; align-items: center; gap: 2px; width: 52px; }
 .token-wrap.in-map { position: absolute; transform: translate(-50%, -26px); }
 .token-wrap.dim { opacity: 0.35; }
+/* conditions: Hidden fades the token, the rest are badges on its top-right */
+.token-wrap.cond-hidden .token { opacity: .45; }
+.cond-badges { position: absolute; top: -4px; right: -8px; display: flex; flex-direction: column; gap: 2px; z-index: 1; pointer-events: none; }
+.cond-badge { width: 16px; height: 16px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 9px; font-weight: 700; color: #fff; background: var(--purple); border: 1px solid #0d0d12; box-shadow: 0 1px 3px rgba(0, 0, 0, .6); }
+.cond-badge.vulnerable { background: var(--red); }
 .token-wrap.valid-target .token { box-shadow: var(--tk-shadow), 0 0 0 2px #0d0d12, 0 0 0 4px var(--accent-hover), 0 0 12px var(--accent-hover); }
 .token.selected { box-shadow: var(--tk-shadow), 0 0 0 2px #0d0d12, 0 0 0 4px #fff; }
 .bar { display: block; width: 44px; height: 4px; background: rgba(0, 0, 0, 0.75); border: 1px solid rgba(0, 0, 0, 0.75); box-sizing: content-box; }

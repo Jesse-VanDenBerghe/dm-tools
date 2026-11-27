@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it } from 'vitest'
+import { ref } from 'vue'
 import { mount, type VueWrapper } from '@vue/test-utils'
 import type { EncounterAction } from '~/types/encounterActions'
 import { compileComponent } from '../../utils/component'
@@ -55,7 +56,7 @@ describe('combat action cards', () => {
   it('makes structured adversary actions usable from the workbench reference', async () => {
     const enemy = { id: 2, sessionId: 42, name: 'Outlaw', isPlayer: false, pcSlug: null, maxHp: 6, currentHp: 6, maxStress: 3, currentStress: 0, armorSlots: 0, armorSlotsUsed: 0, currentHope: 0, conditions: '', notes: '', evasion: 13, thresholdMajor: 6, thresholdSevere: 10 }
     const list = compileComponent('components/CombatActionList.vue', {})
-    wrapper = mount(compileComponent('components/RunCombatTracker.vue', {}), {
+    wrapper = mount(compileComponent('components/RunCombatTracker.vue', { useTokenImages: () => ({ images: ref({}) }) }), {
       props: {
         state: { sessionId: 42, active: true, round: 1, fear: 3, hope: 0, turnIndex: 0 },
         combatants: [enemy], profiles: [{ combatantId: 2, actions: [], features: '', statBlock: { actions: [action] } }],
@@ -84,7 +85,7 @@ describe('combat action cards', () => {
     const enemy = { id: 2, sessionId: 42, name: 'Outlaw', isPlayer: false, pcSlug: null, maxHp: 6, currentHp: 6, maxStress: 3, currentStress: 0, armorSlots: 0, armorSlotsUsed: 0, currentHope: 0, conditions: '', notes: '', evasion: 13, thresholdMajor: 6, thresholdSevere: 10 }
     wrapper = mount(compileComponent('components/CombatAttackDialog.vue', { useApi: () => ({}) }), {
       props: { sessionId: 42, attacker: enemy, target: { ...enemy, id: 1, isPlayer: true }, fear: 3, attackerProfile: { combatantId: 2, actions: [], features: '', statBlock: { actions: [action] } } },
-      global: { components: { CombatActionList: compileComponent('components/CombatActionList.vue', {}) }, stubs: { Teleport: true, WikilinkBody: true } },
+      global: { components: { CombatActionList: compileComponent('components/CombatActionList.vue', {}), ChoiceChips: compileComponent('components/ChoiceChips.vue', {}) }, stubs: { Teleport: true, WikilinkBody: true } },
     })
     await wrapper.get('.combat-action button').trigger('click')
     expect(wrapper.emitted('use-action')).toEqual([[action]])
