@@ -69,12 +69,14 @@ const searchQuery = ref('')
 const pill = ref<ListPill>('all')
 const groupMode = ref<'location' | 'none'>('none')
 const pillKey = `dm-list-pill-${entityType}`
-const groupKey = 'dm-list-group-npc'
+// NPCs group by where they are, locations by their parent location
+const groupable = entityType === 'npc' || entityType === 'location'
+const groupKey = `dm-list-group-${entityType}`
 onMounted(() => {
   try {
     const p = localStorage.getItem(pillKey)
     if (p === 'all' || p === 'noart' || (p === 'fight' && entityType === 'npc')) pill.value = p
-    if (entityType === 'npc' && localStorage.getItem(groupKey) === 'location') groupMode.value = 'location'
+    if (groupable && localStorage.getItem(groupKey) === 'location') groupMode.value = 'location'
   } catch { /* storage unavailable */ }
 })
 watch(pill, v => { try { localStorage.setItem(pillKey, v) } catch { /* storage unavailable */ } })
@@ -155,11 +157,17 @@ function npcLocation(data: Record<string, unknown>): string {
   return data.location ? stripWikilinks(String(data.location)) : ''
 }
 
-const sections = computed(() =>
-  entityType === 'npc' && groupMode.value === 'location'
-    ? groupByLocation(filteredEntities.value, e => npcLocation(e.data))
-    : [{ label: '', items: filteredEntities.value }],
-)
+const entryName = (e: Entity) => String(e.data.name ?? e.slug)
+const parentOf = (e: Entity) => e.data.parent ? stripWikilinks(String(e.data.parent)).trim() : ''
+
+const sections = computed(() => {
+  if (!groupable || groupMode.value !== 'location') return [{ label: '', items: filteredEntities.value }]
+  if (entityType === 'npc') return groupByLocation(filteredEntities.value, e => npcLocation(e.data))
+  // a location that others sit in heads its own group instead of landing under "No parent"
+  const parents = new Set((entities.value ?? []).map(parentOf).filter(Boolean))
+  return groupByLocation(filteredEntities.value, e => parentOf(e) || (parents.has(entryName(e)) ? entryName(e) : ''), 'No parent')
+    .map(sec => ({ ...sec, items: [...sec.items].sort((a, b) => Number(entryName(b) === sec.label) - Number(entryName(a) === sec.label)) }))
+})
 
 const heading = computed(() => {
   const all = entities.value ?? []
@@ -328,10 +336,10 @@ function getExcerpt(body?: string): string {
             <option v-for="t in tags" :key="t.tag" :value="t.tag">{{ t.tag }} ({{ t.count }})</option>
           </select>
         </label>
-        <label v-if="entityType === 'npc'" class="list-group">
+        <label v-if="groupable" class="list-group">
           Group:
           <select v-model="groupMode" class="list-group-select">
-            <option value="location">Location</option>
+            <option value="location">{{ entityType === 'location' ? 'Parent' : 'Location' }}</option>
             <option value="none">None</option>
           </select>
         </label>

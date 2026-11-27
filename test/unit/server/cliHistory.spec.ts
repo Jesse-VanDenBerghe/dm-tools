@@ -58,6 +58,13 @@ describe('cliHistory', () => {
     expect((await loadCliHistory('test-session')).map(m => m.content)).toEqual(['Make a wolf.\nGive it a howl.'])
   })
 
+  it('hides the mention and attachment lines', async () => {
+    vi.mocked(readFile).mockResolvedValue(jsonl(
+      { type: 'user', timestamp: '2026-06-17T09:00:00Z', message: { role: 'user', content: 'What does @Thorbjörg want?\n\n[Mentioned: Thorbjörg (npc thorbjorg)]\n\n[Attached image: "a.png" at /tmp/a.png (upload ID: x). You can reference this ID.]' } },
+    ))
+    expect((await loadCliHistory('test-session')).map(m => m.content)).toEqual(['What does @Thorbjörg want?'])
+  })
+
   it('shows a prompt logged both as enqueue and as a user entry once', async () => {
     const prompt = 'When proposing changes to entities, always use the propose_entity_update tool.\n\nMake a wolf'
     vi.mocked(readFile).mockResolvedValue(jsonl(

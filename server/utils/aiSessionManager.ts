@@ -148,10 +148,15 @@ export function buildUserMessage(opts: {
   userInput: string
   campaignName: string
   fileContext?: { id: string; filename: string; path: string; type: FileCategory }
+  /** entities the DM @-mentioned, so Quill can read_entity them without searching */
+  mentions?: Array<{ entityType: string; entitySlug: string; name: string }>
 }): string {
   let prompt = opts.templateId && opts.templateId !== 'freeform'
     ? populateTemplate(loadTemplate(opts.templateId, PROMPTS_DIR).body, { campaign_name: opts.campaignName, user_input: opts.userInput })
     : opts.userInput
+  if (opts.mentions?.length) {
+    prompt += `\n\n[Mentioned: ${opts.mentions.map(m => `${m.name} (${m.entityType} ${m.entitySlug})`).join('; ')}]`
+  }
   if (opts.fileContext) {
     const { id, filename, path, type } = opts.fileContext
     if (type === 'image') {

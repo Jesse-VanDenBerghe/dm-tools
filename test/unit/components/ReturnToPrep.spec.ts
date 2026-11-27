@@ -212,7 +212,9 @@ describe('PhaseNav return to prep', () => {
     await button(wrapper, 'Start session').trigger('click')
     await flushPromises()
     expect(ctx.push).toHaveBeenLastCalledWith('/sessions/42/run')
-    expect(wrapper.get('.phase-label').text()).toBe('run')
+    // on run the phase word is left out (the header says Live); the run controls show instead
+    expect(wrapper.find('.phase-label').exists()).toBe(false)
+    expect(wrapper.text()).toContain('Begin recap')
   })
 })
 

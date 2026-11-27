@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Play, Square, Swords, CheckCircle, MessageSquare, Zap, Clock, Trash2, Flag, Search, Check, Gauge, HeartPulse } from '@lucide/vue'
+import { Play, Square, Swords, CheckCircle, MessageSquare, Zap, Clock, Trash2, Flag, Check, Gauge, HeartPulse } from '@lucide/vue'
 import type { TimelineEvent } from '~/server/utils/db'
 import { QUICK_NOTE_KINDS, type FollowUp, type QuickNoteKind } from '~/types/daggerheart'
 
@@ -204,7 +204,8 @@ onMounted(() => {
       </Transition>
     </Teleport>
 
-    <div class="capture-dock">
+    <!-- capture is always there; hidden, the timeline packs header + capture into one row -->
+    <div class="capture-dock" :class="{ 'has-text': noteInput.trim() || followUp }">
       <div class="capture-meta ui-pills" role="radiogroup" aria-label="Note type">
         <button
           v-for="kind in QUICK_NOTE_KINDS"
@@ -228,9 +229,6 @@ onMounted(() => {
         <button class="note-submit ui-btn-outline" :disabled="!noteInput.trim()" @click="submitNote">Add</button>
       </div>
       <div class="capture-actions">
-        <button type="button" class="capture-toggle ui-text-btn" :class="{ active: pickerVisible }" title="Search and link an entity" @click="openPicker()">
-          <Search :size="14" aria-hidden="true" /> Link entity
-        </button>
         <button type="button" class="follow-toggle ui-text-btn" :class="{ active: followUp }" :aria-pressed="followUp" @click="followUp = !followUp">
           <Flag :size="14" /> Follow up
         </button>
@@ -251,21 +249,24 @@ onMounted(() => {
   flex-direction: column;
   height: 100%;
 }
-.timeline-container.is-collapsed { height: auto; display: grid; grid-template-columns: 150px minmax(0, 1fr); }
-.timeline-container.is-collapsed .timeline-header { align-self: center; padding: 12px 16px; }
-.timeline-container.is-collapsed .capture-dock {
-  padding: 12px 16px 14px;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  position: relative;
-}
+/* hidden: one row of header, input and actions; the note-type pills only show while capturing */
+.timeline-container.is-collapsed { height: auto; flex-direction: row; align-items: center; flex-wrap: wrap; }
+.timeline-container.is-collapsed .timeline-header { width: auto; flex-shrink: 0; padding: 14px 20px; }
 .timeline-container.is-collapsed .timeline-header::after { display: none; }
+.timeline-container.is-collapsed .timeline-toggle { margin-left: 8px; }
+.timeline-container.is-collapsed .capture-dock { flex: 1 1 320px; flex-direction: row; flex-wrap: wrap; align-items: center; gap: 10px 24px; padding: 12px 20px 12px 4px; min-width: 0; }
+.timeline-container.is-collapsed .capture-dock::before { display: none; }
+.timeline-container.is-collapsed .timeline-input { flex: 1 1 240px; align-items: center; gap: 14px; }
+/* floats above the row so showing it moves nothing (a moved button would swallow the click) */
+.timeline-container.is-collapsed .capture-meta {
+  position: absolute; bottom: 100%; left: 0; right: 16px; z-index: 2; padding: 8px 0 6px;
+  background: linear-gradient(to top, var(--bg-primary) 70%, transparent);
+}
+.timeline-container.is-collapsed .capture-dock:not(:focus-within):not(.has-text) .capture-meta { display: none; }
 .timeline-toggle { margin-left: auto; font-family: var(--font-body); font-size: 12px; color: var(--text-secondary); }
 .attack-link { padding: 0; border: none; background: none; text-align: left; color: var(--text-primary); font: inherit; line-height: 1.5; }
 .attack-link > span { display: block; font-size: 12px; color: var(--accent); margin-top: 3px; }
 .event-attack .event-icon { color: var(--accent); }
-@media (max-width: 750px) { .timeline-container.is-collapsed { grid-template-columns: minmax(0, 1fr); } }
 
 .timeline-header {
   width: 100%; text-align: left; background: none; border: none; border-radius: 0;
@@ -325,7 +326,7 @@ onMounted(() => {
 .note-input { flex: 1; min-width: 0; }
 .note-submit { flex-shrink: 0; }
 .capture-actions { display: flex; align-items: center; gap: 18px; }
-.capture-toggle.active, .follow-toggle.active { color: var(--accent); }
+.follow-toggle.active { color: var(--accent); }
 
 .event-delete {
   background: none;

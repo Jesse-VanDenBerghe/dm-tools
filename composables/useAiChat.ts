@@ -191,7 +191,7 @@ export function useAiChat() {
     return result
   }
 
-  async function sendMessage(message: string, templateId?: string, file?: File) {
+  async function sendMessage(message: string, templateId?: string, file?: File, mentions?: Array<{ entityType: string; entitySlug: string; name: string }>) {
     if (!state.value.activeConversationId) return
 
     let fileId: string | undefined
@@ -234,6 +234,7 @@ export function useAiChat() {
         message,
         templateId,
         fileId,
+        ...(mentions?.length ? { mentions } : {}),
       })
     } catch (err) {
       state.value.isStreaming = false

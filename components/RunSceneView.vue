@@ -88,8 +88,20 @@ function handleBeatUse(beatId: number, outcomeId?: number, customOutcome?: strin
   <div class="scene-view">
     <!-- Scene header -->
     <div class="scene-header">
-      <span class="scene-type ui-label" :style="{ color: typeColor }">{{ sceneType ? `${sceneType} · ` : '' }}Active scene</span>
-      <h2 class="scene-name">{{ sceneName }}</h2>
+      <div class="scene-title">
+        <span class="scene-type ui-label" :style="{ color: typeColor }">{{ sceneType ? `${sceneType} · ` : '' }}Active scene</span>
+        <h2 class="scene-name">{{ sceneName }}</h2>
+      </div>
+      <div class="scene-actions">
+        <button class="cancel-btn ui-text-btn" title="Undo activating this scene" @click="emit('cancel')">
+          <X :size="14" />
+          Cancel
+        </button>
+        <button class="deactivate-btn ui-btn-outline" @click="showDeactivateDialog = true">
+          <XCircle :size="14" />
+          Close scene
+        </button>
+      </div>
     </div>
 
     <!-- Entity quick-action bar -->
@@ -146,18 +158,6 @@ function handleBeatUse(beatId: number, outcomeId?: number, customOutcome?: strin
       </template>
     </div>
 
-    <!-- Bottom bar -->
-    <div class="scene-bottom">
-      <button class="cancel-btn ui-text-btn" @click="emit('cancel')">
-        <X :size="14" />
-        Cancel
-      </button>
-      <button class="deactivate-btn ui-btn-outline" @click="showDeactivateDialog = true">
-        <XCircle :size="14" />
-        Close scene
-      </button>
-    </div>
-
     <SceneDeactivateDialog
       :visible="showDeactivateDialog"
       :scene-name="sceneName"
@@ -170,8 +170,11 @@ function handleBeatUse(beatId: number, outcomeId?: number, customOutcome?: strin
 
 <style scoped>
 /* labels and buttons from assets/css/ui.css; here only the scene layout */
-.scene-view { display: flex; flex-direction: column; gap: 16px; height: 100%; }
-.scene-header { padding: 4px 0 14px; position: relative; display: flex; flex-direction: column; gap: 6px; }
+/* the whole scene scrolls as one (the run tab area scrolls); nothing here is pinned */
+.scene-view { display: flex; flex-direction: column; gap: 16px; }
+.scene-header { padding: 4px 0 14px; position: relative; display: flex; align-items: flex-end; justify-content: space-between; gap: 12px 20px; flex-wrap: wrap; }
+.scene-title { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.scene-actions { display: flex; align-items: center; gap: 20px; }
 .scene-header::after {
   content: ''; position: absolute; bottom: 0; left: 0; right: 0; height: 1px;
   background: linear-gradient(90deg, var(--accent-line-strong), transparent 80%);
@@ -179,12 +182,7 @@ function handleBeatUse(beatId: number, outcomeId?: number, customOutcome?: strin
 .scene-name { font-family: var(--font-display); font-size: 30px; font-weight: 400; line-height: 1.15; color: var(--text-primary); margin: 0; }
 .entity-bar { display: flex; flex-wrap: wrap; gap: 8px; }
 .beats-group { display: flex; flex-direction: column; }
-.scene-body { flex: 1; overflow-y: auto; font-size: 14px; color: var(--text-secondary); line-height: 1.7; }
-.scene-bottom { display: flex; justify-content: flex-end; align-items: center; gap: 20px; padding-top: 12px; position: relative; }
-.scene-bottom::before {
-  content: ''; position: absolute; top: 0; left: 0; right: 0; height: 1px;
-  background: linear-gradient(90deg, var(--accent-line), transparent 80%);
-}
+.scene-body { font-size: 14px; color: var(--text-secondary); line-height: 1.7; }
 .cancel-btn, .deactivate-btn { display: inline-flex; align-items: center; gap: 6px; }
 .deactivate-btn:hover:not(:disabled) { color: var(--red); border-color: color-mix(in srgb, var(--red) 45%, transparent); }
 </style>

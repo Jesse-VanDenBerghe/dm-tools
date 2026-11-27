@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Clapperboard, Swords, Clock, Wrench, Plus, List, Map as MapIcon, Eye, Monitor } from '@lucide/vue'
+import { Clapperboard, Swords, Clock, Wrench, List, Map as MapIcon, Eye, Monitor } from '@lucide/vue'
 import type { QuickNoteKind, DeathMoveType, SessionReference } from '~/types/daggerheart'
 import type { Session } from '~/server/utils/db'
 import type { CombatAttackRecord, CombatProfile } from '~/types/combat'
@@ -23,7 +23,19 @@ const runError = ref('')
 const art = useArtReveal(sessionId, (message) => { runError.value = message }, sharedReveal())
 provide('artReveal', art)
 const combatStarting = ref(false)
-const timelineExpanded = ref(true)
+// the timeline starts hidden (a slim bar); opening or hiding it is remembered, combat always hides it
+const TIMELINE_KEY = 'runTimelineOpen'
+const timelineOpenPref = ref(false)
+const timelineExpanded = ref(false)
+onMounted(() => {
+  try { timelineOpenPref.value = localStorage.getItem(TIMELINE_KEY) === '1' } catch { /* storage unavailable */ }
+  if (activeTab.value !== 'combat') timelineExpanded.value = timelineOpenPref.value
+})
+function toggleTimeline() {
+  timelineExpanded.value = !timelineExpanded.value
+  timelineOpenPref.value = timelineExpanded.value
+  try { localStorage.setItem(TIMELINE_KEY, timelineExpanded.value ? '1' : '0') } catch { /* storage unavailable */ }
+}
 const combatProfiles = ref<CombatProfile[]>([])
 const attackPair = ref<{ attackerId: number; targetId: number } | null>(null)
 const inspectedAttack = ref<CombatAttackRecord | null>(null)
@@ -35,6 +47,9 @@ let profileLoadId = 0
 const { events, addEvent, refresh: refreshTimeline } = useTimeline(sessionId, { notify: true })
 const { state: combatState, combatants, startCombat, endCombat, addCombatant, addPrepared, updateCombatant, removeCombatant, refresh: refreshCombat, ensureState, updateTokens, setPosition, tokenImages } = useCombat(sessionId)
 const { activeSceneSlug, sceneData, linkedEntities, activateScene, deactivateScene, refresh: refreshScene } = useActiveScene(sessionId)
+// header image: the active scene's image; SessionHeader falls back to the session cover
+const { tokenFor } = useEntityTokens()
+const sceneImage = computed(() => activeSceneSlug.value ? tokenFor('scene', activeSceneSlug.value)?.url ?? null : null)
 const attackAttacker = computed(() => combatants.value.find(c => c.id === attackPair.value?.attackerId))
 const attackTarget = computed(() => combatants.value.find(c => c.id === attackPair.value?.targetId))
 const damageTarget = computed(() => combatants.value.find(c => c.id === damageTargetId.value))
@@ -258,8 +273,7 @@ const { beats, beatOutcomes, sceneOutcomes, beatUsage, markUsed, unmarkUsed, ref
 
 const { blocks: flowBlocks, refresh: refreshFlow } = useSessionFlow(sessionId)
 
-const { pcs: partyPcs, refresh: refreshParty } = usePartyRoster()
-const { images: pcTokens } = useTokenImages('pc_token')
+const { refresh: refreshParty } = usePartyRoster()
 const { state: assistState, refresh: refreshAssist, act: assistAction } = useDaggerheartAssist(sessionId)
 const preparedAdversaries = computed(() => {
   const distinct = new Map<string, SessionReference>()
@@ -275,11 +289,6 @@ const combatEnvironments = computed(() => assistState.value.references.filter(re
   reference.referenceType === 'environment'
   && (!combatState.value?.environmentReferenceIds || combatState.value.environmentReferenceIds.includes(reference.id)),
 ))
-
-function pcImageUrl(pc: { data: Record<string, unknown>; slug: string }): string | null {
-  if (!pc.data.image) return null
-  return `/api/vault/pc/${pc.slug}/image/${pc.data.image}`
-}
 
 const combatSyncTrigger = useState('combatSyncTrigger', () => 0)
 watch(combatSyncTrigger, async () => {
@@ -479,7 +488,7 @@ async function handleEntityAction(payload: { eventType: string; content: string;
 }
 
 function selectTab(tab: 'scene' | 'combat' | 'tools') {
-  if (tab !== activeTab.value) timelineExpanded.value = tab !== 'combat'
+  if (tab !== activeTab.value) timelineExpanded.value = tab !== 'combat' && timelineOpenPref.value
   activeTab.value = tab
 }
 
@@ -585,62 +594,22 @@ async function handleFearChange(val: number) {
   await updateTokens({ fear: val })
   await Promise.all([refreshCombat(), refreshTimeline()])
 }
-
-function pcExperiences(pc: { data: Record<string, unknown> }): string[] {
-  const value = pc.data.experiences
-  if (Array.isArray(value)) return value.map(String)
-  if (typeof value === 'string') return value.split(/[,;\n]/).map(v => v.trim()).filter(Boolean)
-  return []
-}
 </script>
 
 <template>
   <div class="run-page">
-    <Teleport to="#page-title">
-      <div class="topbar-left">
-        <PhaseNav :session-id="sessionId" current-phase="run" />
-      </div>
-      <div class="topbar-center">
-        <span class="topbar-eyebrow ui-label ui-label-accent">{{ runEyebrow }}</span>
-        <h1 class="topbar-h1">{{ session?.title || session?.vaultSessionSlug || 'Untitled session' }}</h1>
-        <div class="topbar-tools">
+    <div class="run-hero">
+      <SessionHeader :session-id="sessionId" phase="run" :eyebrow="runEyebrow" :title="session?.title || session?.vaultSessionSlug || 'Untitled session'" :images="sceneImage ? [sceneImage] : undefined">
+        <template #tools>
           <span aria-live="polite"><button v-if="art.reveal.value" type="button" class="art-chip ui-text-btn" @click="art.hide()"><Eye :size="12" /> Showing: {{ art.reveal.value.label }} &middot; Hide</button></span>
           <a :href="`/table/${sessionId}`" :target="`table-${sessionId}`" class="table-link ui-text-btn" title="Open the table view in its own tab, reusing it if already open"><Monitor :size="12" /> Table view</a>
-        </div>
-      </div>
-    </Teleport>
+        </template>
+      </SessionHeader>
+    </div>
 
     <div v-if="runError" class="run-error" role="alert">
       {{ runError }}
       <button type="button" class="ui-text-btn danger" @click="runError = ''">Dismiss</button>
-    </div>
-
-    <div v-if="activeTab !== 'combat'" class="party-strip" :class="{ 'party-strip-empty': !partyPcs.length }">
-      <span v-if="!partyPcs.length" class="party-empty-copy ui-muted">No player characters in this campaign yet.</span>
-      <button
-        v-for="pc in partyPcs"
-        :key="pc.slug"
-        type="button"
-        class="pc-slot ui-art-row mini"
-        @click="slideOver.open('pc', pc.slug)"
-      >
-        <ArtStrip :image="pcTokens[pc.slug] ?? (pcImageUrl(pc) ? { url: pcImageUrl(pc)! } : null)"  entity-type="pc" />
-        <span class="pc-info ui-art-text">
-          <span class="pc-info-name ui-art-name">{{ pc.data.name ?? pc.slug }}</span>
-          <span v-if="pc.data.class" class="pc-info-class ui-art-aside">
-            {{ pc.data.class }}<template v-if="pc.data.subclass"> ({{ pc.data.subclass }})</template><template v-if="pc.data.max_hp"> &middot; {{ pc.data.current_hp ?? pc.data.max_hp }}/{{ pc.data.max_hp }} HP</template>
-          </span>
-          <span v-if="pcExperiences(pc).length" class="pc-daggerheart-line">{{ pcExperiences(pc).join(' · ') }}</span>
-        </span>
-      </button>
-      <button type="button" class="add-pc-btn ui-text-btn" @click="addPc"><Plus :size="14" /> {{ partyPcs.length ? 'PC' : 'Add first PC' }}</button>
-    </div>
-
-    <div class="fear-bar">
-      <FearTracker
-        :fear="combatState?.fear ?? 0"
-        @update-fear="handleFearChange"
-      />
     </div>
 
     <div class="run-layout" :class="{ 'timeline-collapsed': !timelineExpanded }">
@@ -656,6 +625,9 @@ function pcExperiences(pc: { data: Record<string, unknown> }): string[] {
           <button class="tab-btn" :class="{ active: activeTab === 'tools' }" @click="selectTab('tools')">
             <Wrench :size="13" /> Trackers
           </button>
+          <div class="tab-fear">
+            <FearTracker :fear="combatState?.fear ?? 0" @update-fear="handleFearChange" />
+          </div>
           <div class="session-clock">
             <Clock :size="12" />
             <span>{{ sessionClock }}</span>
@@ -768,7 +740,7 @@ function pcExperiences(pc: { data: Record<string, unknown> }): string[] {
             @resolve-follow-up="handleResolveFollowUp"
             @inspect-attack="handleInspectAttack"
             @inspect-action="handleInspectAction"
-            @toggle="timelineExpanded = !timelineExpanded"
+            @toggle="toggleTimeline"
           />
         </div>
         <CombatantDownDialog
@@ -811,7 +783,9 @@ function pcExperiences(pc: { data: Record<string, unknown> }): string[] {
           :record="inspectedAction ?? undefined" :token-images="tokenImages"
           @close="closeAction" @applied="handleAttackApplied"
         />
+        <!-- clocks, pinned and rest come with the open timeline; hidden it is just the capture row -->
         <RunStatusStrip
+          v-if="timelineExpanded"
           :state="assistState"
           @manage="selectTab('tools')"
           @rest="restDialogOpen = true"
@@ -834,6 +808,7 @@ function pcExperiences(pc: { data: Record<string, unknown> }): string[] {
 .combat-environments { margin-bottom: 16px; }
 .combat-environments h3 { font-family: var(--font-display); color: var(--entity-environment); font-weight: 400; font-size: 17px; }
 .run-page { padding: 0; height: 100%; display: flex; flex-direction: column; }
+.run-hero { padding: 28px 32px 0; flex-shrink: 0; }
 .run-error {
   display: flex; justify-content: space-between; align-items: center;
   padding: 8px 20px; color: var(--red);
@@ -841,11 +816,6 @@ function pcExperiences(pc: { data: Record<string, unknown> }): string[] {
 }
 .run-error .ui-text-btn { color: var(--red); }
 
-.topbar-left { position: absolute; left: 20px; top: 50%; transform: translateY(-50%); }
-.topbar-center { display: flex; flex-direction: column; align-items: center; gap: 2px; flex: 1; }
-.topbar-tools { display: flex; align-items: center; justify-content: center; gap: 16px; flex-wrap: wrap; }
-.topbar-eyebrow { font-size: 11px; letter-spacing: 2px; }
-.topbar-h1 { font-family: var(--font-display); font-size: 26px; font-weight: 400; color: var(--text-primary); margin: 0; line-height: 1.15; }
 .session-clock {
   display: flex;
   align-items: center;
@@ -853,19 +823,15 @@ function pcExperiences(pc: { data: Record<string, unknown> }): string[] {
   color: var(--text-secondary);
   font-size: 13px;
   font-variant-numeric: tabular-nums;
-  margin-left: auto;
+  margin-left: 24px;
 }
+.tab-fear { margin-left: auto; align-self: center; }
 
-.fear-bar {
-  padding: 4px 20px;
-  border-bottom: 1px solid var(--border);
-  flex-shrink: 0;
-}
 
 .run-layout { display: flex; gap: 0; flex: 1; min-height: 0; }
 .run-layout.timeline-collapsed { flex-direction: column; }
 .timeline-collapsed .run-panel { width: 100%; flex: 0 0 auto; border-top: 1px solid var(--border); }
-.timeline-collapsed .timeline-region { flex: none; }
+.timeline-collapsed .timeline-region { flex: none; overflow: visible; } /* the note-type pills float above the hidden row */
 
 .run-main {
   flex: 1;
@@ -937,32 +903,10 @@ function pcExperiences(pc: { data: Record<string, unknown> }): string[] {
 }
 .timeline-region { flex: 1; min-height: 0; overflow: hidden; }
 
-.party-strip {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  padding: 8px 20px;
-  flex-shrink: 0;
-}
-.party-strip-empty { min-height: 48px; }
-.add-pc-btn { flex-shrink: 0; margin-left: 10px; color: var(--accent); }
-
-/* party bar: faded art rows from .ui-art-row.mini (assets/css/ui.css), side by side */
-.pc-slot { width: auto; flex: 0 1 270px; min-width: 0; }
-.pc-slot::after { display: none; }
-.pc-daggerheart-line {
-  color: var(--text-muted);
-  font-size: 11px;
-  max-width: 240px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
 .run-gallery { margin-bottom: 16px; }
+
 @media (max-width: 1250px) {
   .run-panel { width: 340px; }
-  .party-strip { overflow-x: auto; }
-  .pc-slot { flex-shrink: 0; }
   .tab-content { padding-inline: 18px; }
 }
 @media (max-width: 1100px) {

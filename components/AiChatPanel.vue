@@ -59,13 +59,44 @@ function onImageError(imageId: string) {
   brokenImages.value.add(imageId)
 }
 
+// @ opens the entity picker, as in the run timeline; picked entities go along with the message
+type Mention = { entityType: string; entitySlug: string; name: string }
+const inputRef = ref<HTMLTextAreaElement | null>(null)
+const mentionPickerVisible = ref(false)
+const mentions = ref<Mention[]>([])
+let mentionAt = 0
+
+function openMentionPicker() {
+  mentionAt = inputRef.value?.selectionStart ?? messageInput.value.length
+  mentionPickerVisible.value = true
+}
+
+function closeMentionPicker() {
+  mentionPickerVisible.value = false
+  nextTick(() => inputRef.value?.focus())
+}
+
+function selectMention(entity: Mention) {
+  const text = `@${entity.name} `
+  messageInput.value = messageInput.value.slice(0, mentionAt) + text + messageInput.value.slice(mentionAt)
+  if (!mentions.value.some(m => m.entityType === entity.entityType && m.entitySlug === entity.entitySlug)) mentions.value.push(entity)
+  mentionPickerVisible.value = false
+  nextTick(() => {
+    inputRef.value?.focus()
+    inputRef.value?.setSelectionRange(mentionAt + text.length, mentionAt + text.length)
+  })
+}
+
 async function handleSend() {
   const msg = messageInput.value.trim()
   if (!msg && !pendingFile.value) return
   const file = pendingFile.value
+  // a mention deleted from the text before sending is dropped
+  const sent = mentions.value.filter(m => msg.includes(`@${m.name}`))
   clearPendingFile()
   messageInput.value = ''
-  await sendMessage(msg, undefined, file || undefined)
+  mentions.value = []
+  await sendMessage(msg, undefined, file || undefined, sent)
 }
 
 async function handleNewConversation() {
@@ -78,6 +109,9 @@ function handleKeydown(e: KeyboardEvent) {
   if (e.key === 'Enter' && !e.shiftKey) {
     e.preventDefault()
     handleSend()
+  } else if (e.key === '@') {
+    e.preventDefault()
+    openMentionPicker()
   }
 }
 
@@ -290,9 +324,10 @@ const displayMessages = computed(() => {
         </div>
         <div class="chat-input-row">
           <textarea
+            ref="inputRef"
             v-model="messageInput"
             class="chat-input"
-            placeholder="Ask Quill anything..."
+            placeholder="Ask Quill anything…  @ mentions an entity"
             rows="1"
             @keydown="handleKeydown"
           />
@@ -323,6 +358,8 @@ const displayMessages = computed(() => {
       />
     </div>
   </div>
+
+  <EntityPickerPopover :visible="mentionPickerVisible" label="Mention an entity" @select="selectMention" @close="closeMentionPicker" />
 </template>
 
 <style scoped>

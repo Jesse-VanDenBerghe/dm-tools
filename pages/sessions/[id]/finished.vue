@@ -114,19 +114,11 @@ const ROW_ICONS: Record<string, unknown> = {
 
 <template>
   <div class="ui-page">
-    <Teleport to="#page-title">
-      <div class="topbar-left">
-        <PhaseNav :session-id="sessionId" current-phase="finished" />
-      </div>
-    </Teleport>
-
-    <PageHero :eyebrow="eyebrow" :title="session?.title || session?.vaultSessionSlug || 'Untitled session'" :stats="stats" :backdrop="backdrop">
-      <template #action>
-        <NuxtLink to="/sessions" class="ui-btn-outline">
-          <CalendarPlus :size="14" /> Plan the next session
-        </NuxtLink>
+    <SessionHeader :session-id="sessionId" phase="finished" :eyebrow="eyebrow" :title="session?.title || session?.vaultSessionSlug || 'Untitled session'" :stats="stats" :images="backdrop">
+      <template #tools>
+        <NuxtLink to="/sessions" class="ui-btn-outline"><CalendarPlus :size="14" /> Plan the next session</NuxtLink>
       </template>
-    </PageHero>
+    </SessionHeader>
 
     <div v-if="recapParas.length || snapshotFacts.length" class="ui-two-col">
       <section v-if="recapParas.length" class="recap">
@@ -178,7 +170,6 @@ const ROW_ICONS: Record<string, unknown> = {
 
 <style scoped>
 /* finished-page-only pieces; shared looks live in assets/css/ui.css */
-.topbar-left { position: absolute; left: 20px; top: 50%; transform: translateY(-50%); }
 .ui-rail { gap: 14px; }
 
 /* timeline: scenes as art rows, beats underneath, aligned with the row text */

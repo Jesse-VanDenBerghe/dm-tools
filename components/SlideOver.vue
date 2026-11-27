@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { ExternalLink, ArrowRight, X } from '@lucide/vue'
+import { ExternalLink, ArrowRight, Minus, X } from '@lucide/vue'
 import { isEncounterEntityType, npcStatBlock } from '~/utils/encounter'
 import { entityFacts } from '~/utils/entityFacts'
 import { artOwnerType } from '~/utils/artOwner'
+import { ENTITY_TYPE_ICONS } from '~/types/entities'
 
-const { state, close } = useSlideOver()
+const { state, close, select, closeTab, setTabName, minimize } = useSlideOver()
 const banner = ref<{ art: { url: string } | null } | null>(null)
 const revealOwner = computed(() => {
   const ownerType = artOwnerType(state.value.entityType)
@@ -17,9 +18,28 @@ const encounterType = computed(() => isEncounterEntityType(state.value.entityTyp
 const npcStats = computed(() => state.value.entityType === 'npc' && entity.value ? npcStatBlock({ ...entity.value.data, slug: state.value.entitySlug }) : null)
 const sceneEditable = computed(() => /^\/sessions\/\d+\/prep\/?$/.test(route.path) || route.path.startsWith('/world/'))
 
+// closing several tabs asks first; one tab closes like its own ×
+const confirmingClose = ref(false)
+function requestCloseAll() {
+  if (state.value.tabs.length > 1) confirmingClose.value = true
+  else close()
+}
+const confirmBtn = ref<HTMLButtonElement | null>(null)
+watch(confirmingClose, async (open) => { if (open) { await nextTick(); confirmBtn.value?.focus() } })
+function confirmCloseAll() {
+  confirmingClose.value = false
+  close()
+}
+
 function handleKeydown(event: KeyboardEvent) {
+  if (event.key === 'Escape' && confirmingClose.value) {
+    confirmingClose.value = false
+    event.preventDefault()
+    return
+  }
+  // Esc only hides the panel; the topbar button brings the tabs back
   if (event.key === 'Escape' && state.value.isOpen && !event.defaultPrevented) {
-    close()
+    minimize()
   }
 }
 
@@ -29,10 +49,22 @@ onUnmounted(() => document.removeEventListener('keydown', handleKeydown))
 watch(() => [state.value.entityType, state.value.entitySlug], async ([type, slug]) => {
   if (type && slug) {
     entity.value = null
-    entity.value = await api.get(`/api/vault/${type}/${slug}`)
+    const loaded = await api.get<{ data: Record<string, unknown>; body: string; obsidianUri?: string }>(`/api/vault/${type}/${slug}`)
+    // a tab switched to while this loaded wins
+    if (state.value.entityType !== type || state.value.entitySlug !== slug) return
+    entity.value = loaded
+    setTabName(type, slug, String(loaded.data.name ?? slug))
   } else {
     entity.value = null
   }
+})
+
+const tabColor = (type: string) => useEntityColor(type).value.color
+// tabs shrink to fit; when they still overflow, keep the active one in view
+const tabsEl = ref<HTMLElement | null>(null)
+watch(() => [state.value.entityType, state.value.entitySlug, state.value.tabs.length], async () => {
+  await nextTick()
+  tabsEl.value?.querySelector('.slideover-tab.active')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
 })
 
 const detailPath = computed(() => {
@@ -57,15 +89,34 @@ const pcExperiences = computed(() => {
 <template>
   <Transition name="slide">
     <div v-if="state.isOpen" class="slideover">
+      <div ref="tabsEl" class="slideover-tabs" role="tablist" aria-label="Open entities">
+        <div
+          v-for="(tab, i) in state.tabs" :key="`${tab.entityType}:${tab.entitySlug}`"
+          class="slideover-tab" :class="{ active: tab.entityType === state.entityType && tab.entitySlug === state.entitySlug }"
+          :style="{ '--tab-color': tabColor(tab.entityType) }"
+        >
+          <button
+            type="button" role="tab" class="tab-label"
+            :aria-selected="tab.entityType === state.entityType && tab.entitySlug === state.entitySlug"
+            :title="tab.name ?? tab.entitySlug"
+            @click="select(i)" @auxclick.middle="closeTab(i)"
+          >
+            <component :is="ENTITY_TYPE_ICONS[tab.entityType]" v-if="ENTITY_TYPE_ICONS[tab.entityType]" :size="12" />
+            <span class="tab-name">{{ tab.name ?? tab.entitySlug }}</span>
+          </button>
+          <button type="button" class="tab-close" :aria-label="`Close ${tab.name ?? tab.entitySlug}`" @click="closeTab(i)"><X :size="11" /></button>
+        </div>
+        <button class="slideover-close" title="Minimize (Esc)" aria-label="Minimize" @click="minimize"><Minus :size="14" /></button>
+        <button class="slideover-close" title="Close all" aria-label="Close all tabs" @click="requestCloseAll"><X :size="14" /></button>
+      </div>
       <div class="slideover-inner">
-        <!-- Close / actions bar -->
+        <!-- actions bar -->
         <div class="slideover-toolbar">
           <div class="toolbar-actions">
             <RevealToggle :owner="revealOwner" :art-url="banner?.art?.url" :name="String(entity?.data.name ?? '')" />
             <a v-if="entity?.obsidianUri" :href="entity.obsidianUri" class="btn-action" title="Open in Obsidian"><ExternalLink :size="13" /></a>
-            <NuxtLink v-if="detailPath" :to="detailPath" class="btn-action" title="Full detail page" @click="close"><ArrowRight :size="13" /></NuxtLink>
+            <NuxtLink v-if="detailPath" :to="detailPath" class="btn-action" title="Full detail page"><ArrowRight :size="13" /></NuxtLink>
           </div>
-          <button class="slideover-close" @click="close"><X :size="14" /></button>
         </div>
 
         <div v-if="entity" :key="entityKey" class="slideover-body">
@@ -108,6 +159,17 @@ const pcExperiences = computed(() => {
           </div>
         </div>
       </div>
+      <Teleport to="body">
+        <div v-if="confirmingClose" class="ui-dialog-backdrop" @click.self="confirmingClose = false">
+          <div class="ui-dialog narrow" role="alertdialog" aria-modal="true" aria-labelledby="close-tabs-title">
+            <h3 id="close-tabs-title" class="ui-dialog-title">Close all {{ state.tabs.length }} tabs?</h3>
+            <footer class="ui-dialog-foot">
+              <button type="button" class="ui-text-btn" @click="confirmingClose = false">Cancel</button>
+              <button ref="confirmBtn" type="button" class="ui-btn-outline" @click="confirmCloseAll">Close all</button>
+            </footer>
+          </div>
+        </div>
+      </Teleport>
     </div>
   </Transition>
 </template>
@@ -144,7 +206,7 @@ const pcExperiences = computed(() => {
 /* Toolbar */
 .slideover-toolbar {
   display: flex; justify-content: space-between; align-items: center;
-  padding: 10px 16px; position: absolute; top: 0; left: 0; right: 0; z-index: 2;
+  padding: 10px 16px; position: absolute; top: var(--tabs-h); left: 0; right: 0; z-index: 2;
 }
 .toolbar-actions { display: flex; gap: 6px; padding: 2px 6px; background: rgba(0, 0, 0, 0.45); border-radius: 999px; }
 .btn-action {
@@ -154,13 +216,43 @@ const pcExperiences = computed(() => {
   transition: color var(--transition-fast);
 }
 .btn-action:hover { color: var(--accent); text-decoration: none; }
+/* Tabs: one per opened entity, the active one underlined in its type colour */
+.slideover { --tabs-h: 36px; }
+.slideover-tabs {
+  display: flex; align-items: stretch; flex-shrink: 0; height: var(--tabs-h); padding: 0 8px 0 12px; gap: 2px;
+  overflow-x: auto; scrollbar-width: none;
+}
+.slideover-tabs::after {
+  content: ''; position: absolute; top: calc(var(--tabs-h) - 1px); left: 0; right: 0; height: 1px; pointer-events: none;
+  background: linear-gradient(90deg, var(--accent-line), transparent 80%);
+}
+.slideover-tab {
+  position: relative; display: flex; align-items: center; flex: 0 1 auto; min-width: 96px; max-width: 170px;
+  color: var(--text-muted); transition: color var(--transition-fast);
+}
+.slideover-tab:hover, .slideover-tab.active { color: var(--text-primary); }
+.slideover-tab.active::after { content: ''; position: absolute; left: 6px; right: 6px; bottom: 0; height: 2px; background: var(--tab-color); }
+.tab-label {
+  display: flex; align-items: center; gap: 6px; min-width: 0; padding: 0 4px 0 8px; height: 100%;
+  background: none; border: none; color: inherit; font: inherit; font-size: 12px; cursor: pointer;
+}
+.tab-label :deep(svg) { color: var(--tab-color); flex-shrink: 0; }
+.tab-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tab-close {
+  display: inline-flex; padding: 3px; margin-right: 4px; background: none; border: none; border-radius: 999px;
+  color: var(--text-muted); cursor: pointer; opacity: 0; transition: opacity var(--transition-fast);
+}
+.slideover-tab:hover .tab-close, .slideover-tab.active .tab-close, .tab-close:focus-visible { opacity: 1; }
+.tab-close:hover { color: var(--text-primary); }
 .slideover-close {
-  background: rgba(0, 0, 0, 0.45); border: none; color: var(--text-secondary); padding: 6px;
+  margin-left: auto; align-self: center; flex-shrink: 0;
+  background: none; border: none; color: var(--text-secondary); padding: 6px;
   cursor: pointer; display: inline-flex; align-items: center;
   border-radius: 999px;
   transition: color var(--transition-fast), background var(--transition-fast);
 }
 .slideover-close:hover { color: var(--text-primary); }
+.slideover-close + .slideover-close { margin-left: 0; }
 
 /* Body: the banner bleeds to the panel edges */
 .slideover-body { --pad-x: 20px; --pad-y: 0px; padding: 0 var(--pad-x) 24px; overflow-wrap: break-word; }

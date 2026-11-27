@@ -163,3 +163,32 @@ describe('scene list archive', () => {
     expect(names()).toEqual([])
   })
 })
+
+describe('location list grouping', () => {
+  it('groups locations by parent, with the parent heading its own group', async () => {
+    localStorage.setItem('dm-list-group-location', 'location')
+    const locations = [
+      { slug: 'hall', data: { name: 'The Hall', parent: '[[Ravnvik]]' } },
+      { slug: 'howes', data: { name: 'The Howes', parent: '' } },
+      { slug: 'ravnvik', data: { name: 'Ravnvik', parent: '' } },
+      { slug: 'strand', data: { name: 'The Strand', parent: 'Ravnvik' } },
+    ]
+    const component = compileComponent('pages/world/[type]/index.vue', {
+      useApi: () => ({ get: vi.fn(async () => null) }),
+      useCampaignRegistry: () => ({ request: { data: ref({ settings: {}, campaigns: [] }) } }),
+      useTokenImages: () => ({ images: ref({}), refresh: vi.fn() }),
+      artOwnerType,
+      useRoute: () => ({ params: { type: 'location' }, query: {} }),
+      useEntityColor: () => computed(() => ({ color: 'red', bg: 'navy' })),
+      useAsyncData: async () => ({ data: shallowRef(locations) }),
+    })
+    const wrapper = mount(defineComponent({ setup: () => () => h(Suspense, null, { default: () => h(component) }) }), { global: { stubs } })
+    await flushPromises()
+    expect(wrapper.findAll('.roster-section').map(sec => [sec.find('.roster-heading').text().replace(/\s*\d+$/, ''), sec.findAll('.ui-art-name').map(n => n.text())])).toEqual([
+      ['Ravnvik', ['Ravnvik', 'The Hall', 'The Strand']],
+      ['No parent', ['The Howes']],
+    ])
+    wrapper.unmount()
+    localStorage.removeItem('dm-list-group-location')
+  })
+})

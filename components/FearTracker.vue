@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { Minus, Plus } from '@lucide/vue'
+
 const props = defineProps<{
   fear: number
 }>()
@@ -22,6 +24,7 @@ function ambientOpacity(fear: number): number {
 <template>
   <div class="fear-tracker">
     <span class="fear-label">Fear</span>
+    <button type="button" class="fear-step ui-text-btn" :disabled="fear <= 0" aria-label="Spend 1 Fear" @click="emit('update-fear', Math.max(0, fear - 1))"><Minus :size="15" /></button>
     <div
       class="fear-pips"
       :style="{ '--ambient-opacity': ambientOpacity(fear) }"
@@ -36,6 +39,7 @@ function ambientOpacity(fear: number): number {
         @click="handlePipClick(i - 1)"
       />
     </div>
+    <button type="button" class="fear-step ui-text-btn" :disabled="fear >= MAX_FEAR" aria-label="Add 1 Fear" @click="emit('update-fear', Math.min(MAX_FEAR, fear + 1))"><Plus :size="15" /></button>
   </div>
 </template>
 
@@ -48,6 +52,10 @@ function ambientOpacity(fear: number): number {
   padding: 8px 0;
   position: relative;
 }
+
+/* a big hit area (32px) around a small glyph: these get clicked a lot mid-session */
+.fear-step { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; padding: 0; border-radius: 999px; color: var(--red); }
+.fear-step:hover:not(:disabled) { color: var(--text-primary); background: color-mix(in srgb, var(--red) 14%, transparent); }
 
 .fear-label {
   font-family: var(--font-body);

@@ -3,6 +3,7 @@ import type { Campaign } from '~/server/utils/appDb'
 import type { VaultService } from '~/server/utils/vault'
 import { startSession, getActiveSession, buildSystemPrompt, buildUserMessage, sendSessionMessage, getFileCategory, type PartyMember } from '~/server/utils/aiSessionManager'
 import { uploadManager } from '~/server/api/ai/upload.post'
+import { ENTITY_TYPES } from '~/server/utils/entityTypes'
 
 export default defineEventHandler(async (event) => {
   const db = event.context.db as Database
@@ -10,6 +11,14 @@ export default defineEventHandler(async (event) => {
   const vault = event.context.vault as VaultService
   const body = await readBody(event)
   const { conversationId, message, templateId, fileId, imageId } = body
+  // @-mentions from the chat input; anything malformed is dropped, not trusted
+  const mentions = (Array.isArray(body.mentions) ? body.mentions : [])
+    .filter((m: unknown): m is { entityType: string; entitySlug: string; name: string } => {
+      const v = m as Record<string, unknown> | null
+      return !!v && ENTITY_TYPES.includes(String(v.entityType)) && typeof v.entitySlug === 'string' && /^[\w-]+$/.test(v.entitySlug) && typeof v.name === 'string'
+    })
+    .slice(0, 20)
+    .map((m: { entityType: string; entitySlug: string; name: string }) => ({ entityType: m.entityType, entitySlug: m.entitySlug, name: m.name.replace(/[\n\]]/g, ' ').slice(0, 80) }))
 
   if (!conversationId || !message) {
     throw createError({ statusCode: 400, statusMessage: 'Missing required fields: conversationId, message' })
@@ -67,7 +76,7 @@ export default defineEventHandler(async (event) => {
   }
 
   const systemPrompt = buildSystemPrompt({ campaignName: campaign.name, partyRoster, state: await sessionState(db, vault) })
-  const prompt = buildUserMessage({ templateId, userInput: message, campaignName: campaign.name, fileContext })
+  const prompt = buildUserMessage({ templateId, userInput: message, campaignName: campaign.name, fileContext, mentions })
 
   sendSessionMessage(active, prompt, {
     systemPrompt,

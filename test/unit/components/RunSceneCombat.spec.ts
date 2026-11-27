@@ -101,6 +101,7 @@ describe('starting scene combat during Run', () => {
       useSessionFlow: () => ({ blocks: ref([]), refresh: vi.fn() }),
       usePartyRoster: () => ({ pcs: ref([]), refresh: vi.fn() }),
       useTokenImages: () => ({ images: ref({}), refresh: vi.fn() }),
+      useEntityTokens: () => ({ tokenFor: () => undefined }),
       useState: () => ref(0),
       sharedReveal: () => ref(null),
       useArtReveal: () => ({ reveal: ref(null), refresh: vi.fn(), show: vi.fn(), hide: vi.fn() }),

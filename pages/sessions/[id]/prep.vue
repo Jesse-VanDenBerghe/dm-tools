@@ -52,7 +52,8 @@ const suggestions = ref<SuggestionsData | null>(null)
 const resolvedEntities = ref<ResolvedEntity[]>([])
 const lastFinished = ref<{ session: Session; recap: SessionRecap } | null>(null)
 const lastFacts = computed(() => recapFacts(lastFinished.value?.recap?.stateSnapshot))
-const prepEyebrow = computed(() => [session.value?.sessionNumber ? `Session ${session.value.sessionNumber}` : '', 'Prep'].filter(Boolean).join(' · '))
+// the phase shows in the phase controls beside it
+const prepEyebrow = computed(() => session.value?.sessionNumber ? `Session ${session.value.sessionNumber}` : '')
 const prepStats = computed(() => {
   const scenes = flowSceneSlugs.value.length
   return [`${scenes} scene${scenes === 1 ? '' : 's'} on the board`, threads.value.length && `${threads.value.length} open thread${threads.value.length === 1 ? '' : 's'}`].filter(Boolean).join(' · ')
@@ -237,20 +238,18 @@ function unlinkScene(threadId: number, sceneSlug: string) {
 </script>
 
 <template>
+  <div class="prep-page">
+  <!-- header spans both columns; main content and the thread sidebar start under it -->
+  <div class="prep-hero">
+    <SessionHeader :session-id="sessionId" :phase="String(session?.phase ?? 'prep')" :eyebrow="prepEyebrow" :title="String(session?.title || session?.vaultSessionSlug || 'Untitled session')" :stats="prepStats" :images="coverFile ? [`/api/table/images/${coverFile}`] : undefined">
+      <template #tools>
+        <TableImageDrop owner-type="session" :owner-ref="String(sessionId)" label="Cover image" :thumb="false" class="hero-cover" @filename="coverFile = $event" />
+      </template>
+    </SessionHeader>
+  </div>
   <div class="prep-layout">
     <!-- Main content -->
     <div class="prep-main">
-      <Teleport to="#page-title">
-        <div class="topbar-left">
-          <PhaseNav :session-id="sessionId" :current-phase="String(session?.phase ?? 'prep')" />
-        </div>
-      </Teleport>
-
-      <PageHero :eyebrow="prepEyebrow" :title="String(session?.title || session?.vaultSessionSlug || 'Untitled session')" :stats="prepStats" :backdrop="coverFile ? [`/api/table/images/${coverFile}`] : undefined">
-        <template #action>
-          <TableImageDrop owner-type="session" :owner-ref="String(sessionId)" label="Cover image" :thumb="false" class="hero-cover" @filename="coverFile = $event" />
-        </template>
-      </PageHero>
 
       <!-- Previous session state snapshot -->
       <section v-if="lastFacts.length && lastFinished" class="prev-session">
@@ -324,14 +323,16 @@ function unlinkScene(threadId: number, sceneSlug: string) {
     />
 
   </div>
+  </div>
 </template>
 
 <style scoped>
 /* prep frame: scrolling main column + thread sidebar; shared looks live in assets/css/ui.css */
-.prep-layout { display: flex; height: 100%; overflow: hidden; }
+.prep-page { display: flex; flex-direction: column; height: 100%; }
+.prep-hero { padding: 28px 32px 0; flex-shrink: 0; }
+.prep-layout { display: flex; flex: 1; min-height: 0; overflow: hidden; }
 .hero-cover :deep(.tid-label) { min-width: 0; }
-.prep-main { flex: 1; overflow-y: auto; padding: 28px 32px 48px; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
-.topbar-left { position: absolute; left: 20px; top: 50%; transform: translateY(-50%); }
+.prep-main { flex: 1; overflow-y: auto; padding: 8px 32px 48px; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 .facts-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 16px 32px; }
 .scene-section, .entities-section, .prev-session { display: flex; flex-direction: column; }
 .entity-index { display: flex; flex-direction: column; gap: 8px; }
@@ -343,6 +344,7 @@ function unlinkScene(threadId: number, sceneSlug: string) {
 .entity-index-sep { color: var(--text-muted); }
 
 @media (max-width: 900px) {
+  .prep-hero { padding: 20px 16px 0; }
   .prep-layout { flex-direction: column; overflow-y: auto; }
   .prep-main { flex: none; overflow-y: visible; padding: 20px 16px; }
   .prep-layout > :deep(.thread-sidebar) { width: 100%; height: auto; overflow-y: visible; padding: 0 16px; }

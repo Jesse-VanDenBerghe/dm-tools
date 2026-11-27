@@ -101,7 +101,8 @@ defineExpose({ art, refresh: () => tokens?.refresh() })
 .status-dead, .status-disbanded, .status-ruined { color: var(--red); }
 .status-missing, .status-unknown, .status-hidden { color: var(--purple); }
 .status-contested, .status-secret, .status-rising { color: var(--blue); }
-.banner-actions { position: absolute; top: var(--pad-y, 28px); right: var(--pad-x, 32px); display: flex; align-items: center; gap: 14px; }
+/* below the layout's floating bar (Quill sits top-right) */
+.banner-actions { position: absolute; top: calc(var(--pad-y, 28px) + var(--floating-bar, 0px)); right: var(--pad-x, 32px); display: flex; align-items: center; gap: 14px; }
 @media (max-width: 600px) {
   .banner:not(.compact) .banner-text { margin-left: 8px; }
 }

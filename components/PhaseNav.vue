@@ -48,7 +48,8 @@ async function returnedToPrep() {
 
 <template>
   <div class="phase-control">
-    <span class="phase-label ui-label ui-label-accent">{{ phaseLabel }}</span>
+    <!-- on run the header already says Live -->
+    <span v-if="currentPhase !== 'run'" class="phase-label ui-label ui-label-accent">{{ phaseLabel }}</span>
     <button v-if="currentPhase === 'run'" type="button" class="ui-text-btn" :disabled="busy || returningToPrep" @click="returningToPrep = true">Back to prep</button>
     <button v-if="nextAction" type="button" class="ui-btn-outline" :disabled="busy || returningToPrep" @click="advance">{{ busy ? 'Working…' : nextAction.label }}</button>
     <span v-if="error" class="phase-error ui-error">{{ error }}</span>

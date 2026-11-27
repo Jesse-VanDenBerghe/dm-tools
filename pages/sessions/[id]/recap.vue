@@ -12,7 +12,8 @@ const { step, steps, completedSteps, goToStep, completeStep, loadRecap } = useRe
 onMounted(() => loadRecap())
 
 const STEP_LABELS: Record<string, string> = { timeline: 'Timeline', followups: 'Follow-ups', summary: 'Summary', threads: 'Threads', scenes: 'Scenes', world: 'World' }
-const eyebrow = computed(() => [session.value?.sessionNumber ? `Session ${session.value.sessionNumber}` : '', 'Recap'].filter(Boolean).join(' · '))
+// the phase shows in the phase controls beside it
+const eyebrow = computed(() => session.value?.sessionNumber ? `Session ${session.value.sessionNumber}` : '')
 const stats = computed(() => `Step ${steps.indexOf(step.value) + 1} of ${steps.length} · ${completedSteps.value.length} done`)
 
 async function completeAndContinue() {
@@ -24,16 +25,11 @@ async function completeAndContinue() {
 
 <template>
   <div class="recap-page">
-    <Teleport to="#page-title">
-      <div class="topbar-left">
-        <PhaseNav :session-id="sessionId" current-phase="recap" />
-      </div>
-    </Teleport>
 
     <div class="recap-content ui-page">
-      <PageHero :eyebrow="eyebrow" :title="session?.title || session?.vaultSessionSlug || 'Untitled session'" :stats="stats">
+      <SessionHeader :session-id="sessionId" phase="recap" :eyebrow="eyebrow" :title="session?.title || session?.vaultSessionSlug || 'Untitled session'" :stats="stats">
         <RecapStepNav :current-step="step" :steps="steps" :completed-steps="completedSteps" @navigate="goToStep($event as any)" />
-      </PageHero>
+      </SessionHeader>
 
       <RecapTimelineStep v-if="step === 'timeline'" :session-id="sessionId" />
       <RecapFollowUpInbox v-if="step === 'followups'" :session-id="sessionId" />
@@ -61,7 +57,6 @@ async function completeAndContinue() {
 <style scoped>
 /* recap frame: scrolling content with a fixed footer; shared looks live in assets/css/ui.css */
 .recap-page { display: flex; flex-direction: column; height: 100%; }
-.topbar-left { position: absolute; left: 20px; top: 50%; transform: translateY(-50%); }
 .recap-content { flex: 1; overflow-y: auto; }
 .recap-footer {
   position: relative; display: flex; justify-content: space-between; align-items: center; padding: 10px 32px;

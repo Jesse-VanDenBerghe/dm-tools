@@ -265,3 +265,11 @@ a.ui-row-title:hover { color: var(--accent); text-decoration: none; }
 .ui-stat-bar.compact .ui-stat-cell { padding: 5px 11px; min-width: 46px; }
 .ui-stat-bar.compact .ui-stat-value { font-size: 19px; }
 .ui-stat-bar.compact .ui-stat-label { font-size: 9px; letter-spacing: .8px; }
+
+/* ---- faded image header: art behind a page's top (PageHero, the run page's party strip) ---- */
+.ui-backdrop {
+  position: absolute; inset: 0; display: flex; opacity: 0.35; pointer-events: none;
+  -webkit-mask-image: linear-gradient(to bottom, #000a, transparent 90%);
+  mask-image: linear-gradient(to bottom, #000a, transparent 90%);
+}
+.ui-backdrop-img { flex: 1; background-size: cover; background-position: center; }

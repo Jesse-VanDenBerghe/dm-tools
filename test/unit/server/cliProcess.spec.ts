@@ -104,5 +104,7 @@ describe('Quill prompts', () => {
     expect(buildUserMessage({ userInput: 'Make a wolf', campaignName: 'Norse' })).toBe('Make a wolf')
     expect(buildUserMessage({ userInput: 'Read this', campaignName: 'Norse', fileContext: { id: 'u1', filename: 'a.pdf', path: '/x/a.pdf', type: 'pdf' } }))
       .toBe('Read this\n\n[Attached PDF: "a.pdf" at /x/a.pdf (upload ID: u1). Read this file to answer the user\'s question.]')
+    expect(buildUserMessage({ userInput: 'What does @Thorbjörg want?', campaignName: 'Norse', mentions: [{ entityType: 'npc', entitySlug: 'thorbjorg', name: 'Thorbjörg' }] }))
+      .toBe('What does @Thorbjörg want?\n\n[Mentioned: Thorbjörg (npc thorbjorg)]')
   })
 })

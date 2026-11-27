@@ -38,8 +38,8 @@ const TEMPLATE_MARKERS = [
 // Older prompts wrapped the DM's text: template, then the text, then the party roster, this note and any attachment line.
 const APPENDED_NOTE = '\n\nIMPORTANT: When writing wikilinks'
 const PARTY_ROSTER = /\n\n## Party\n(?:- [^\n]*(?:\n|$))*$/
-// today the message is the DM's own text, plus a line naming an attached upload
-const ATTACHMENT = /\n\n\[Attached (?:image|PDF|file): [^\n]*\]\s*$/
+// today the message is the DM's own text, plus lines naming @-mentioned entities and an attached upload
+const ATTACHMENT = /(?:\n\n\[(?:Attached (?:image|PDF|file)|Mentioned): [^\n]*\])+\s*$/
 
 function extractUserMessage(promptText: string): string {
   const legacy = promptText.includes(APPENDED_NOTE) || TEMPLATE_MARKERS.some(m => promptText.includes(m))

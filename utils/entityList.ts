@@ -8,7 +8,7 @@ export function applyPill<T extends { data: Record<string, unknown> }>(items: T[
 }
 
 /** Sections sorted by location (case-insensitive); entries without one go last under "No location". Order inside a section is kept. */
-export function groupByLocation<T>(items: T[], location: (e: T) => string): Array<{ label: string; items: T[] }> {
+export function groupByLocation<T>(items: T[], location: (e: T) => string, noneLabel = 'No location'): Array<{ label: string; items: T[] }> {
   const map = new Map<string, T[]>()
   const none: T[] = []
   for (const e of items) {
@@ -19,7 +19,7 @@ export function groupByLocation<T>(items: T[], location: (e: T) => string): Arra
   const sections = [...map.entries()]
     .sort(([a], [b]) => a.localeCompare(b, undefined, { sensitivity: 'base' }))
     .map(([label, list]) => ({ label, items: list }))
-  if (none.length) sections.push({ label: 'No location', items: none })
+  if (none.length) sections.push({ label: noneLabel, items: none })
   return sections
 }
 
