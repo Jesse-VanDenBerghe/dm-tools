@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { parseStreamMessage, buildContentBlocks } from '~/server/utils/cliManager'
+import { parseStreamMessage, parseAgyStreamMessage, buildContentBlocks } from '~/server/utils/cliManager'
 
 describe('CLI Manager', () => {
   describe('parseStreamMessage', () => {
@@ -54,6 +54,84 @@ describe('CLI Manager', () => {
       }
       const result = parseStreamMessage(msg)
       expect(result).toEqual({ type: 'text', content: 'chunk' })
+    })
+  })
+
+  describe('parseAgyStreamMessage', () => {
+    it('returns null for init and user_input step updates', () => {
+      expect(parseAgyStreamMessage({ event: 'init', conversation_id: 'agy-1', init: {} })).toBeNull()
+      expect(parseAgyStreamMessage({ event: 'step_update', step_update: { step_type: 'user_input', state: 'DONE' } })).toBeNull()
+    })
+
+    it('parses agent_response text_delta step updates', () => {
+      expect(parseAgyStreamMessage({
+        event: 'step_update',
+        step_update: { step_type: 'agent_response', state: 'ACTIVE', text_delta: 'Greetings DM!' },
+      })).toEqual({
+        type: 'text',
+        content: 'Greetings DM!',
+      })
+    })
+
+    it('parses call_mcp_tool ACTIVE events and ignores built-in non-MCP tools', () => {
+      expect(parseAgyStreamMessage({
+        event: 'step_update',
+        step_update: {
+          step_type: 'tool',
+          state: 'ACTIVE',
+          tool_name: 'read_file',
+          tool_info: { name: 'read_file', parameters: { Path: '/tmp/a.json' } },
+        },
+      })).toBeNull()
+
+      expect(parseAgyStreamMessage({
+        event: 'step_update',
+        step_update: {
+          step_type: 'tool',
+          state: 'ACTIVE',
+          tool_name: 'call_mcp_tool',
+          tool_info: {
+            name: 'call_mcp_tool',
+            parameters: { ServerName: 'dm-tools', ToolName: 'list_entities', Arguments: { entityType: 'npc' } },
+          },
+        },
+      })).toEqual({
+        type: 'tool_call',
+        tool: 'list_entities',
+        args: { entityType: 'npc' },
+      })
+    })
+
+    it('ignores DONE call_mcp_tool events so proposals are not duplicated beyond /api/ai/proposals', () => {
+      expect(parseAgyStreamMessage({
+        event: 'step_update',
+        step_update: {
+          step_type: 'tool',
+          state: 'DONE',
+          tool_name: 'call_mcp_tool',
+          tool_info: {
+            parameters: { ServerName: 'dm-tools', ToolName: 'propose_entity_update', Arguments: { entityType: 'npc', slug: 'kael' } },
+            output: 'Proposal #42 created for npc/kael.',
+          },
+        },
+      })).toBeNull()
+    })
+
+    it('parses result events as done with conversation_id', () => {
+      expect(parseAgyStreamMessage({
+        event: 'result',
+        result: { conversation_id: 'agy-1', status: 'SUCCESS', response: 'Done.' },
+      })).toEqual({
+        type: 'done',
+        sessionId: 'agy-1',
+      })
+      expect(parseAgyStreamMessage({
+        event: 'result',
+        result: { conversation_id: '', status: 'ERROR', error: 'Boom' },
+      })).toEqual({
+        type: 'done',
+        sessionId: undefined,
+      })
     })
   })
 

@@ -2,16 +2,28 @@ import { EventEmitter } from 'events'
 import { PassThrough } from 'stream'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-const { children, spawnMock } = vi.hoisted(() => {
+const { children, spawnMock, writeFileMock, unlinkMock, existsMock } = vi.hoisted(() => {
   const children: FakeChild[] = []
-  return { children, spawnMock: vi.fn() }
+  return {
+    children,
+    spawnMock: vi.fn(),
+    writeFileMock: vi.fn(),
+    unlinkMock: vi.fn(),
+    existsMock: vi.fn(() => true),
+  }
 })
 type FakeChild = EventEmitter & { stdout: PassThrough; stderr: PassThrough; stdin: PassThrough; kill: ReturnType<typeof vi.fn> }
 vi.mock('child_process', () => ({ spawn: spawnMock }))
-vi.mock('fs', async (orig) => ({ ...(await orig<typeof import('fs')>()), mkdirSync: vi.fn() }))
+vi.mock('fs', async (orig) => ({
+  ...(await orig<typeof import('fs')>()),
+  mkdirSync: vi.fn(),
+  writeFileSync: writeFileMock,
+  unlinkSync: unlinkMock,
+  existsSync: existsMock,
+}))
 
-import { quillArgs, runCliMessage } from '~/server/utils/cliManager'
-import { buildSystemPrompt, buildUserMessage, sendSessionMessage, startSession } from '~/server/utils/aiSessionManager'
+import { agyQuillArgs, quillArgs, runCliMessage } from '~/server/utils/cliManager'
+import { buildSystemPrompt, buildUserMessage, dispatchEvent, sendSessionMessage, startSession } from '~/server/utils/aiSessionManager'
 import type { SseEvent } from '~/server/utils/cliManager'
 
 function fakeChild(): FakeChild {
@@ -23,7 +35,15 @@ const line = (c: FakeChild, msg: unknown) => c.stdout.write(`${JSON.stringify(ms
 const tick = () => new Promise(r => setTimeout(r, 0))
 
 describe('Quill CLI process', () => {
-  beforeEach(() => { children.length = 0; spawnMock.mockReset(); spawnMock.mockImplementation(() => fakeChild()) })
+  beforeEach(() => {
+    children.length = 0
+    spawnMock.mockReset()
+    spawnMock.mockImplementation(() => fakeChild())
+    writeFileMock.mockReset()
+    unlinkMock.mockReset()
+    existsMock.mockReset()
+    existsMock.mockReturnValue(true)
+  })
   afterEach(() => vi.useRealTimers())
 
   it('starts the CLI locked down to the dm-tools tools', () => {
@@ -90,6 +110,122 @@ describe('Quill CLI process', () => {
     expect(saved).toEqual(['new'])
     expect(seen).toEqual([{ type: 'text', content: 'Hello' }])
     expect(session.activeProcess).toBe(current)
+  })
+
+  it('builds locked-down agy CLI args', () => {
+    const args = agyQuillArgs({
+      prompt: '-lead with dash',
+      resumeSessionId: 'agy-1',
+      model: 'gemini-4-carbon-low',
+      addDirs: ['/uploads', '/rules'],
+    })
+    expect(args).toEqual([
+      '--print=-lead with dash',
+      '--output-format', 'stream-json',
+      '--disable-slash-commands',
+      '--dangerously-skip-permissions',
+      '--add-dir', '/uploads',
+      '--add-dir', '/rules',
+      '--model', 'gemini-4-carbon-low',
+      '--conversation', 'agy-1',
+    ])
+  })
+
+  it('runs agy CLI with workspace plugin, AGENTS.md cleanup, PATH prepend, and streaming events', async () => {
+    const events: SseEvent[] = []
+    const ids: string[] = []
+    runCliMessage({
+      prompt: 'Make an NPC',
+      provider: 'agy',
+      model: 'gemini-4-carbon-low',
+      systemPrompt: 'Be Quill',
+      onEvent: e => events.push(e),
+      onSessionId: id => ids.push(id),
+    })
+
+    expect(spawnMock).toHaveBeenCalledTimes(1)
+    const [bin, args, spawnOpts] = spawnMock.mock.calls[0]!
+    expect(bin).toBe('agy')
+    expect(args).toEqual(expect.arrayContaining(['--print=Make an NPC', '--output-format', 'stream-json', '--disable-slash-commands', '--dangerously-skip-permissions', '--model', 'gemini-4-carbon-low']))
+    expect(spawnOpts.env?.PATH).toContain('/.local/bin:')
+
+    const writtenPaths = writeFileMock.mock.calls.map(c => String(c[0]))
+    expect(writtenPaths.some(p => p.endsWith('.agents/plugins/dm-tools/plugin.json'))).toBe(true)
+    expect(writtenPaths.some(p => p.endsWith('.agents/plugins/dm-tools/mcp_config.json'))).toBe(true)
+    expect(writtenPaths.some(p => p.endsWith('.agents/plugins/dm-tools/rules/AGENTS.md'))).toBe(true)
+
+    const c = children[0]!
+    expect(c.stdin.writableEnded).toBe(true)
+    line(c, { event: 'init', conversation_id: 'agy-123', init: {} })
+    line(c, { event: 'step_update', step_update: { step_type: 'tool', state: 'ACTIVE', tool_name: 'call_mcp_tool', tool_info: { parameters: { ServerName: 'dm-tools', ToolName: 'list_entities', Arguments: { entityType: 'npc' } } } } })
+    line(c, { event: 'step_update', step_update: { step_type: 'agent_response', state: 'ACTIVE', text_delta: 'Here is ' } })
+    line(c, { event: 'step_update', step_update: { step_type: 'agent_response', state: 'DONE', text_delta: 'Kael.' } })
+    line(c, { event: 'result', result: { conversation_id: 'agy-123', status: 'SUCCESS', response: 'Here is Kael.' } })
+    await tick()
+    c.emit('exit', 0, null)
+
+    expect(ids).toEqual(['agy-123', 'agy-123'])
+    expect(events).toEqual([
+      { type: 'tool_call', tool: 'list_entities', args: { entityType: 'npc' } },
+      { type: 'text', content: 'Here is ' },
+      { type: 'text', content: 'Kael.' },
+      { type: 'done', sessionId: 'agy-123' },
+    ])
+  })
+
+  it('unlinks AGENTS.md when no systemPrompt, falls back to result.response, and handles errors/ANSI stripping', async () => {
+    const fallbackEvents: SseEvent[] = []
+    runCliMessage({ prompt: 'hi', provider: 'agy', onEvent: e => fallbackEvents.push(e) })
+    expect(unlinkMock.mock.calls.some(c => String(c[0]).endsWith('.agents/plugins/dm-tools/rules/AGENTS.md'))).toBe(true)
+    line(children[0]!, { event: 'init', conversation_id: 'agy-fb', init: {} })
+    line(children[0]!, { event: 'result', result: { conversation_id: 'agy-fb', status: 'SUCCESS', response: 'Only final response' } })
+    await tick()
+    children[0]!.emit('exit', 0, null)
+    expect(fallbackEvents).toEqual([
+      { type: 'text', content: 'Only final response' },
+      { type: 'done', sessionId: 'agy-fb' },
+    ])
+
+    const errored: SseEvent[] = []
+    runCliMessage({ prompt: 'hi', provider: 'agy', onEvent: e => errored.push(e) })
+    line(children[1]!, { event: 'result', result: { conversation_id: '', status: 'ERROR', error: 'Invalid model' } })
+    await tick()
+    children[1]!.emit('exit', 1, null)
+    expect(errored).toEqual([
+      { type: 'error', message: 'Invalid model' },
+      { type: 'done' },
+    ])
+
+    const ansiCrashed: SseEvent[] = []
+    runCliMessage({ prompt: 'hi', provider: 'agy', onEvent: e => ansiCrashed.push(e) })
+    children[2]!.stderr.write('\u001b[31mAuth failed\u001b[0m\n')
+    await tick()
+    children[2]!.emit('exit', 1, null)
+    expect(ansiCrashed).toEqual([
+      { type: 'error', message: 'Quill stopped unexpectedly (exit code 1): Auth failed' },
+      { type: 'done' },
+    ])
+
+    const missing: SseEvent[] = []
+    runCliMessage({ prompt: 'hi', provider: 'agy', onEvent: e => missing.push(e) })
+    children[3]!.emit('error', Object.assign(new Error('spawn agy ENOENT'), { code: 'ENOENT' }))
+    expect(missing).toEqual([
+      { type: 'error', message: 'The agy CLI is not installed or not on PATH.' },
+      { type: 'done' },
+    ])
+  })
+
+  it('routes dispatched proposal events through sendSessionMessage onEvent and listeners once', () => {
+    const session = startSession({ campaignSlug: 'c-prop', conversationId: 11, provider: 'agy' })
+    const listenerEvents: SseEvent[] = []
+    const persistedEvents: SseEvent[] = []
+    session.listeners.push(e => listenerEvents.push(e))
+    sendSessionMessage(session, 'Update npc', { onEvent: e => persistedEvents.push(e) })
+
+    dispatchEvent(session, { type: 'proposal', proposalId: 32 })
+
+    expect(listenerEvents).toEqual([{ type: 'proposal', proposalId: 32 }])
+    expect(persistedEvents).toEqual([{ type: 'proposal', proposalId: 32 }])
   })
 })
 

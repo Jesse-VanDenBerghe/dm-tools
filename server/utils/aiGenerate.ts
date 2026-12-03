@@ -1,10 +1,15 @@
-import { runCliMessage } from '~/server/utils/cliManager'
+import { runCliMessage, type AiProvider } from '~/server/utils/cliManager'
+import { getConfiguredAiModel, getConfiguredAiProvider } from '~/server/utils/aiSettings'
 
-export function runOneShot(prompt: string): Promise<string> {
+export function runOneShot(prompt: string, opts?: { provider?: AiProvider; model?: string }): Promise<string> {
+  const provider = opts?.provider ?? getConfiguredAiProvider()
+  const model = opts?.model ?? getConfiguredAiModel(provider)
   return new Promise((resolve, reject) => {
     let text = ''
     runCliMessage({
       prompt,
+      provider,
+      model,
       onEvent: (event) => {
         if (event.type === 'text' && event.content) {
           text += event.content

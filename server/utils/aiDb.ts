@@ -1,10 +1,13 @@
 // server/utils/aiDb.ts
 import type BetterSqlite3 from 'better-sqlite3'
+import type { AiProvider } from './cliManager'
+import type { HistoryMessage } from './cliHistory'
 
 export interface AiConversation {
   id: number
   cliSessionId: string
   label: string
+  provider: AiProvider
   createdAt: string
   lastUsedAt: string
 }
@@ -23,13 +26,26 @@ export interface AiProposal {
   attachImage: string | null  // JSON string of {sourceId, filename} or null
 }
 
+export interface AiMessageInput {
+  conversationId: number
+  role: 'user' | 'assistant' | 'tool' | 'proposal'
+  content: string
+  tool?: string
+  args?: Record<string, unknown>
+  proposalId?: number
+  timestamp?: string
+}
+
 export interface AiDatabase {
-  createConversation(input: { cliSessionId: string; label: string }): AiConversation
+  createConversation(input: { cliSessionId: string; label: string; provider?: AiProvider }): AiConversation
   getConversation(id: number): AiConversation | undefined
   listConversations(): AiConversation[]
-  updateConversation(id: number, updates: Partial<Pick<AiConversation, 'label' | 'cliSessionId'>>): void
+  updateConversation(id: number, updates: Partial<Pick<AiConversation, 'label' | 'cliSessionId' | 'provider'>>): void
   touchConversation(id: number): void
   deleteConversation(id: number): void
+
+  addMessage(input: AiMessageInput): void
+  listMessages(conversationId: number): HistoryMessage[]
 
   createProposal(input: { conversationId: number | null; entityType: string; slug: string; changes: string; reasoning: string; attachImage?: string }): AiProposal
   getProposal(id: number): AiProposal | undefined
@@ -42,6 +58,7 @@ function mapConversation(row: Record<string, unknown>): AiConversation {
     id: row.id as number,
     cliSessionId: row.cli_session_id as string,
     label: row.label as string,
+    provider: row.provider === 'agy' || row.provider === 'gemini' ? 'agy' : 'claude',
     createdAt: row.created_at as string,
     lastUsedAt: row.last_used_at as string,
   }
@@ -63,14 +80,45 @@ function mapProposal(row: Record<string, unknown>): AiProposal {
   }
 }
 
+function mapMessage(row: Record<string, unknown>): HistoryMessage {
+  let args: Record<string, unknown> | undefined
+  if (typeof row.args === 'string' && row.args) {
+    try {
+      args = JSON.parse(row.args) as Record<string, unknown>
+    } catch {
+      args = undefined
+    }
+  }
+  return {
+    role: row.role as HistoryMessage['role'],
+    content: (row.content as string) ?? '',
+    ...(typeof row.tool === 'string' && row.tool ? { tool: row.tool } : {}),
+    ...(args ? { args } : {}),
+    ...(typeof row.proposal_id === 'number' ? { proposalId: row.proposal_id } : {}),
+    ...(typeof row.timestamp === 'string' ? { timestamp: row.timestamp } : {}),
+  }
+}
+
 export function createAiTables(sqlite: BetterSqlite3.Database): AiDatabase {
   sqlite.exec(`
     CREATE TABLE IF NOT EXISTS ai_conversations (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       cli_session_id TEXT NOT NULL,
       label TEXT NOT NULL,
+      provider TEXT NOT NULL DEFAULT 'claude',
       created_at TEXT NOT NULL DEFAULT (datetime('now')),
       last_used_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS ai_messages (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      conversation_id INTEGER NOT NULL REFERENCES ai_conversations(id) ON DELETE CASCADE,
+      role TEXT NOT NULL,
+      content TEXT NOT NULL DEFAULT '',
+      tool TEXT,
+      args TEXT,
+      proposal_id INTEGER,
+      timestamp TEXT NOT NULL DEFAULT (datetime('now'))
     );
 
     CREATE TABLE IF NOT EXISTS ai_proposals (
@@ -94,10 +142,16 @@ export function createAiTables(sqlite: BetterSqlite3.Database): AiDatabase {
     sqlite.exec("ALTER TABLE ai_proposals ADD COLUMN attach_image TEXT")
   }
 
+  // Migration: add provider column if missing (table predates multi-provider support)
+  const convoColumns = sqlite.prepare("PRAGMA table_info(ai_conversations)").all() as { name: string }[]
+  if (!convoColumns.some(c => c.name === 'provider')) {
+    sqlite.exec("ALTER TABLE ai_conversations ADD COLUMN provider TEXT NOT NULL DEFAULT 'claude'")
+  }
+
   return {
-    createConversation({ cliSessionId, label }) {
-      const stmt = sqlite.prepare('INSERT INTO ai_conversations (cli_session_id, label) VALUES (?, ?)')
-      const result = stmt.run(cliSessionId, label)
+    createConversation({ cliSessionId, label, provider = 'claude' }) {
+      const stmt = sqlite.prepare('INSERT INTO ai_conversations (cli_session_id, label, provider) VALUES (?, ?, ?)')
+      const result = stmt.run(cliSessionId, label, provider)
       return mapConversation(sqlite.prepare('SELECT * FROM ai_conversations WHERE id = ?').get(result.lastInsertRowid) as Record<string, unknown>)
     },
 
@@ -116,6 +170,7 @@ export function createAiTables(sqlite: BetterSqlite3.Database): AiDatabase {
       const values: unknown[] = []
       if (updates.label !== undefined) { sets.push('label = ?'); values.push(updates.label) }
       if (updates.cliSessionId !== undefined) { sets.push('cli_session_id = ?'); values.push(updates.cliSessionId) }
+      if (updates.provider !== undefined) { sets.push('provider = ?'); values.push(updates.provider) }
       if (sets.length === 0) return
       values.push(id)
       sqlite.prepare(`UPDATE ai_conversations SET ${sets.join(', ')} WHERE id = ?`).run(...values)
@@ -126,8 +181,27 @@ export function createAiTables(sqlite: BetterSqlite3.Database): AiDatabase {
     },
 
     deleteConversation(id) {
+      sqlite.prepare('DELETE FROM ai_messages WHERE conversation_id = ?').run(id)
       sqlite.prepare('DELETE FROM ai_proposals WHERE conversation_id = ?').run(id)
       sqlite.prepare('DELETE FROM ai_conversations WHERE id = ?').run(id)
+    },
+
+    addMessage({ conversationId, role, content, tool, args, proposalId, timestamp }) {
+      const argsJson = args ? JSON.stringify(args) : null
+      if (timestamp) {
+        sqlite.prepare(
+          'INSERT INTO ai_messages (conversation_id, role, content, tool, args, proposal_id, timestamp) VALUES (?, ?, ?, ?, ?, ?, ?)',
+        ).run(conversationId, role, content, tool ?? null, argsJson, proposalId ?? null, timestamp)
+      } else {
+        sqlite.prepare(
+          'INSERT INTO ai_messages (conversation_id, role, content, tool, args, proposal_id) VALUES (?, ?, ?, ?, ?, ?)',
+        ).run(conversationId, role, content, tool ?? null, argsJson, proposalId ?? null)
+      }
+    },
+
+    listMessages(conversationId) {
+      const rows = sqlite.prepare('SELECT * FROM ai_messages WHERE conversation_id = ? ORDER BY id ASC').all(conversationId) as Record<string, unknown>[]
+      return rows.map(mapMessage)
     },
 
     createProposal({ conversationId, entityType, slug, changes, reasoning, attachImage }) {

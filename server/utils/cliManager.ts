@@ -1,9 +1,11 @@
 import { spawn, type ChildProcess } from 'child_process'
-import { mkdirSync } from 'fs'
+import { existsSync, mkdirSync, unlinkSync, writeFileSync } from 'fs'
 import { homedir } from 'os'
 import { dirname, join, resolve } from 'path'
 import { createInterface } from 'readline'
 import { findCliTranscript, projectDir } from './cliHistory'
+
+export type AiProvider = 'claude' | 'agy'
 
 export interface ImageData {
   data: string
@@ -31,6 +33,10 @@ export interface SseEvent {
   proposalId?: number
   sessionId?: string
   message?: string
+}
+
+function stripAnsi(text: string): string {
+  return text.replace(/\u001b\[[0-9;]*m/g, '')
 }
 
 export function parseStreamMessage(msg: Record<string, unknown>): SseEvent | null {
@@ -75,6 +81,45 @@ export function parseStreamMessage(msg: Record<string, unknown>): SseEvent | nul
   return null
 }
 
+/** Parse a single NDJSON event emitted by `agy --print=... --output-format stream-json`. */
+export function parseAgyStreamMessage(msg: Record<string, unknown>): SseEvent | null {
+  if (msg.event === 'init') {
+    return null
+  }
+
+  if (msg.event === 'step_update') {
+    const su = msg.step_update as Record<string, unknown> | undefined
+    if (!su) return null
+
+    if (su.step_type === 'agent_response' && typeof su.text_delta === 'string' && su.text_delta.length > 0) {
+      return { type: 'text', content: su.text_delta }
+    }
+
+    if (su.step_type === 'tool' && su.tool_name === 'call_mcp_tool' && su.state === 'ACTIVE') {
+      const toolInfo = su.tool_info as Record<string, unknown> | undefined
+      const params = toolInfo?.parameters as {
+        ServerName?: string
+        ToolName?: string
+        Arguments?: Record<string, unknown>
+      } | undefined
+
+      if (typeof params?.ToolName === 'string') {
+        return { type: 'tool_call', tool: params.ToolName, args: params.Arguments }
+      }
+    }
+
+    return null
+  }
+
+  if (msg.event === 'result') {
+    const res = msg.result as Record<string, unknown> | undefined
+    const conversationId = typeof res?.conversation_id === 'string' && res.conversation_id ? res.conversation_id : undefined
+    return { type: 'done', sessionId: conversationId }
+  }
+
+  return null
+}
+
 const REPO = process.cwd()
 const DATA_DIR = resolve(REPO, process.env.DATA_DIR || 'data')
 /** Quill's own working folder: no CLAUDE.md, no project settings, its transcripts kept apart from dev sessions. */
@@ -84,14 +129,18 @@ const TIMEOUT_MS = Number(process.env.QUILL_TIMEOUT_MS) || 10 * 60_000
 const UPLOAD_DIR = join(DATA_DIR, 'tmp', 'uploads')
 const RULES_DIR = process.env.DAGGERHEART_LIBRARY || join(homedir(), 'Documents', 'Daggerheart_Library')
 
+function dmToolsMcpServer() {
+  return {
+    command: 'npx',
+    args: ['tsx', join(REPO, 'mcp', 'server.ts')],
+    env: { NUXT_BASE_URL: process.env.NUXT_BASE_URL || 'http://localhost:3000' },
+  }
+}
+
 // absolute paths so the server runs from any cwd
 const MCP_CONFIG = JSON.stringify({
   mcpServers: {
-    'dm-tools': {
-      command: 'npx',
-      args: ['tsx', join(REPO, 'mcp', 'server.ts')],
-      env: { NUXT_BASE_URL: process.env.NUXT_BASE_URL || 'http://localhost:3000' },
-    },
+    'dm-tools': dmToolsMcpServer(),
   },
 })
 
@@ -99,7 +148,7 @@ const MCP_CONFIG = JSON.stringify({
  * Quill runs locked down: only the dm-tools MCP server, Read limited to uploads and the rules library,
  * no user/project settings (hooks, plugins, other MCP servers), and nothing that asks for permission.
  */
-export function quillArgs(opts: { resumeSessionId?: string; systemPrompt?: string }): string[] {
+export function quillArgs(opts: { resumeSessionId?: string; systemPrompt?: string; model?: string }): string[] {
   const args = [
     '-p', '--output-format', 'stream-json', '--verbose',
     '--mcp-config', MCP_CONFIG, '--strict-mcp-config',
@@ -107,11 +156,54 @@ export function quillArgs(opts: { resumeSessionId?: string; systemPrompt?: strin
     '--tools', 'Read',
     '--allowedTools', 'mcp__dm-tools', `Read(/${UPLOAD_DIR}/**)`, `Read(/${RULES_DIR}/**)`,
     '--permission-mode', 'dontAsk',
-    '--model', QUILL_MODEL,
+    '--model', opts.model || QUILL_MODEL,
   ]
   if (opts.systemPrompt) args.push('--append-system-prompt', opts.systemPrompt)
   if (opts.resumeSessionId) args.push('--resume', opts.resumeSessionId)
   return args
+}
+
+/** Build CLI arguments for running Quill via Antigravity CLI (`agy`) in headless stream-json mode. */
+export function agyQuillArgs(opts: {
+  prompt: string
+  resumeSessionId?: string
+  model?: string
+  addDirs?: string[]
+}): string[] {
+  const args = [
+    `--print=${opts.prompt}`,
+    '--output-format', 'stream-json',
+    '--disable-slash-commands',
+    '--dangerously-skip-permissions',
+  ]
+  for (const dir of opts.addDirs ?? []) {
+    args.push('--add-dir', dir)
+  }
+  if (opts.model) args.push('--model', opts.model)
+  if (opts.resumeSessionId) args.push('--conversation', opts.resumeSessionId)
+  return args
+}
+
+/** Prepare the `agy` workspace plugin with the `dm-tools` MCP server and optional system prompt rule. */
+export function prepareAgyWorkspace(systemPrompt?: string): void {
+  const pluginDir = join(QUILL_CWD, '.agents', 'plugins', 'dm-tools')
+  const rulesDir = join(pluginDir, 'rules')
+  mkdirSync(rulesDir, { recursive: true })
+  mkdirSync(UPLOAD_DIR, { recursive: true })
+
+  writeFileSync(join(pluginDir, 'plugin.json'), JSON.stringify({ name: 'dm-tools' }), 'utf-8')
+  writeFileSync(
+    join(pluginDir, 'mcp_config.json'),
+    JSON.stringify({ mcpServers: { 'dm-tools': dmToolsMcpServer() } }, null, 2),
+    'utf-8',
+  )
+
+  const rulesPath = join(rulesDir, 'AGENTS.md')
+  if (systemPrompt) {
+    writeFileSync(rulesPath, systemPrompt, 'utf-8')
+  } else {
+    try { unlinkSync(rulesPath) } catch { /* ignore */ }
+  }
 }
 
 // Conversations started before Quill had its own folder live in the repo's project; resume them from there.
@@ -122,21 +214,55 @@ function cwdFor(resumeSessionId?: string): string {
 
 export function runCliMessage(opts: {
   prompt: string
+  provider?: AiProvider
+  model?: string
   resumeSessionId?: string
   systemPrompt?: string
   /** the CLI session id, as soon as the run starts (and again when it ends) */
   onSessionId?: (id: string) => void
   onEvent: (event: SseEvent) => void
 }): ChildProcess {
-  const cwd = cwdFor(opts.resumeSessionId)
-  mkdirSync(cwd, { recursive: true })
-  const child = spawn('claude', quillArgs(opts), { stdio: ['pipe', 'pipe', 'pipe'], cwd })
+  const provider: AiProvider = opts.provider ?? 'claude'
+  let binary = 'claude'
+  let args: string[]
+  let cwd: string
+  let env: NodeJS.ProcessEnv | undefined
+
+  if (provider === 'agy') {
+    binary = 'agy'
+    cwd = QUILL_CWD
+    prepareAgyWorkspace(opts.systemPrompt)
+    const addDirs = [UPLOAD_DIR, ...(existsSync(RULES_DIR) ? [RULES_DIR] : [])]
+    args = agyQuillArgs({
+      prompt: opts.prompt,
+      resumeSessionId: opts.resumeSessionId,
+      model: opts.model,
+      addDirs,
+    })
+    env = {
+      ...process.env,
+      PATH: `${join(homedir(), '.local', 'bin')}:${process.env.PATH || ''}`,
+    }
+  } else {
+    cwd = cwdFor(opts.resumeSessionId)
+    mkdirSync(cwd, { recursive: true })
+    args = quillArgs({
+      resumeSessionId: opts.resumeSessionId,
+      systemPrompt: opts.systemPrompt,
+      model: opts.model,
+    })
+  }
+
+  const child = spawn(binary, args, { stdio: ['pipe', 'pipe', 'pipe'], cwd, ...(env ? { env } : {}) })
 
   let finished = false
   let sawResult = false
+  let sawTextDelta = false
+  let lastSessionId: string | undefined
   let stderr = ''
   const emit = (event: SseEvent) => {
     if (finished) return
+    if (event.type === 'text') sawTextDelta = true
     if (event.type === 'done') { finished = true; clearTimeout(timer) }
     opts.onEvent(event)
   }
@@ -147,10 +273,15 @@ export function runCliMessage(opts: {
   }, TIMEOUT_MS)
 
   child.on('error', (error) => {
-    fail((error as NodeJS.ErrnoException).code === 'ENOENT' ? 'The claude CLI is not installed or not on PATH.' : `Quill could not start: ${error.message}`)
+    const missingMsg = provider === 'agy'
+      ? 'The agy CLI is not installed or not on PATH.'
+      : 'The claude CLI is not installed or not on PATH.'
+    fail((error as NodeJS.ErrnoException).code === 'ENOENT' ? missingMsg : `Quill could not start: ${error.message}`)
   })
   child.stdin?.on('error', () => { /* the child exited before reading the prompt; exit reports it */ })
-  child.stdin?.write(opts.prompt)
+  if (provider !== 'agy') {
+    child.stdin?.write(opts.prompt)
+  }
   child.stdin?.end()
 
   const rl = createInterface({ input: child.stdout! })
@@ -158,7 +289,41 @@ export function runCliMessage(opts: {
     if (!line.trim()) return
     let msg: Record<string, unknown>
     try { msg = JSON.parse(line) } catch { return }
-    if (typeof msg.session_id === 'string' && (msg.type === 'system' || msg.type === 'result')) opts.onSessionId?.(msg.session_id)
+
+    if (provider === 'agy') {
+      if (msg.event === 'init' && typeof msg.conversation_id === 'string' && msg.conversation_id) {
+        lastSessionId = msg.conversation_id
+        opts.onSessionId?.(msg.conversation_id)
+      }
+      if (msg.event === 'result') {
+        sawResult = true
+        const res = msg.result as Record<string, unknown> | undefined
+        if (typeof res?.conversation_id === 'string' && res.conversation_id) {
+          lastSessionId = res.conversation_id
+          opts.onSessionId?.(res.conversation_id)
+        }
+        if (res?.status && res.status !== 'SUCCESS') {
+          const errMsg = typeof res.error === 'string' && res.error ? res.error : `Quill stopped (${String(res.status)}).`
+          emit({ type: 'error', message: errMsg })
+        } else if (!sawTextDelta && res?.status === 'SUCCESS' && typeof res.response === 'string' && res.response.trim()) {
+          emit({ type: 'text', content: res.response })
+        }
+      }
+      const event = parseAgyStreamMessage(msg)
+      if (event) {
+        if (event.type === 'done' && !event.sessionId && lastSessionId) {
+          emit({ ...event, sessionId: lastSessionId })
+        } else {
+          emit(event)
+        }
+      }
+      return
+    }
+
+    if (typeof msg.session_id === 'string' && (msg.type === 'system' || msg.type === 'result')) {
+      lastSessionId = msg.session_id
+      opts.onSessionId?.(msg.session_id)
+    }
     if (msg.type === 'result') {
       sawResult = true
       if (msg.is_error || (msg.subtype && msg.subtype !== 'success')) {
@@ -166,17 +331,24 @@ export function runCliMessage(opts: {
       }
     }
     const event = parseStreamMessage(msg)
-    if (event) emit(event)
+    if (event) {
+      if (event.type === 'done' && !event.sessionId && lastSessionId) {
+        emit({ ...event, sessionId: lastSessionId })
+      } else {
+        emit(event)
+      }
+    }
   })
 
   // stderr carries warnings and hook noise too; it is only an error when the run itself fails
   child.stderr?.on('data', (data) => { stderr = (stderr + data.toString()).slice(-4000) })
 
   child.on('exit', (code, signal) => {
+    const cleanStderr = stripAnsi(stderr).trim()
     if (!sawResult && code !== 0 && signal !== 'SIGTERM') {
-      emit({ type: 'error', message: `Quill stopped unexpectedly${code !== null ? ` (exit code ${code})` : ''}${stderr.trim() ? `: ${stderr.trim().split('\n').at(-1)}` : ''}` })
+      emit({ type: 'error', message: `Quill stopped unexpectedly${code !== null ? ` (exit code ${code})` : ''}${cleanStderr ? `: ${cleanStderr.split('\n').at(-1)}` : ''}` })
     }
-    if (stderr.trim()) console.warn('[quill]', stderr.trim().slice(-1000))
+    if (cleanStderr) console.warn('[quill]', cleanStderr.slice(-1000))
     emit({ type: 'done' })
   })
 

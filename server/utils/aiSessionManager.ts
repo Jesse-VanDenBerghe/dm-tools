@@ -1,4 +1,4 @@
-import { runCliMessage, terminateCliProcess, type SseEvent } from './cliManager'
+import { runCliMessage, terminateCliProcess, type AiProvider, type SseEvent } from './cliManager'
 import { loadTemplate, populateTemplate } from './promptTemplates'
 import { homedir } from 'os'
 import { join } from 'path'
@@ -40,9 +40,11 @@ export function formatPartyRoster(party: PartyMember[]): string {
 interface ActiveSession {
   activeProcess: ChildProcess | null
   conversationId: number
+  provider: AiProvider
   resumeSessionId: string | null
   listeners: Array<(event: SseEvent) => void>
   eventBuffer: SseEvent[]
+  onEvent?: (event: SseEvent) => void
 }
 
 const activeSessions = new Map<string, ActiveSession>()
@@ -65,6 +67,7 @@ export function addSessionListener(session: ActiveSession, listener: (event: Sse
 export function startSession(opts: {
   campaignSlug: string
   conversationId: number
+  provider?: AiProvider
   resumeSessionId?: string
 }): ActiveSession {
   const existing = activeSessions.get(opts.campaignSlug)
@@ -75,9 +78,11 @@ export function startSession(opts: {
   const session: ActiveSession = {
     activeProcess: null,
     conversationId: opts.conversationId,
+    provider: opts.provider ?? 'claude',
     resumeSessionId: opts.resumeSessionId ?? null,
     listeners: [],
     eventBuffer: [],
+    onEvent: undefined,
   }
 
   activeSessions.set(opts.campaignSlug, session)
@@ -85,6 +90,7 @@ export function startSession(opts: {
 }
 
 export function dispatchEvent(session: ActiveSession, event: SseEvent): void {
+  session.onEvent?.(event)
   if (session.listeners.length === 0) {
     session.eventBuffer.push(event)
   } else {
@@ -96,17 +102,22 @@ export function dispatchEvent(session: ActiveSession, event: SseEvent): void {
 
 export function sendSessionMessage(session: ActiveSession, prompt: string, opts: {
   systemPrompt?: string
+  model?: string
   /** persists the CLI session id (so the conversation resumes after a reload or restart) */
   onSessionId?: (id: string) => void
+  onEvent?: (event: SseEvent) => void
 } = {}): void {
   if (session.activeProcess) {
     terminateCliProcess(session.activeProcess)
   }
 
   session.eventBuffer = []
+  session.onEvent = opts.onEvent
 
   const child: ChildProcess = runCliMessage({
     prompt,
+    provider: session.provider,
+    model: opts.model,
     resumeSessionId: session.resumeSessionId ?? undefined,
     systemPrompt: opts.systemPrompt,
     onSessionId: (id) => {

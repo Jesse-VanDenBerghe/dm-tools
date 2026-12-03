@@ -1,4 +1,5 @@
 import type { Database } from '~/server/utils/db'
+import { getConfiguredAiProvider } from '~/server/utils/aiSettings'
 
 export default defineEventHandler(async (event) => {
   const db = event.context.db as Database
@@ -12,6 +13,7 @@ export default defineEventHandler(async (event) => {
   const conversation = db.ai.createConversation({
     cliSessionId: '',
     label,
+    provider: getConfiguredAiProvider(),
   })
   return conversation
 })

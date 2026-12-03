@@ -215,7 +215,8 @@ const displayMessages = computed(() => {
             :class="{ active: c.id === state.activeConversationId }"
             @click="switchConversation(c.id); switcherOpen = false"
           >
-            {{ c.label }}
+            <span class="convo-option-label">{{ c.label }}</span>
+            <span v-if="c.provider" class="ui-chip convo-provider-chip">{{ c.provider }}</span>
           </button>
           <button
             class="convo-delete"
@@ -417,10 +418,13 @@ const displayMessages = computed(() => {
 .convo-row:hover, .convo-row.active { background: linear-gradient(90deg, var(--accent-bg), transparent 85%); }
 .convo-option {
   flex: 1; padding: 9px 8px; font-size: 14px;
+  display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0;
   color: var(--text-secondary); background: none; border: none; text-align: left; cursor: pointer;
   font-family: var(--font-display);
   transition: color var(--transition-fast);
 }
+.convo-option-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.convo-provider-chip { font-family: var(--font-body); text-transform: capitalize; }
 .convo-row:hover .convo-option { color: var(--text-primary); }
 .convo-option.active { color: var(--accent); }
 .convo-delete {

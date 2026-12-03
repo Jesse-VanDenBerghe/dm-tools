@@ -30,6 +30,8 @@ describe('shared campaign selection', () => {
         if (url === '/api/settings') return {
           vault_path: db.getSetting('vault_path'),
           active_campaign_id: db.getSetting('active_campaign_id'),
+          ai_provider: (db.getSetting('ai_provider') as 'claude' | 'agy' | undefined) ?? 'claude',
+          ai_model: db.getSetting('ai_model') ?? '',
         }
         if (url === '/api/campaigns') return db.listCampaigns()
         if (url.startsWith('/api/campaigns/')) return { ...db.getCampaign(Number(url.split('/').at(-1))), entityPaths: {} }
@@ -53,7 +55,10 @@ describe('shared campaign selection', () => {
         throw new Error(`Unexpected POST: ${url}`)
       }),
       put: vi.fn(async (url: string, body: { name?: string; vaultSubPath?: string; key?: string; value?: string }) => {
-        if (url === '/api/settings' && body.key && body.value !== undefined) db.setSetting(body.key, body.value)
+        if (url === '/api/settings' && body.key && body.value !== undefined) {
+          if (body.key === 'ai_model' && !body.value.trim()) db.deleteSetting(body.key)
+          else db.setSetting(body.key, body.value)
+        }
         else db.updateCampaign(Number(url.split('/').at(-1)), { name: body.name, vaultSubPath: body.vaultSubPath })
       }),
       del: vi.fn(async (url: string) => {
@@ -219,5 +224,16 @@ describe('shared campaign selection', () => {
     expect(wrapper.get('.settings-page [role="alert"]').text()).toContain('Registry unavailable')
     expect(wrapper.get<HTMLInputElement>('.create-form input').element.value).toBe('Westmarch')
     expect(reload).not.toHaveBeenCalled()
+  })
+
+  it('saves selected AI provider and optional model in Settings', async () => {
+    await wrapper.get('[data-provider="agy"]').trigger('click')
+    await wrapper.get('.ai-model-input').setValue('gemini-4-carbon-low')
+    await wrapper.get('.ai-settings-form').trigger('submit')
+    await flushPromises()
+
+    expect(db.getSetting('ai_provider')).toBe('agy')
+    expect(db.getSetting('ai_model')).toBe('gemini-4-carbon-low')
+    expect(wrapper.get('.ai-settings-form .ui-success').text()).toBe('Saved.')
   })
 })

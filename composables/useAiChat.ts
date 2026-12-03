@@ -19,7 +19,7 @@ interface ChatMessage {
 interface AiChatState {
   isOpen: boolean
   activeConversationId: number | null
-  conversations: Array<{ id: number; label: string; cliSessionId: string; lastUsedAt: string }>
+  conversations: Array<{ id: number; label: string; cliSessionId: string; provider?: 'claude' | 'agy'; lastUsedAt: string }>
   messages: ChatMessage[]
   isStreaming: boolean
   reviewingProposalId: number | null
@@ -159,7 +159,7 @@ export function useAiChat() {
   }
 
   async function createConversation(label: string) {
-    const convo = await api.post<{ id: number; label: string; cliSessionId: string; lastUsedAt: string }>('/api/ai/conversations', { label })
+    const convo = await api.post<{ id: number; label: string; cliSessionId: string; provider?: 'claude' | 'agy'; lastUsedAt: string }>('/api/ai/conversations', { label })
     state.value.conversations.unshift(convo)
     state.value.activeConversationId = convo.id
     state.value.messages = []
@@ -282,13 +282,15 @@ export function useAiChat() {
 
       if (event.type === 'proposal') {
         currentAssistantMsg = null
-        state.value.messages.push({
-          id: `proposal-${Date.now()}`,
-          role: 'proposal',
-          content: '',
-          proposalId: event.proposalId,
-          timestamp: Date.now(),
-        })
+        if (!state.value.messages.some(m => m.role === 'proposal' && m.proposalId === event.proposalId)) {
+          state.value.messages.push({
+            id: `proposal-${Date.now()}`,
+            role: 'proposal',
+            content: '',
+            proposalId: event.proposalId,
+            timestamp: Date.now(),
+          })
+        }
       }
 
       if (event.type === 'error') {

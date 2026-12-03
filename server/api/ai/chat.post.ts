@@ -1,7 +1,9 @@
 import type { Database } from '~/server/utils/db'
 import type { Campaign } from '~/server/utils/appDb'
 import type { VaultService } from '~/server/utils/vault'
+import type { SseEvent } from '~/server/utils/cliManager'
 import { startSession, getActiveSession, buildSystemPrompt, buildUserMessage, sendSessionMessage, getFileCategory, type PartyMember } from '~/server/utils/aiSessionManager'
+import { getConfiguredAiModel, getConfiguredAiProvider } from '~/server/utils/aiSettings'
 import { uploadManager } from '~/server/api/ai/upload.post'
 import { ENTITY_TYPES } from '~/server/utils/entityTypes'
 
@@ -29,12 +31,19 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 404, statusMessage: `Conversation not found: ${conversationId}` })
   }
 
+  const provider = conversation.cliSessionId ? conversation.provider : getConfiguredAiProvider()
+  if (!conversation.cliSessionId && provider !== conversation.provider) {
+    db.ai.updateConversation(conversationId, { provider })
+  }
+  const model = getConfiguredAiModel(provider)
+
   let active = getActiveSession(campaign.slug)
 
-  if (!active || active.conversationId !== conversationId) {
+  if (!active || active.conversationId !== conversationId || active.provider !== provider) {
     active = startSession({
       campaignSlug: campaign.slug,
       conversationId,
+      provider,
       resumeSessionId: conversation.cliSessionId || undefined,
     })
   }
@@ -78,9 +87,45 @@ export default defineEventHandler(async (event) => {
   const systemPrompt = buildSystemPrompt({ campaignName: campaign.name, partyRoster, state: await sessionState(db, vault) })
   const prompt = buildUserMessage({ templateId, userInput: message, campaignName: campaign.name, fileContext, mentions })
 
+  let onEvent: ((sseEvent: SseEvent) => void) | undefined
+  if (provider === 'agy') {
+    const storedUserContent = fileContext
+      ? buildUserMessage({ userInput: message, campaignName: campaign.name, fileContext })
+      : String(message)
+    db.ai.addMessage({ conversationId, role: 'user', content: storedUserContent })
+
+    const PROPOSAL_TOOLS = new Set(['propose_entity_update', 'propose_stat_block', 'propose_pc'])
+    let assistantText = ''
+    const flushAssistant = () => {
+      if (!assistantText) return
+      db.ai.addMessage({ conversationId, role: 'assistant', content: assistantText })
+      assistantText = ''
+    }
+    onEvent = (sseEvent) => {
+      if (sseEvent.type === 'text' && sseEvent.content) {
+        assistantText += sseEvent.content
+      } else if (sseEvent.type === 'tool_call') {
+        flushAssistant()
+        const toolName = sseEvent.tool ?? ''
+        const args = sseEvent.args ?? {}
+        const content = PROPOSAL_TOOLS.has(toolName)
+          ? `Proposing changes to ${args.entityType ?? args.kind ?? 'pc'}/${args.slug}`
+          : `Using ${toolName}`
+        db.ai.addMessage({ conversationId, role: 'tool', content, tool: toolName, args })
+      } else if (sseEvent.type === 'proposal' && sseEvent.proposalId !== undefined) {
+        flushAssistant()
+        db.ai.addMessage({ conversationId, role: 'proposal', content: '', proposalId: sseEvent.proposalId })
+      } else if (sseEvent.type === 'done' || sseEvent.type === 'error') {
+        flushAssistant()
+      }
+    }
+  }
+
   sendSessionMessage(active, prompt, {
     systemPrompt,
+    model,
     onSessionId: id => db.ai.updateConversation(conversationId, { cliSessionId: id }),
+    onEvent,
   })
   db.ai.touchConversation(conversationId)
 

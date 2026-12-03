@@ -29,6 +29,25 @@ async function saveVaultPath() {
   }
 }
 
+const aiProvider = ref<'claude' | 'agy'>(settings.value?.ai_provider === 'agy' ? 'agy' : 'claude')
+const aiModel = ref(settings.value?.ai_model ?? '')
+const aiError = ref('')
+const aiSaved = ref(false)
+
+async function saveAiSettings() {
+  aiError.value = ''
+  aiSaved.value = false
+  try {
+    await api.put('/api/settings', { key: 'ai_provider', value: aiProvider.value })
+    await api.put('/api/settings', { key: 'ai_model', value: aiModel.value })
+    await refreshRegistry()
+    aiSaved.value = true
+  } catch (e: unknown) {
+    const err = e as { data?: { statusMessage?: string } }
+    aiError.value = err.data?.statusMessage ?? (e instanceof Error ? e.message : 'Failed to save')
+  }
+}
+
 const newCampaignName = ref('')
 const campaignError = ref('')
 const campaignPending = ref(false)
@@ -116,6 +135,45 @@ async function deleteCampaign(id: number) {
             <button type="submit" class="ui-btn-outline">Save path</button>
             <p v-if="vaultError" class="ui-error">{{ vaultError }}</p>
             <p v-else-if="vaultSaved" class="ui-success">Saved.</p>
+          </div>
+        </form>
+
+        <form class="ui-field ai-settings-form" @submit.prevent="saveAiSettings">
+          <span class="ui-label ui-label-accent">Quill AI</span>
+          <div class="ui-pills" role="group" aria-label="AI CLI provider">
+            <button
+              type="button"
+              class="ui-pill provider-pill"
+              :class="{ active: aiProvider === 'claude' }"
+              :aria-pressed="aiProvider === 'claude'"
+              data-provider="claude"
+              @click="aiProvider = 'claude'; aiSaved = false"
+            >
+              Claude CLI
+            </button>
+            <button
+              type="button"
+              class="ui-pill provider-pill"
+              :class="{ active: aiProvider === 'agy' }"
+              :aria-pressed="aiProvider === 'agy'"
+              data-provider="agy"
+              @click="aiProvider = 'agy'; aiSaved = false"
+            >
+              Antigravity (agy)
+            </button>
+          </div>
+          <p class="ui-help">CLI used for new Quill chats and recap helpers. Existing chats stay on the CLI they started with.</p>
+          <label for="ai-model" class="ui-label">Model (optional)</label>
+          <input
+            id="ai-model"
+            v-model="aiModel"
+            class="ui-underline-input ai-model-input"
+            :placeholder="aiProvider === 'agy' ? 'Default (Antigravity CLI)' : 'sonnet (default)'"
+          />
+          <div class="vault-actions">
+            <button type="submit" class="ui-btn-outline btn-save-ai">Save AI settings</button>
+            <p v-if="aiError" class="ui-error">{{ aiError }}</p>
+            <p v-else-if="aiSaved" class="ui-success">Saved.</p>
           </div>
         </form>
       </aside>

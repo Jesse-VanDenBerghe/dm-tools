@@ -10,6 +10,10 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 404, statusMessage: `Conversation not found: ${id}` })
   }
 
+  if (conversation.provider === 'agy') {
+    return db.ai.listMessages(conversation.id)
+  }
+
   if (!conversation.cliSessionId) {
     return []
   }

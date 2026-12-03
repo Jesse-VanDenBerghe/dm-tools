@@ -23,9 +23,53 @@ describe('AI Database', () => {
       expect(convo.id).toBeDefined()
       expect(convo.cliSessionId).toBe('session-abc')
       expect(convo.label).toBe('Session 5 prep')
+      expect(convo.provider).toBe('claude')
 
       const fetched = aiDb.getConversation(convo.id)
       expect(fetched).toEqual(convo)
+    })
+
+    it('creates and updates an agy conversation, maps legacy gemini to agy, and migrates legacy tables', () => {
+      const agyConvo = aiDb.createConversation({ cliSessionId: '', label: 'Agy chat', provider: 'agy' })
+      expect(agyConvo.provider).toBe('agy')
+
+      aiDb.addMessage({ conversationId: agyConvo.id, role: 'user', content: 'List NPCs', timestamp: '2026-12-03T10:00:00Z' })
+      aiDb.addMessage({ conversationId: agyConvo.id, role: 'tool', content: 'Using list_entities', tool: 'list_entities', args: { entityType: 'npc' }, timestamp: '2026-12-03T10:00:01Z' })
+      aiDb.addMessage({ conversationId: agyConvo.id, role: 'proposal', content: '', proposalId: 12, timestamp: '2026-12-03T10:00:02Z' })
+      aiDb.addMessage({ conversationId: agyConvo.id, role: 'assistant', content: 'Done!', timestamp: '2026-12-03T10:00:03Z' })
+
+      expect(aiDb.listMessages(agyConvo.id)).toEqual([
+        { role: 'user', content: 'List NPCs', timestamp: '2026-12-03T10:00:00Z' },
+        { role: 'tool', content: 'Using list_entities', tool: 'list_entities', args: { entityType: 'npc' }, timestamp: '2026-12-03T10:00:01Z' },
+        { role: 'proposal', content: '', proposalId: 12, timestamp: '2026-12-03T10:00:02Z' },
+        { role: 'assistant', content: 'Done!', timestamp: '2026-12-03T10:00:03Z' },
+      ])
+
+      aiDb.updateConversation(agyConvo.id, { provider: 'claude', cliSessionId: 'c-1' })
+      expect(aiDb.getConversation(agyConvo.id)).toEqual(expect.objectContaining({
+        provider: 'claude',
+        cliSessionId: 'c-1',
+      }))
+
+      aiDb.deleteConversation(agyConvo.id)
+      expect(aiDb.listMessages(agyConvo.id)).toEqual([])
+
+      const legacyDb = new BetterSqlite3(':memory:')
+      legacyDb.exec(`
+        CREATE TABLE ai_conversations (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          cli_session_id TEXT NOT NULL,
+          label TEXT NOT NULL,
+          created_at TEXT NOT NULL DEFAULT (datetime('now')),
+          last_used_at TEXT NOT NULL DEFAULT (datetime('now'))
+        );
+        INSERT INTO ai_conversations (cli_session_id, label) VALUES ('old-1', 'Legacy');
+      `)
+      const migrated = createAiTables(legacyDb)
+      expect(migrated.listConversations()[0]?.provider).toBe('claude')
+      legacyDb.exec(`INSERT INTO ai_conversations (cli_session_id, label, provider) VALUES ('gem-1', 'Old Gemini', 'gemini')`)
+      expect(migrated.listConversations().find(c => c.label === 'Old Gemini')?.provider).toBe('agy')
+      legacyDb.close()
     })
 
     it('lists conversations ordered by last_used_at desc', () => {

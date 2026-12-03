@@ -1,7 +1,12 @@
 import type { Campaign } from '~/server/utils/appDb'
 
 interface CampaignRegistry {
-  settings: { vault_path?: string; active_campaign_id?: string }
+  settings: {
+    vault_path?: string
+    active_campaign_id?: string
+    ai_provider?: 'claude' | 'agy'
+    ai_model?: string
+  }
   campaigns: Campaign[]
 }
 
