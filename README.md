@@ -4,6 +4,8 @@ A purpose-built Dungeon Master toolbox for prepping, running, and recapping in-p
 
 World knowledge stays in your **Obsidian vault** as plain Markdown files with YAML frontmatter, while live session state (scenes, timeline events, combat, battlemap tokens, table reveals, and AI chat) lives in **SQLite**.
 
+![DM Tools — live session run view](docs/screenshot-run.png)
+
 ---
 
 ## Features
