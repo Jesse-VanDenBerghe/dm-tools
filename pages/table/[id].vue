@@ -122,9 +122,11 @@ onBeforeUnmount(() => { es?.close(); clearTimeout(timer) })
 .name { position: absolute; top: 100%; left: 50%; transform: translateX(-50%); margin-top: .2vw; white-space: nowrap; font-size: 1.2vw; color: #e8e4dc; text-shadow: 0 0 .5vw #000, 0 0 .2vw #000; }
 .token.pc .disc { background: #c9a15a; }
 .token.adversary .disc { background: #c85060; color: #fff; }
+.token.npc .disc { background: #5a9aaa; color: #0d0d12; }
 .disc.pic { background-color: #0d0d12; border-width: .3vw; }
 .token.pc .disc.pic { border-color: #c9a15a; }
 .token.adversary .disc.pic { border-color: #c85060; }
+.token.npc .disc.pic { border-color: #5a9aaa; }
 .token.down .disc { filter: grayscale(1) brightness(.6); }
 /* conditions: Hidden fades the token, the rest are badges on its top-right */
 .token.cond-hidden .disc { opacity: .45; }

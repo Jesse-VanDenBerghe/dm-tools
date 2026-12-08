@@ -68,6 +68,7 @@ const PHASE_LABEL: Record<SessionRow['phase'], { state: string; action: string }
 
 const firstParagraph = computed(() => recapParagraphs(lastRecap.value?.playerRecap)[0] ?? '')
 const facts = computed(() => recapFacts(lastRecap.value?.stateSnapshot))
+const hasRail = computed(() => facts.value.length > 0 || carried.value.length > 0)
 const playedOn = (s: SessionRow) => s.runStartedAt ? new Date(s.runStartedAt + 'Z').toLocaleDateString([], { day: 'numeric', month: 'long' }) : ''
 
 // ---- search: results replace the dashboard while a query is typed ----
@@ -180,7 +181,7 @@ const resultName = (r: EntitySearchResult) => String((r.entityType === 'session'
       </ul>
     </section>
 
-    <div v-else class="ui-two-col">
+    <div v-else :class="hasRail ? 'ui-two-col' : 'dashboard-single'">
       <div class="main">
         <section>
           <h2 class="ui-section-heading">Next up</h2>
@@ -225,7 +226,7 @@ const resultName = (r: EntitySearchResult) => String((r.entityType === 'session'
         </section>
       </div>
 
-      <aside class="ui-rail">
+      <aside v-if="hasRail" class="ui-rail">
         <div v-if="facts.length" class="rail-block">
           <div class="ui-label ui-label-accent">Where things stand</div>
           <dl class="ui-facts">
@@ -280,7 +281,7 @@ const resultName = (r: EntitySearchResult) => String((r.entityType === 'session'
 .result-field { margin-right: 8px; }
 .result mark { background: color-mix(in srgb, var(--accent) 28%, transparent); color: var(--text-primary); border-radius: 2px; padding: 0 1px; }
 
-.ui-two-col > div { display: flex; flex-direction: column; gap: 8px; }
+.ui-two-col > div, .dashboard-single, .dashboard-single > .main { display: flex; flex-direction: column; gap: 8px; }
 .session-row { --art-row-h: 120px; }
 .session-scenes { color: var(--text-secondary); }
 .ui-chip.phase-run { color: var(--red); border-color: color-mix(in srgb, var(--red) 40%, transparent); }
@@ -288,7 +289,7 @@ const resultName = (r: EntitySearchResult) => String((r.entityType === 'session'
 .row-action, .text-link { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: var(--accent); text-decoration: none; }
 .row-action { margin-top: 4px; }
 .text-link:hover { text-decoration: none; opacity: 0.8; }
-.empty-row { display: flex; align-items: center; gap: 14px; padding: 4px 0; color: var(--text-muted); font-size: 13px; }
+.empty-row { display: flex; align-items: center; flex-wrap: wrap; row-gap: 8px; gap: 14px; padding: 4px 0; color: var(--text-muted); font-size: 13px; }
 
 .thread-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
 .thread-list li { display: flex; flex-direction: column; gap: 3px; padding: 12px 0; }
@@ -304,6 +305,9 @@ const resultName = (r: EntitySearchResult) => String((r.entityType === 'session'
 }
 
 @media (max-width: 600px) {
+  .result { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+}
+@container page (max-width: 560px) {
   .result { grid-template-columns: minmax(0, 1fr); gap: 2px; }
 }
 </style>

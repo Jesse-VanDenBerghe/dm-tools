@@ -69,6 +69,16 @@ export interface Combatant {
   features?: string
 }
 
+export interface SessionMapToken {
+  id: number
+  sessionId: number
+  entityType: 'npc'
+  entitySlug: string
+  label: string
+  mapX: number | null
+  mapY: number | null
+}
+
 export interface StoredCombatAttack {
   record: CombatAttackRecord
   generation: number
@@ -243,6 +253,13 @@ export interface Database {
   removeCombatant(id: number): void
   setCombatantPosition(id: number, x: number | null, y?: number | null): void
   syncPcCombatant(pcSlug: string, data: { maxHp?: number; maxStress?: number; armorSlots?: number; evasion?: number; thresholdMajor?: number; thresholdSevere?: number; currentHope?: number }): Combatant | null
+
+  listMapTokens(sessionId: number): SessionMapToken[]
+  getMapToken(id: number): SessionMapToken | undefined
+  addMapToken(sessionId: number, input: { entityType?: 'npc'; entitySlug: string; label: string; mapX?: number | null; mapY?: number | null }): SessionMapToken
+  setMapTokenPosition(id: number, x: number | null, y?: number | null): void
+  deleteMapToken(id: number): void
+  clearMapTokens(sessionId: number): void
 
   ensureCombatState(sessionId: number, initialFear?: number): void
   startCombat(sessionId: number): void
@@ -421,6 +438,17 @@ export function createDatabase(dbPath: string): Database {
       entity_type TEXT NOT NULL,
       entity_slug TEXT NOT NULL,
       PRIMARY KEY (event_id, entity_type, entity_slug)
+    );
+
+    CREATE TABLE IF NOT EXISTS session_map_tokens (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      session_id INTEGER NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
+      entity_type TEXT NOT NULL DEFAULT 'npc',
+      entity_slug TEXT NOT NULL,
+      label TEXT NOT NULL,
+      map_x REAL,
+      map_y REAL,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
 
     DROP TABLE IF EXISTS situations;
@@ -860,6 +888,18 @@ export function createDatabase(dbPath: string): Database {
       mapY: (row.map_y as number) ?? null,
       ...(row.stat_block_json ? { statBlock: JSON.parse(row.stat_block_json as string) } : {}),
       ...(row.features !== null && row.features !== undefined ? { features: row.features as string } : {}),
+    }
+  }
+
+  function mapSessionMapToken(row: Record<string, unknown>): SessionMapToken {
+    return {
+      id: row.id as number,
+      sessionId: row.session_id as number,
+      entityType: 'npc',
+      entitySlug: row.entity_slug as string,
+      label: row.label as string,
+      mapX: (row.map_x as number) ?? null,
+      mapY: (row.map_y as number) ?? null,
     }
   }
 
@@ -1317,6 +1357,39 @@ export function createDatabase(dbPath: string): Database {
       sqlite.prepare('DELETE FROM combatants WHERE id = ?').run(id)
     },
 
+    listMapTokens(sessionId) {
+      const rows = sqlite.prepare('SELECT * FROM session_map_tokens WHERE session_id = ? ORDER BY id ASC').all(sessionId) as Record<string, unknown>[]
+      return rows.map(mapSessionMapToken)
+    },
+
+    getMapToken(id) {
+      const row = sqlite.prepare('SELECT * FROM session_map_tokens WHERE id = ?').get(id) as Record<string, unknown> | undefined
+      return row ? mapSessionMapToken(row) : undefined
+    },
+
+    addMapToken(sessionId, input) {
+      const pos = input.mapX === null || input.mapX === undefined
+        ? [null, null]
+        : [Math.min(1, Math.max(0, input.mapX)), Math.min(1, Math.max(0, input.mapY ?? 0))]
+      const res = sqlite.prepare(
+        'INSERT INTO session_map_tokens (session_id, entity_type, entity_slug, label, map_x, map_y) VALUES (?, ?, ?, ?, ?, ?)',
+      ).run(sessionId, input.entityType ?? 'npc', input.entitySlug, input.label, pos[0], pos[1])
+      return db.getMapToken(Number(res.lastInsertRowid))!
+    },
+
+    setMapTokenPosition(id, x, y) {
+      const pos = x === null ? [null, null] : [Math.min(1, Math.max(0, x)), Math.min(1, Math.max(0, y ?? 0))]
+      sqlite.prepare('UPDATE session_map_tokens SET map_x = ?, map_y = ? WHERE id = ?').run(pos[0], pos[1], id)
+    },
+
+    deleteMapToken(id) {
+      sqlite.prepare('DELETE FROM session_map_tokens WHERE id = ?').run(id)
+    },
+
+    clearMapTokens(sessionId) {
+      sqlite.prepare('DELETE FROM session_map_tokens WHERE session_id = ?').run(sessionId)
+    },
+
     syncPcCombatant(pcSlug, data) {
       const existing = db.getActivePcCombatant(pcSlug)
       if (!existing) return null
@@ -1351,6 +1424,7 @@ export function createDatabase(dbPath: string): Database {
       sqlite.prepare('UPDATE combat_state SET active = 1, round = 1, turn_index = 0, generation = generation + 1, environment_reference_ids_json = NULL WHERE session_id = ?').run(sessionId)
       // PCs persist across combats; their old positions belong to the previous scene's map.
       sqlite.prepare('UPDATE combatants SET map_x = NULL, map_y = NULL WHERE session_id = ?').run(sessionId)
+      sqlite.prepare('DELETE FROM session_map_tokens WHERE session_id = ?').run(sessionId)
     },
 
     setCombatEnvironmentReferences(sessionId, referenceIds) {

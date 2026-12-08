@@ -2,13 +2,15 @@ import { readFile } from 'fs/promises'
 import { existsSync, readdirSync } from 'fs'
 import { join } from 'path'
 import { homedir } from 'os'
+import type { BeatChangePayload } from '../../utils/beatChange'
 
 export interface HistoryMessage {
-  role: 'user' | 'assistant' | 'tool' | 'proposal'
+  role: 'user' | 'assistant' | 'tool' | 'proposal' | 'beat_change'
   content: string
   tool?: string
   args?: Record<string, unknown>
   proposalId?: number
+  beatChange?: BeatChangePayload
   timestamp?: string
 }
 
@@ -38,13 +40,15 @@ const TEMPLATE_MARKERS = [
 // Older prompts wrapped the DM's text: template, then the text, then the party roster, this note and any attachment line.
 const APPENDED_NOTE = '\n\nIMPORTANT: When writing wikilinks'
 const PARTY_ROSTER = /\n\n## Party\n(?:- [^\n]*(?:\n|$))*$/
-// today the message is the DM's own text, plus lines naming @-mentioned entities and an attached upload
+// today the message is the DM's own text, plus lines naming @-mentioned entities, an attached upload, and preloaded context
 const ATTACHMENT = /(?:\n\n\[(?:Attached (?:image|PDF|file)|Mentioned): [^\n]*\])+\s*$/
+const QUILL_CONTEXT = /\n\n<quill-context>[\s\S]*?<\/quill-context>\s*/g
 
 function extractUserMessage(promptText: string): string {
-  const legacy = promptText.includes(APPENDED_NOTE) || TEMPLATE_MARKERS.some(m => promptText.includes(m))
-  if (!legacy) return promptText.replace(ATTACHMENT, '').trim()
-  let text = promptText
+  const cleaned = promptText.replace(QUILL_CONTEXT, '')
+  const legacy = cleaned.includes(APPENDED_NOTE) || TEMPLATE_MARKERS.some(m => cleaned.includes(m))
+  if (!legacy) return cleaned.replace(ATTACHMENT, '').trim()
+  let text = cleaned
   const appended = text.lastIndexOf(APPENDED_NOTE)
   if (appended >= 0) text = text.slice(0, appended)
   text = text.replace(PARTY_ROSTER, '')

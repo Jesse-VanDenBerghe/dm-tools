@@ -45,7 +45,7 @@ const inspectedAction = ref<EncounterActionRecord | null>(null)
 let profileLoadId = 0
 
 const { events, addEvent, refresh: refreshTimeline } = useTimeline(sessionId, { notify: true })
-const { state: combatState, combatants, startCombat, endCombat, addCombatant, addPrepared, updateCombatant, removeCombatant, refresh: refreshCombat, ensureState, updateTokens, setPosition, tokenImages } = useCombat(sessionId)
+const { state: combatState, combatants, startCombat, endCombat, addCombatant, addPrepared, updateCombatant, removeCombatant, refresh: refreshCombat, ensureState, updateTokens, setPosition, tokenImages, mapTokens, mapTokenImages, addMapToken, setMapTokenPosition, removeMapToken } = useCombat(sessionId)
 const { activeSceneSlug, sceneData, linkedEntities, activateScene, deactivateScene, refresh: refreshScene } = useActiveScene(sessionId)
 // header image: the active scene's image; SessionHeader falls back to the session cover
 const { tokenFor } = useEntityTokens()
@@ -70,6 +70,21 @@ async function moveToken(id: number, x: number | null, y: number | null) {
   runError.value = ''
   try { await setPosition(id, x, y) }
   catch (cause) { runError.value = cause instanceof Error ? cause.message : 'Could not move the token.' }
+}
+async function handleAddNpc(npc: { slug: string; name: string }) {
+  runError.value = ''
+  try { await addMapToken({ entitySlug: npc.slug, label: npc.name }) }
+  catch (cause) { runError.value = cause instanceof Error ? cause.message : 'Could not add the NPC token.' }
+}
+async function moveNpcToken(id: number, x: number | null, y: number | null) {
+  runError.value = ''
+  try { await setMapTokenPosition(id, x, y) }
+  catch (cause) { runError.value = cause instanceof Error ? cause.message : 'Could not move the NPC token.' }
+}
+async function handleRemoveNpc(id: number) {
+  runError.value = ''
+  try { await removeMapToken(id) }
+  catch (cause) { runError.value = cause instanceof Error ? cause.message : 'Could not remove the NPC token.' }
 }
 // The map is the active scene's combat image (same lookup the table state uses).
 let combatImageLoadId = 0
@@ -709,10 +724,17 @@ async function handleFearChange(val: number) {
                 :combatants="combatants"
                 :selected-id="selectedCombatantId"
                 :token-images="tokenImages"
+                :map-tokens="mapTokens"
+                :map-token-images="mapTokenImages"
                 @select="id => selectedCombatantId = id"
                 @attack="handleAttack"
                 @move="(id: number, x: number, y: number) => moveToken(id, x, y)"
                 @unplace="(id: number) => moveToken(id, null, null)"
+                @add-npc="handleAddNpc"
+                @move-npc="(id: number, x: number, y: number) => moveNpcToken(id, x, y)"
+                @unplace-npc="(id: number) => moveNpcToken(id, null, null)"
+                @remove-npc="handleRemoveNpc"
+                @open-npc="slug => slideOver.open('npc', slug)"
               />
             </template>
           </RunCombatTracker>

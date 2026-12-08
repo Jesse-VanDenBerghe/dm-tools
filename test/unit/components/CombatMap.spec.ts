@@ -1,7 +1,8 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from 'vitest'
+import { defineComponent, h } from 'vue'
 import { mount } from '@vue/test-utils'
-import type { Combatant } from '~/server/utils/db'
+import type { Combatant, SessionMapToken } from '~/server/utils/db'
 import { canTarget } from '~/utils/combatTarget'
 import { hitToken, insideRect, isTap, pointToFraction } from '~/utils/mapPoint'
 import { compileComponent } from '../../utils/component'
@@ -249,6 +250,107 @@ describe('CombatMap', () => {
       expect(t.text()).toBe('GH')
       expect(t.attributes('title')).toBe('Ghoul')
       wrapper.unmount()
+    })
+
+    it('renders NPC tokens, opens picker, drags onto/off map, taps to open, and removes from tray', async () => {
+      const PickerStub = defineComponent({
+        name: 'EntityPickerPopover',
+        props: ['visible', 'entityTypes', 'label'],
+        emits: ['select', 'close'],
+        setup(props) {
+          return () => h('div', { class: 'picker-stub', 'data-visible': String(props.visible), 'data-types': JSON.stringify(props.entityTypes) })
+        },
+      })
+      const npcTokens: SessionMapToken[] = [
+        { id: 10, sessionId: 1, entityType: 'npc', entitySlug: 'greta', label: 'Greta', mapX: 0.75, mapY: 0.5 },
+        { id: 11, sessionId: 1, entityType: 'npc', entitySlug: 'pip', label: 'Pip', mapX: null, mapY: null },
+        { id: 12, sessionId: 1, entityType: 'npc', entitySlug: 'pip', label: 'Pip', mapX: null, mapY: null },
+      ]
+      const wrapper = mount(CombatMap, {
+        props: { image: '/x.png', combatants: map, mapTokens: npcTokens },
+        global: { stubs: { EntityPickerPopover: PickerStub } },
+        attachTo: document.body,
+      })
+      await loaded(wrapper)
+
+      // Placed vs unplaced NPC tokens with .token.npc and duplicate numbering
+      expect(wrapper.get('.map-box [data-npc-token="10"]').classes()).toContain('npc')
+      expect(wrapper.findAll('.tray .token.npc').map(t => t.text())).toEqual(['PI1', 'PI2'])
+
+      // Drag unplaced NPC token 11 onto the map -> move-npc (not attack/move)
+      const box = wrapper.get('.map-box').element
+      const tray = wrapper.get('.tray').element
+      box.getBoundingClientRect = () => ({ ...rect, right: 500, bottom: 250, x: 100, y: 50, toJSON: () => ({}) })
+      tray.getBoundingClientRect = () => ({ left: 600, top: 50, width: 100, height: 200, right: 700, bottom: 250, x: 600, y: 50, toJSON: () => ({}) })
+
+      const centred = (el: Element, cx: number, cy: number) => { el.getBoundingClientRect = () => ({ left: cx - 26, top: cy - 26, width: 52, height: 52, right: cx + 26, bottom: cy + 26, x: cx - 26, y: cy - 26, toJSON: () => ({}) }) }
+
+      const npcInTray = wrapper.get('.tray [data-npc-token="11"]').element
+      centred(npcInTray, 650, 100)
+      npcInTray.dispatchEvent(pointer('pointerdown', 650, 100))
+      npcInTray.dispatchEvent(pointer('pointerup', 300, 150))
+      expect(wrapper.emitted('move-npc')).toEqual([[11, 0.5, 0.5]])
+      expect(wrapper.emitted('attack')).toBeUndefined()
+
+      // Drag placed NPC token 10 back to tray -> unplace-npc; tap -> open-npc
+      const npcOnMap = wrapper.get('.map-box [data-npc-token="10"]').element
+      centred(npcOnMap, 400, 150)
+      npcOnMap.dispatchEvent(pointer('pointerdown', 400, 150))
+      npcOnMap.dispatchEvent(pointer('pointerup', 401, 150))
+      expect(wrapper.emitted('open-npc')).toEqual([['greta']])
+
+      npcOnMap.dispatchEvent(pointer('pointerdown', 400, 150))
+      npcOnMap.dispatchEvent(pointer('pointerup', 650, 100))
+      expect(wrapper.emitted('unplace-npc')).toEqual([[10]])
+
+      // Remove button on tray NPC token emits remove-npc
+      await wrapper.get('.npc-remove').trigger('click')
+      expect(wrapper.emitted('remove-npc')).toEqual([[11]])
+
+      // Add NPC opens EntityPickerPopover with ['npc'] and selecting emits add-npc
+      await wrapper.get('.add-npc-btn').trigger('click')
+      const picker = wrapper.getComponent(PickerStub)
+      expect(picker.props('visible')).toBe(true)
+      expect(picker.props('entityTypes')).toEqual(['npc'])
+      picker.vm.$emit('select', { entityType: 'npc', entitySlug: 'hale', name: 'Captain Hale' })
+      expect(wrapper.emitted('add-npc')).toEqual([[{ slug: 'hale', name: 'Captain Hale' }]])
+
+      wrapper.unmount()
+    })
+
+    it('renders the tray as a compact horizontal dock with count, empty state, and drop-ready feedback', async () => {
+      // All tokens placed -> compact empty state, no strip rendered
+      const wrapper = await setup()
+      expect(wrapper.find('.tray').classes()).toContain('empty')
+      expect(wrapper.find('.tray-strip').exists()).toBe(false)
+      expect(wrapper.find('.tray-count').exists()).toBe(false)
+      expect(wrapper.text()).toContain('All placed')
+
+      // Dragging a placed token highlights tray as drop-ready
+      wrapper.get('.map-box [data-token="1"]').element.dispatchEvent(pointer('pointerdown', 200, 150))
+      await wrapper.vm.$nextTick()
+      expect(wrapper.find('.tray').classes()).toContain('drop-ready')
+      expect(wrapper.text()).toContain('Drop here to unplace')
+      wrapper.get('.map-box [data-token="1"]').element.dispatchEvent(pointer('pointercancel', 200, 150))
+      wrapper.unmount()
+
+      // Multiple unplaced tokens -> count pill + single horizontal strip
+      const many = mount(CombatMap, {
+        props: {
+          image: '/x.png',
+          combatants: [
+            ...map,
+            { ...base, id: 5, name: 'Scout A', isPlayer: false, mapX: null, mapY: null },
+            { ...base, id: 6, name: 'Scout B', isPlayer: false, mapX: null, mapY: null },
+          ],
+          mapTokens: [{ id: 10, sessionId: 1, entityType: 'npc', entitySlug: 'greta', label: 'Greta', mapX: null, mapY: null }],
+        },
+        attachTo: document.body,
+      })
+      await loaded(many)
+      expect(many.get('.tray-count').text()).toBe('3')
+      expect(many.findAll('.tray-strip > .token-wrap')).toHaveLength(3)
+      many.unmount()
     })
   })
 })

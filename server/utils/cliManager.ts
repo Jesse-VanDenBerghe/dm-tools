@@ -4,6 +4,7 @@ import { homedir } from 'os'
 import { dirname, join, resolve } from 'path'
 import { createInterface } from 'readline'
 import { findCliTranscript, projectDir } from './cliHistory'
+import type { BeatChangePayload } from '../../utils/beatChange'
 
 export type AiProvider = 'claude' | 'agy'
 
@@ -26,11 +27,12 @@ export function buildContentBlocks(prompt: string, images: ImageData[]): Content
 }
 
 export interface SseEvent {
-  type: 'text' | 'tool_call' | 'proposal' | 'done' | 'error'
+  type: 'text' | 'tool_call' | 'proposal' | 'beat_change' | 'done' | 'error'
   content?: string
   tool?: string
   args?: Record<string, unknown>
   proposalId?: number
+  beatChange?: BeatChangePayload
   sessionId?: string
   message?: string
 }

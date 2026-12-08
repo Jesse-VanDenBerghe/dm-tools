@@ -1,13 +1,13 @@
 import { type ArtOwnerType, artOwnerType } from '~/utils/artOwner'
 import { tokenOwnerType } from '~/server/utils/tableImages'
-import type { Combatant, Database, TokenCrop, TableImageOwnerType } from '~/server/utils/db'
+import type { Combatant, Database, SessionMapToken, TokenCrop, TableImageOwnerType } from '~/server/utils/db'
 import { combatantLabel } from '~/utils/combatLabel'
 import { isDown } from '~/utils/combatTarget'
 
 export interface TableToken {
   id: number
   label: string
-  side: 'pc' | 'adversary'
+  side: 'pc' | 'adversary' | 'npc'
   x: number
   y: number
   down: boolean
@@ -33,9 +33,20 @@ export function tokenImages(db: Database, combatants: Combatant[]): Record<numbe
   return out
 }
 
+export function mapTokenImage(db: Database, token: SessionMapToken): TokenImage | null {
+  const file = db.getTableImage('npc_token', token.entitySlug)
+  return file ? { url: `/api/table/images/${file}`, crop: db.getTableImageCrop('npc_token', token.entitySlug) } : null
+}
+
+export function mapTokenImages(db: Database, tokens: SessionMapToken[]): Record<number, TokenImage> {
+  const out: Record<number, TokenImage> = {}
+  for (const t of tokens) { const image = mapTokenImage(db, t); if (image) out[t.id] = image }
+  return out
+}
+
 // Player-safe: position, name, defeated flag and picture only, never HP or Stress.
-export function tableTokens(db: Database, combatants: Combatant[]): TableToken[] {
-  return combatants.flatMap(c => c.mapX === null || c.mapY === null ? [] : [{
+export function tableTokens(db: Database, combatants: Combatant[], mapTokens: SessionMapToken[] = []): TableToken[] {
+  const combatantRows: TableToken[] = combatants.flatMap(c => c.mapX === null || c.mapY === null ? [] : [{
     id: c.id,
     label: combatantLabel(c, combatants),
     side: c.isPlayer ? 'pc' as const : 'adversary' as const,
@@ -45,13 +56,25 @@ export function tableTokens(db: Database, combatants: Combatant[]): TableToken[]
     image: tokenImage(db, c),
     conditions: c.conditions.split(',').map(v => v.trim()).filter(Boolean),
   }])
+  const npcNames = mapTokens.map(m => ({ id: m.id, name: m.label }))
+  const npcRows: TableToken[] = mapTokens.flatMap(t => t.mapX === null || t.mapY === null ? [] : [{
+    id: -t.id,
+    label: combatantLabel({ id: t.id, name: t.label }, npcNames),
+    side: 'npc' as const,
+    x: t.mapX,
+    y: t.mapY,
+    down: false,
+    image: mapTokenImage(db, t),
+    conditions: [],
+  }])
+  return [...combatantRows, ...npcRows]
 }
 
 // Only during combat on a scene that has a combat image; otherwise the table shows its normal atmosphere image.
 export function tableMap(db: Database, sessionId: number): { image: string; tokens: TableToken[] } | null {
   const sceneSlug = db.getActiveSceneSlug(sessionId)
   const file = db.getCombatState(sessionId)?.active && sceneSlug ? db.getTableImage('scene_combat', sceneSlug) : null
-  return file ? { image: `/api/table/images/${file}`, tokens: tableTokens(db, db.getCombatants(sessionId)) } : null
+  return file ? { image: `/api/table/images/${file}`, tokens: tableTokens(db, db.getCombatants(sessionId), db.listMapTokens(sessionId)) } : null
 }
 
 // Body of PUT .../position: both finite numbers (clamped later), or both null to clear. Anything else is an error.

@@ -161,6 +161,8 @@ export function buildUserMessage(opts: {
   fileContext?: { id: string; filename: string; path: string; type: FileCategory }
   /** entities the DM @-mentioned, so Quill can read_entity them without searching */
   mentions?: Array<{ entityType: string; entitySlug: string; name: string }>
+  /** preloaded <quill-context> block for mentioned or active entities */
+  entityContext?: string
 }): string {
   let prompt = opts.templateId && opts.templateId !== 'freeform'
     ? populateTemplate(loadTemplate(opts.templateId, PROMPTS_DIR).body, { campaign_name: opts.campaignName, user_input: opts.userInput })
@@ -177,6 +179,9 @@ export function buildUserMessage(opts: {
     } else {
       prompt += `\n\n[Attached file: "${filename}" at ${path} (upload ID: ${id}). Read this file to answer the user's question.]`
     }
+  }
+  if (opts.entityContext) {
+    prompt += `\n\n${opts.entityContext}`
   }
   return prompt
 }

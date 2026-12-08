@@ -1,3 +1,5 @@
+import type { BeatChangePayload } from '~/utils/beatChange'
+
 interface Attachment {
   id: string
   filename: string
@@ -7,11 +9,12 @@ interface Attachment {
 
 interface ChatMessage {
   id: string
-  role: 'user' | 'assistant' | 'tool' | 'proposal' | 'error'
+  role: 'user' | 'assistant' | 'tool' | 'proposal' | 'beat_change' | 'error'
   content: string
   tool?: string
   args?: Record<string, unknown>
   proposalId?: number
+  beatChange?: BeatChangePayload
   attachments?: Attachment[]
   timestamp: number
 }
@@ -114,6 +117,7 @@ export function useAiChat() {
         tool?: string
         args?: Record<string, unknown>
         proposalId?: number
+        beatChange?: BeatChangePayload
         timestamp?: string
       }>>(`/api/ai/conversations/${conversationId}/history`)
 
@@ -136,6 +140,7 @@ export function useAiChat() {
           tool: msg.tool,
           args: msg.args,
           proposalId: msg.proposalId,
+          beatChange: msg.beatChange,
           attachments,
           timestamp: msg.timestamp ? new Date(msg.timestamp).getTime() : i,
         }
@@ -191,7 +196,13 @@ export function useAiChat() {
     return result
   }
 
-  async function sendMessage(message: string, templateId?: string, file?: File, mentions?: Array<{ entityType: string; entitySlug: string; name: string }>) {
+  async function sendMessage(
+    message: string,
+    templateId?: string,
+    file?: File,
+    mentions?: Array<{ entityType: string; entitySlug: string; name: string }>,
+    activeEntity?: { entityType: string; entitySlug: string },
+  ) {
     if (!state.value.activeConversationId) return
 
     let fileId: string | undefined
@@ -235,6 +246,7 @@ export function useAiChat() {
         templateId,
         fileId,
         ...(mentions?.length ? { mentions } : {}),
+        ...(activeEntity ? { activeEntity } : {}),
       })
     } catch (err) {
       state.value.isStreaming = false
@@ -291,6 +303,19 @@ export function useAiChat() {
             timestamp: Date.now(),
           })
         }
+      }
+
+      if (event.type === 'beat_change' && event.beatChange) {
+        currentAssistantMsg = null
+        hasMutated = true
+        state.value.messages.push({
+          id: `beat-change-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          role: 'beat_change',
+          content: '',
+          beatChange: event.beatChange,
+          timestamp: Date.now(),
+        })
+        notifyDataChanged()
       }
 
       if (event.type === 'error') {

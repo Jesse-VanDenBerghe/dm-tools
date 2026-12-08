@@ -2,6 +2,7 @@
 import type BetterSqlite3 from 'better-sqlite3'
 import type { AiProvider } from './cliManager'
 import type { HistoryMessage } from './cliHistory'
+import type { BeatChangePayload } from '../../utils/beatChange'
 
 export interface AiConversation {
   id: number
@@ -28,7 +29,7 @@ export interface AiProposal {
 
 export interface AiMessageInput {
   conversationId: number
-  role: 'user' | 'assistant' | 'tool' | 'proposal'
+  role: 'user' | 'assistant' | 'tool' | 'proposal' | 'beat_change'
   content: string
   tool?: string
   args?: Record<string, unknown>
@@ -94,6 +95,7 @@ function mapMessage(row: Record<string, unknown>): HistoryMessage {
     content: (row.content as string) ?? '',
     ...(typeof row.tool === 'string' && row.tool ? { tool: row.tool } : {}),
     ...(args ? { args } : {}),
+    ...(row.role === 'beat_change' && args ? { beatChange: args as unknown as BeatChangePayload } : {}),
     ...(typeof row.proposal_id === 'number' ? { proposalId: row.proposal_id } : {}),
     ...(typeof row.timestamp === 'string' ? { timestamp: row.timestamp } : {}),
   }

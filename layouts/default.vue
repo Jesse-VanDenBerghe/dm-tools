@@ -69,10 +69,10 @@ const layoutClass = computed(() => {
 .panels-slide .app-main { flex: 65; }
 .panels-both .app-main { flex: 40; }
 
-.app-layout :deep(.chat-panel) { flex: 35; min-width: 350px; }
+.app-layout :deep(.chat-panel) { flex: 35; min-width: clamp(260px, 34vw, 350px); }
 .panels-both :deep(.chat-panel) { flex: 30; }
 
-.app-layout :deep(.slideover) { flex: 35; min-width: 350px; }
+.app-layout :deep(.slideover) { flex: 35; min-width: clamp(260px, 34vw, 350px); }
 .panels-both :deep(.slideover) { flex: 30; }
 /* the top bar floats over each page's own header (PageHero, the entity banner): back link left, Quill right.
    --floating-bar is how far page headers keep their own top-right actions clear of it. */
@@ -99,7 +99,10 @@ const layoutClass = computed(() => {
 /* no hairline: the page header starts under the floating bar */
 .app-content {
   flex: 1;
+  min-width: 0;
   overflow-y: auto;
+  container-type: inline-size;
+  container-name: page;
 }
 .ai-toggle {
   position: relative; /* above a session page's header image */

@@ -65,6 +65,31 @@ describe('cliHistory', () => {
     expect((await loadCliHistory('test-session')).map(m => m.content)).toEqual(['What does @Thorbjörg want?'])
   })
 
+  it('strips <quill-context> blocks standalone and alongside attachments', async () => {
+    vi.mocked(readFile).mockResolvedValue(jsonl(
+      {
+        type: 'user',
+        timestamp: '2026-06-17T09:00:00Z',
+        message: {
+          role: 'user',
+          content: 'Flesh out @Pink\n\n<quill-context>\n### [Mentioned] Pink (npc/pink)\nPony\n</quill-context>',
+        },
+      },
+      {
+        type: 'user',
+        timestamp: '2026-06-17T09:00:01Z',
+        message: {
+          role: 'user',
+          content: 'Describe this place\n\n[Attached image: "map.png" at /tmp/map.png (upload ID: x). You can reference this ID.]\n\n<quill-context>\n### [Viewing] Camp (location/camp)\nWarm spring\n</quill-context>',
+        },
+      },
+    ))
+    expect((await loadCliHistory('test-session')).map(m => m.content)).toEqual([
+      'Flesh out @Pink',
+      'Describe this place',
+    ])
+  })
+
   it('shows a prompt logged both as enqueue and as a user entry once', async () => {
     const prompt = 'When proposing changes to entities, always use the propose_entity_update tool.\n\nMake a wolf'
     vi.mocked(readFile).mockResolvedValue(jsonl(

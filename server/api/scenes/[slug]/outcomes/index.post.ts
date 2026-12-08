@@ -1,4 +1,5 @@
 import type { Database } from '~/server/utils/db'
+import { emitQuillBeatChange, sceneOutcomeSnapshot } from '~/server/utils/beatChangeDispatch'
 
 export default defineEventHandler(async (event) => {
   const db = event.context.db as Database
@@ -10,10 +11,17 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 400, statusMessage: 'Missing required field: title' })
   }
 
-  return db.createSceneOutcome({
+  const created = db.createSceneOutcome({
     sceneSlug: slug,
     title,
     description,
     sortOrder: sortOrder ?? 0,
   })
+  emitQuillBeatChange(event, {
+    action: 'create',
+    kind: 'scene_outcome',
+    sceneSlug: slug,
+    after: sceneOutcomeSnapshot(created),
+  })
+  return created
 })

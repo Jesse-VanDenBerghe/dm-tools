@@ -242,5 +242,10 @@ describe('Quill prompts', () => {
       .toBe('Read this\n\n[Attached PDF: "a.pdf" at /x/a.pdf (upload ID: u1). Read this file to answer the user\'s question.]')
     expect(buildUserMessage({ userInput: 'What does @Thorbjörg want?', campaignName: 'Norse', mentions: [{ entityType: 'npc', entitySlug: 'thorbjorg', name: 'Thorbjörg' }] }))
       .toBe('What does @Thorbjörg want?\n\n[Mentioned: Thorbjörg (npc thorbjorg)]')
+    expect(buildUserMessage({
+      userInput: 'Flesh out @Pink',
+      campaignName: 'Norse',
+      entityContext: '<quill-context>\n### [Mentioned] Pink (npc/pink)\n</quill-context>',
+    })).toBe('Flesh out @Pink\n\n<quill-context>\n### [Mentioned] Pink (npc/pink)\n</quill-context>')
   })
 })

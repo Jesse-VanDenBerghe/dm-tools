@@ -4,6 +4,7 @@ import type { VaultService } from '~/server/utils/vault'
 import type { SseEvent } from '~/server/utils/cliManager'
 import { startSession, getActiveSession, buildSystemPrompt, buildUserMessage, sendSessionMessage, getFileCategory, type PartyMember } from '~/server/utils/aiSessionManager'
 import { getConfiguredAiModel, getConfiguredAiProvider } from '~/server/utils/aiSettings'
+import { buildMultiEntityContext, formatEntityContextForPrompt, type PreloadedEntityBundle } from '~/server/utils/entityContext'
 import { uploadManager } from '~/server/api/ai/upload.post'
 import { ENTITY_TYPES } from '~/server/utils/entityTypes'
 
@@ -14,13 +15,21 @@ export default defineEventHandler(async (event) => {
   const body = await readBody(event)
   const { conversationId, message, templateId, fileId, imageId } = body
   // @-mentions from the chat input; anything malformed is dropped, not trusted
-  const mentions = (Array.isArray(body.mentions) ? body.mentions : [])
+  const mentions: Array<{ entityType: string; entitySlug: string; name: string }> = (Array.isArray(body.mentions) ? body.mentions : [])
     .filter((m: unknown): m is { entityType: string; entitySlug: string; name: string } => {
       const v = m as Record<string, unknown> | null
       return !!v && ENTITY_TYPES.includes(String(v.entityType)) && typeof v.entitySlug === 'string' && /^[\w-]+$/.test(v.entitySlug) && typeof v.name === 'string'
     })
     .slice(0, 20)
     .map((m: { entityType: string; entitySlug: string; name: string }) => ({ entityType: m.entityType, entitySlug: m.entitySlug, name: m.name.replace(/[\n\]]/g, ' ').slice(0, 80) }))
+
+  const rawActive = body.activeEntity as Record<string, unknown> | null | undefined
+  const activeEntity = rawActive
+    && ENTITY_TYPES.includes(String(rawActive.entityType))
+    && typeof rawActive.entitySlug === 'string'
+    && /^[\w-]+$/.test(rawActive.entitySlug)
+    ? { entityType: String(rawActive.entityType), entitySlug: rawActive.entitySlug }
+    : null
 
   if (!conversationId || !message) {
     throw createError({ statusCode: 400, statusMessage: 'Missing required fields: conversationId, message' })
@@ -84,8 +93,24 @@ export default defineEventHandler(async (event) => {
     // no pc entities yet
   }
 
+  const preloadTargets: Array<{ entityType: string; slug: string; source: 'mentioned' | 'viewing' }> = [
+    ...mentions.map(m => ({ entityType: m.entityType, slug: m.entitySlug, source: 'mentioned' as const })),
+    ...(activeEntity ? [{ entityType: activeEntity.entityType, slug: activeEntity.entitySlug, source: 'viewing' as const }] : []),
+  ]
+  let bundles: PreloadedEntityBundle[] = []
+  if (preloadTargets.length > 0) {
+    try {
+      bundles = await buildMultiEntityContext(vault, preloadTargets)
+    } catch (err) {
+      console.warn('[quill] Failed to preload entity context:', err)
+    }
+  }
+  const loadedKeys = new Set(bundles.map(b => `${b.entity.entityType}/${b.entity.slug}`))
+  const unresolvedMentions = mentions.filter(m => !loadedKeys.has(`${m.entityType}/${m.entitySlug}`))
+  const entityContext = formatEntityContextForPrompt(bundles)
+
   const systemPrompt = buildSystemPrompt({ campaignName: campaign.name, partyRoster, state: await sessionState(db, vault) })
-  const prompt = buildUserMessage({ templateId, userInput: message, campaignName: campaign.name, fileContext, mentions })
+  const prompt = buildUserMessage({ templateId, userInput: message, campaignName: campaign.name, fileContext, mentions: unresolvedMentions, entityContext })
 
   let onEvent: ((sseEvent: SseEvent) => void) | undefined
   if (provider === 'agy') {
@@ -115,6 +140,9 @@ export default defineEventHandler(async (event) => {
       } else if (sseEvent.type === 'proposal' && sseEvent.proposalId !== undefined) {
         flushAssistant()
         db.ai.addMessage({ conversationId, role: 'proposal', content: '', proposalId: sseEvent.proposalId })
+      } else if (sseEvent.type === 'beat_change' && sseEvent.beatChange) {
+        flushAssistant()
+        db.ai.addMessage({ conversationId, role: 'beat_change', content: '', args: sseEvent.beatChange as unknown as Record<string, unknown> })
       } else if (sseEvent.type === 'done' || sseEvent.type === 'error') {
         flushAssistant()
       }

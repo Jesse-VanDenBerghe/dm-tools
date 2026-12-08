@@ -61,6 +61,58 @@ describe('table map', () => {
     db.setActiveSceneSlug(sessionId, null)
     expect(tableMap(db, sessionId)).toBeNull() // no active scene
   })
+
+  it('stores NPC map tokens, projects placed ones onto tableTokens/tableMap with negative IDs, and clears on startCombat', () => {
+    db.setActiveSceneSlug(sessionId, 'tavern')
+    db.setTableImage('scene_combat', 'tavern', 'map.png')
+    db.startCombat(sessionId)
+
+    const t1 = db.addMapToken(sessionId, { entitySlug: 'innkeeper', label: 'Greta' })
+    const t2 = db.addMapToken(sessionId, { entitySlug: 'innkeeper', label: 'Greta' })
+    const t3 = db.addMapToken(sessionId, { entitySlug: 'bard', label: 'Pip' })
+    db.setTableImage('npc_token', 'innkeeper', 'greta.png')
+
+    expect(db.listMapTokens(sessionId)).toHaveLength(3)
+    expect(tableTokens(db, [], db.listMapTokens(sessionId))).toEqual([]) // unplaced omitted
+
+    db.setMapTokenPosition(t1.id, 0.2, 0.8)
+    db.setMapTokenPosition(t2.id, 1.5, -0.2) // clamps to [0, 1]
+    expect(db.getMapToken(t2.id)).toMatchObject({ mapX: 1, mapY: 0 })
+
+    const projected = tableMap(db, sessionId)
+    expect(projected?.tokens).toEqual([
+      {
+        id: -t1.id,
+        label: 'Greta 1',
+        side: 'npc',
+        x: 0.2,
+        y: 0.8,
+        down: false,
+        image: { url: '/api/table/images/greta.png', crop: null },
+        conditions: [],
+      },
+      {
+        id: -t2.id,
+        label: 'Greta 2',
+        side: 'npc',
+        x: 1,
+        y: 0,
+        down: false,
+        image: { url: '/api/table/images/greta.png', crop: null },
+        conditions: [],
+      },
+    ])
+
+    db.setMapTokenPosition(t2.id, null, null)
+    expect(db.getMapToken(t2.id)?.mapX).toBeNull()
+    expect(tableMap(db, sessionId)?.tokens).toHaveLength(1)
+
+    db.deleteMapToken(t3.id)
+    expect(db.listMapTokens(sessionId)).toHaveLength(2)
+
+    db.startCombat(sessionId)
+    expect(db.listMapTokens(sessionId)).toEqual([])
+  })
 })
 
 describe('parsePositionBody', () => {

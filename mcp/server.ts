@@ -2,6 +2,8 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import { z } from 'zod'
 import { ENTITY_TYPES } from '../server/utils/entityTypes'
+import { summarizeEntity, type EntityRow } from '../server/utils/entityContext'
+import { validateProposalChanges } from '../server/utils/proposalValidation'
 import { ADVERSARY_ROLES, ATTACK_RANGES } from '../types/daggerheart'
 import { ENCOUNTER_ACTION_TYPES, FEATURE_EVENTS, FEATURE_STEP_KINDS } from '../types/encounterActions'
 
@@ -17,7 +19,7 @@ async function apiGet(path: string) {
 async function apiPost(path: string, body: unknown) {
   const res = await fetch(`${BASE_URL}${path}`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', 'X-Quill-Tool': '1' },
     body: JSON.stringify(body),
   })
   if (!res.ok) throw new Error(`API error ${res.status}: ${await res.text()}`)
@@ -27,7 +29,7 @@ async function apiPost(path: string, body: unknown) {
 async function apiPut(path: string, body: unknown) {
   const res = await fetch(`${BASE_URL}${path}`, {
     method: 'PUT',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', 'X-Quill-Tool': '1' },
     body: JSON.stringify(body),
   })
   if (!res.ok) throw new Error(`API error ${res.status}: ${await res.text()}`)
@@ -35,27 +37,17 @@ async function apiPut(path: string, body: unknown) {
 }
 
 async function apiDelete(path: string) {
-  const res = await fetch(`${BASE_URL}${path}`, { method: 'DELETE' })
+  const res = await fetch(`${BASE_URL}${path}`, {
+    method: 'DELETE',
+    headers: { 'X-Quill-Tool': '1' },
+  })
   if (!res.ok) throw new Error(`API error ${res.status}: ${await res.text()}`)
   return res.json()
 }
 
-type EntityRow = { entityType?: string; slug: string; data?: Record<string, unknown>; body?: string }
-
 // Short rows for search and list (whole entries with bodies ran to 40-50 KB); read_entity has the detail.
-function entitySummary(e: EntityRow) {
-  const d = e.data ?? {}
-  const kind = d.role ?? d.combatRole ?? d.locationType ?? d.factionType ?? d.itemType ?? d.category ?? d.sceneType ?? d.environmentType ?? d.class
-  const text = String(d.hook ?? e.body ?? '').replace(/^#+ .*$/gm, '').replace(/\s+/g, ' ').trim()
-  return {
-    entityType: e.entityType, slug: e.slug, name: d.name ?? e.slug,
-    ...(kind ? { kind } : {}), ...(d.status ? { status: d.status } : {}),
-    ...(Array.isArray(d.tags) && d.tags.length ? { tags: d.tags } : {}),
-    ...(text ? { summary: text.length > 160 ? `${text.slice(0, 160)}…` : text } : {}),
-  }
-}
-function summaries(rows: EntityRow[], limit: number) {
-  const list = rows.slice(0, limit).map(entitySummary)
+function summaries(rows: Array<Partial<EntityRow> & { slug: string }>, limit: number) {
+  const list = rows.slice(0, limit).map(summarizeEntity)
   return rows.length > limit ? { results: list, note: `${rows.length - limit} more not shown; narrow the query or filter by type.` } : list
 }
 
@@ -66,14 +58,16 @@ const server = new McpServer({
 
 server.tool(
   'read_entity',
-  'Read a single entity from the vault (frontmatter + body)',
+  'Read a single entity from the vault (frontmatter + body), plus 1-hop summaries of linked entities and backlink snippets from entries that reference it.',
   {
     entityType: entityTypeSchema,
     slug: z.string().describe('The entity slug (URL-safe identifier from frontmatter, not the filename)'),
+    includeLinks: z.boolean().optional().default(true).describe('Include 1-hop linked entity summaries and backlink snippets (default true)'),
   },
-  async ({ entityType, slug }) => {
-    const entity = await apiGet(`/api/vault/${entityType}/${slug}`)
-    return { content: [{ type: 'text' as const, text: JSON.stringify(entity, null, 2) }] }
+  async ({ entityType, slug, includeLinks }) => {
+    const query = includeLinks ? '?includeContext=1' : ''
+    const { obsidianUri: _obsidianUri, ...payload } = await apiGet(`/api/vault/${entityType}/${slug}${query}`) as Record<string, unknown>
+    return { content: [{ type: 'text' as const, text: JSON.stringify(payload) }] }
   },
 )
 
@@ -103,16 +97,34 @@ server.tool(
   },
 )
 
+function apiErrorMessage(error: unknown): string {
+  const raw = error instanceof Error ? error.message : String(error)
+  try {
+    return (JSON.parse(raw.replace(/^API error \d+: /, '')) as { statusMessage?: string }).statusMessage ?? raw
+  } catch {
+    return raw
+  }
+}
+
+const changeValueSchema = z.union([
+  z.string(),
+  z.number(),
+  z.boolean(),
+  z.null(),
+  z.array(z.unknown()),
+  z.record(z.string(), z.unknown()),
+])
+
 server.tool(
   'propose_entity_update',
-  'Propose changes to an entity for the DM to review. For new entities, set all old values to null. Use attachImage to associate an uploaded image with the entity. For adversary or NPC stat blocks and their features, use propose_stat_block instead.',
+  'Propose changes to an entity for the DM to review. Must include at least one { field, old, new } change in changes (unless attachImage is provided). For new entities, set all old values to null. Use attachImage to associate an uploaded image with the entity. For adversary or NPC stat blocks and their features, use propose_stat_block instead.',
   {
     entityType: entityTypeSchema,
     slug: z.string().describe('Entity slug (URL-safe identifier, e.g. "goblin-king" for an entity named "Goblin King")'),
     changes: z.array(z.object({
       field: z.string().describe('Frontmatter field name, or "body" for the markdown body'),
-      old: z.unknown().describe('Current value (null for new fields/entities)'),
-      new: z.unknown().describe('Proposed new value'),
+      old: changeValueSchema.describe('Current value (null for new fields/entities)'),
+      new: changeValueSchema.describe('Proposed new value'),
     })),
     reasoning: z.string().describe('Brief explanation of why these changes make sense'),
     attachImage: z.object({
@@ -121,18 +133,23 @@ server.tool(
     }).optional().describe('Attach an uploaded image to this entity'),
   },
   async ({ entityType, slug, changes, reasoning, attachImage }) => {
-    const proposal = await apiPost('/api/ai/proposals', {
-      entityType,
-      slug,
-      changes: JSON.stringify(changes),
-      reasoning,
-      attachImage: attachImage ? JSON.stringify(attachImage) : undefined,
-    })
-    return {
-      content: [{
-        type: 'text' as const,
-        text: `Proposal #${proposal.id} created for ${entityType}/${slug}. The DM will review your changes in the UI.`,
-      }],
+    try {
+      const validated = validateProposalChanges(changes, Boolean(attachImage))
+      const proposal = await apiPost('/api/ai/proposals', {
+        entityType,
+        slug,
+        changes: JSON.stringify(validated),
+        reasoning,
+        attachImage: attachImage ? JSON.stringify(attachImage) : undefined,
+      })
+      return {
+        content: [{
+          type: 'text' as const,
+          text: `Proposal #${proposal.id} created for ${entityType}/${slug}. The DM will review your changes in the UI.`,
+        }],
+      }
+    } catch (error) {
+      return { content: [{ type: 'text' as const, text: `Not proposed: ${apiErrorMessage(error)}` }], isError: true }
     }
   },
 )
@@ -255,10 +272,7 @@ server.tool(
       return { content: [{ type: 'text' as const, text: `Proposal #${(proposal as { id: number }).id} created for the ${kind} stat block "${existing?.data.name ?? name}". The DM will review it in the UI.` }] }
     } catch (error) {
       // keep only the server's message (the error body also carries a stack trace)
-      const raw = error instanceof Error ? error.message : String(error)
-      let message = raw
-      try { message = JSON.parse(raw.replace(/^API error \d+: /, '')).statusMessage ?? raw } catch { /* not JSON */ }
-      return { content: [{ type: 'text' as const, text: `Not proposed: ${message}` }], isError: true }
+      return { content: [{ type: 'text' as const, text: `Not proposed: ${apiErrorMessage(error)}` }], isError: true }
     }
   },
 )

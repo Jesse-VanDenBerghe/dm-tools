@@ -29,10 +29,14 @@ defineProps<{ eyebrow?: string; title?: string; titleColor?: string; stats?: str
 .eyebrow { font-size: 11px; letter-spacing: 2px; text-transform: uppercase; color: var(--accent); }
 .title-row { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; margin-top: 6px; flex-wrap: wrap; }
 .title-block { flex: 1 1 auto; display: flex; align-items: baseline; gap: 16px; flex-wrap: wrap; min-width: 0; }
-.title { font-family: var(--font-display); font-size: 38px; font-weight: 400; margin: 0; line-height: 1.1; color: var(--text-primary); }
+.title { font-family: var(--font-display); font-size: 38px; font-weight: 400; margin: 0; line-height: 1.1; color: var(--text-primary); overflow-wrap: anywhere; }
 .stats { font-size: 13px; color: var(--text-secondary); }
 @media (max-width: 600px) {
   .hero { margin: -28px -16px 8px; padding: 56px 16px 20px; }
   .title { font-size: 30px; }
+}
+@container page (max-width: 640px) {
+  .hero { margin: -24px -16px 8px; padding: 52px 16px 20px; }
+  .title { font-size: 28px; }
 }
 </style>

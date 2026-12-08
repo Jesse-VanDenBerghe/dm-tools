@@ -21,6 +21,8 @@ import * as revealOwner from '~/utils/revealOwner'
 import * as entityFacts from '~/utils/entityFacts'
 import * as artOwner from '~/utils/artOwner'
 import * as tokenConditions from '~/utils/tokenConditions'
+import * as activeEntityRoute from '~/utils/activeEntityRoute'
+import * as beatChange from '~/utils/beatChange'
 import * as diff from 'diff'
 
 export function compileComponent(path: string, bindings: Record<string, unknown>): Vue.Component {
@@ -33,6 +35,7 @@ export function compileComponent(path: string, bindings: Record<string, unknown>
     ref: Vue.ref, computed: Vue.computed, inject: Vue.inject, onMounted: Vue.onMounted,
     onUnmounted: Vue.onUnmounted, onBeforeUnmount: Vue.onBeforeUnmount, nextTick: Vue.nextTick, watch: Vue.watch,
     reactive: Vue.reactive, useId: Vue.useId, provide: Vue.provide, defineOptions: () => {},
+    useRoute: () => ({ path: '/', params: {} }),
     ...bindings,
   }
   const module = { exports: {} }
@@ -57,6 +60,8 @@ export function compileComponent(path: string, bindings: Record<string, unknown>
     '~/utils/entityFacts': entityFacts,
     '~/utils/artOwner': artOwner,
     '~/utils/tokenConditions': tokenConditions,
+    '~/utils/activeEntityRoute': activeEntityRoute,
+    '~/utils/beatChange': beatChange,
     diff,
   }
   const load = (name: string) => {

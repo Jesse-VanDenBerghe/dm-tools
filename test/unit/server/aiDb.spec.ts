@@ -36,12 +36,15 @@ describe('AI Database', () => {
       aiDb.addMessage({ conversationId: agyConvo.id, role: 'user', content: 'List NPCs', timestamp: '2026-12-03T10:00:00Z' })
       aiDb.addMessage({ conversationId: agyConvo.id, role: 'tool', content: 'Using list_entities', tool: 'list_entities', args: { entityType: 'npc' }, timestamp: '2026-12-03T10:00:01Z' })
       aiDb.addMessage({ conversationId: agyConvo.id, role: 'proposal', content: '', proposalId: 12, timestamp: '2026-12-03T10:00:02Z' })
+      const beatPayload = { action: 'update' as const, kind: 'beat' as const, sceneSlug: 'scene-4', before: { id: 2, description: 'Old' }, after: { id: 2, description: 'New' } }
+      aiDb.addMessage({ conversationId: agyConvo.id, role: 'beat_change', content: '', args: beatPayload as unknown as Record<string, unknown>, timestamp: '2026-12-03T10:00:02Z' })
       aiDb.addMessage({ conversationId: agyConvo.id, role: 'assistant', content: 'Done!', timestamp: '2026-12-03T10:00:03Z' })
 
       expect(aiDb.listMessages(agyConvo.id)).toEqual([
         { role: 'user', content: 'List NPCs', timestamp: '2026-12-03T10:00:00Z' },
         { role: 'tool', content: 'Using list_entities', tool: 'list_entities', args: { entityType: 'npc' }, timestamp: '2026-12-03T10:00:01Z' },
         { role: 'proposal', content: '', proposalId: 12, timestamp: '2026-12-03T10:00:02Z' },
+        { role: 'beat_change', content: '', args: beatPayload, beatChange: beatPayload, timestamp: '2026-12-03T10:00:02Z' },
         { role: 'assistant', content: 'Done!', timestamp: '2026-12-03T10:00:03Z' },
       ])
 

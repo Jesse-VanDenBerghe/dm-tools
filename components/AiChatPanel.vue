@@ -1,7 +1,9 @@
 <script setup lang="ts">
-import { Feather, Plus, ChevronDown, Send, Trash2, Paperclip, X, Link, FileText, FileSpreadsheet } from '@lucide/vue'
+import { Feather, Plus, ChevronDown, Send, Trash2, Paperclip, X, Link, FileText, FileSpreadsheet, ArrowDown } from '@lucide/vue'
 import { Marked } from 'marked'
 import { markdownTableRenderer } from '~/utils/markdown'
+import { parseActiveEntityRoute } from '~/utils/activeEntityRoute'
+import { beatChangeFromToolArgs, isBeatChangeTool } from '~/utils/beatChange'
 import type { EntitySearchResult } from '~/types/entities'
 
 const md = new Marked({ breaks: true, gfm: true, renderer: markdownTableRenderer })
@@ -22,6 +24,9 @@ const {
 const messageInput = ref('')
 const switcherOpen = ref(false)
 const messagesContainer = ref<HTMLElement>()
+const messagesInner = ref<HTMLElement>()
+const isNearBottom = ref(true)
+const pinnedToBottom = ref(true)
 
 const pendingFile = ref<File | null>(null)
 const pendingFileUrl = ref<string | null>(null)
@@ -87,16 +92,47 @@ function selectMention(entity: Mention) {
   })
 }
 
+const route = useRoute()
+const activeEntity = computed(() => parseActiveEntityRoute(route.path))
+const dismissedContextKey = ref<string | null>(null)
+
+watch(activeEntity, (next, prev) => {
+  const nextKey = next ? `${next.entityType}/${next.entitySlug}` : null
+  const prevKey = prev ? `${prev.entityType}/${prev.entitySlug}` : null
+  if (nextKey !== prevKey) dismissedContextKey.value = null
+})
+
+const attachedActiveEntity = computed(() => {
+  const current = activeEntity.value
+  if (!current) return null
+  const key = `${current.entityType}/${current.entitySlug}`
+  if (dismissedContextKey.value === key) return null
+  if (mentions.value.some(m => m.entityType === current.entityType && m.entitySlug === current.entitySlug)) {
+    return null
+  }
+  return current
+})
+
+function dismissActiveContext() {
+  if (!activeEntity.value) return
+  dismissedContextKey.value = `${activeEntity.value.entityType}/${activeEntity.value.entitySlug}`
+}
+
 async function handleSend() {
   const msg = messageInput.value.trim()
   if (!msg && !pendingFile.value) return
   const file = pendingFile.value
   // a mention deleted from the text before sending is dropped
   const sent = mentions.value.filter(m => msg.includes(`@${m.name}`))
+  const active = attachedActiveEntity.value
   clearPendingFile()
   messageInput.value = ''
   mentions.value = []
-  await sendMessage(msg, undefined, file || undefined, sent)
+  if (active) {
+    await sendMessage(msg, undefined, file || undefined, sent, active)
+  } else {
+    await sendMessage(msg, undefined, file || undefined, sent)
+  }
 }
 
 async function handleNewConversation() {
@@ -120,21 +156,71 @@ const activeConvoLabel = computed(() => {
   return convo?.label ?? 'No conversation'
 })
 
-function scrollToBottom() {
-  nextTick(() => {
-    if (messagesContainer.value) {
-      messagesContainer.value.scrollTop = messagesContainer.value.scrollHeight
-    }
-  })
+function computeNearBottom(el: HTMLElement): boolean {
+  return el.scrollHeight - el.scrollTop - el.clientHeight <= 48
 }
 
-watch(() => state.value.messages.length, scrollToBottom)
+function onMessagesScroll() {
+  const el = messagesContainer.value
+  if (!el) return
+  const near = computeNearBottom(el)
+  isNearBottom.value = near
+  pinnedToBottom.value = near
+}
+
+function applyScrollToBottom(behavior: 'auto' | 'smooth' = 'auto') {
+  const el = messagesContainer.value
+  if (!el) return
+  if (behavior === 'smooth' && typeof el.scrollTo === 'function') {
+    el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' })
+  } else {
+    el.scrollTop = el.scrollHeight
+  }
+}
+
+function scrollToBottom(behavior: 'auto' | 'smooth' = 'auto') {
+  pinnedToBottom.value = true
+  isNearBottom.value = true
+  nextTick(() => applyScrollToBottom(behavior))
+}
+
+let innerObserver: ResizeObserver | undefined
+watch(messagesInner, (el) => {
+  innerObserver?.disconnect()
+  innerObserver = undefined
+  if (!el || typeof ResizeObserver === 'undefined') return
+  innerObserver = new ResizeObserver(() => {
+    if (pinnedToBottom.value) {
+      applyScrollToBottom('auto')
+    } else if (messagesContainer.value) {
+      isNearBottom.value = computeNearBottom(messagesContainer.value)
+    }
+  })
+  innerObserver.observe(el)
+}, { immediate: true })
+onBeforeUnmount(() => innerObserver?.disconnect())
+
+watch(messagesContainer, (el) => {
+  if (!el) return
+  scrollToBottom()
+  state.value.needsScroll = false
+}, { immediate: true })
+
+watch(() => state.value.activeConversationId, () => {
+  pinnedToBottom.value = true
+  scrollToBottom()
+})
+
+watch(() => state.value.messages.length, () => {
+  if (pinnedToBottom.value) scrollToBottom()
+})
+
 watch(() => state.value.needsScroll, (v) => {
-  if (v) {
+  if (v && messagesContainer.value) {
     scrollToBottom()
     state.value.needsScroll = false
   }
-})
+}, { immediate: true })
 
 function confirmDeleteConversation(id: number, label: string) {
   if (confirm(`Delete conversation "${label}"?`)) {
@@ -174,10 +260,34 @@ function openEntityPicker(imageId: string, filename: string) {
   showEntityPicker.value = true
 }
 
-// "Using search_entities" x7 in a row reads as noise; show it once with a count
+// "Using search_entities" x7 in a row reads as noise; show it once with a count.
+// Scene beat/outcome tools render as visual cards instead: drop redundant tool lines when a rich beat_change card already exists in the same turn, or synthesize one from tool args on legacy/Claude history.
 const displayMessages = computed(() => {
-  const out: Array<(typeof state.value.messages)[number] & { repeat?: number }> = []
-  for (const m of state.value.messages) {
+  const msgs = state.value.messages
+  const turnCardScenes: Array<Set<string>> = []
+  let currentSet = new Set<string>()
+  for (const m of msgs) {
+    if (m.role === 'user' || m.role === 'assistant' || m.role === 'error') {
+      currentSet = new Set<string>()
+    }
+    if (m.role === 'beat_change' && m.beatChange?.sceneSlug) {
+      currentSet.add(m.beatChange.sceneSlug)
+    }
+    turnCardScenes.push(currentSet)
+  }
+
+  const out: Array<(typeof msgs)[number] & { repeat?: number }> = []
+  for (let i = 0; i < msgs.length; i++) {
+    const m = msgs[i]!
+    if (m.role === 'tool' && isBeatChangeTool(m.tool)) {
+      const slug = typeof m.args?.sceneSlug === 'string' ? m.args.sceneSlug : ''
+      if (slug && turnCardScenes[i]!.has(slug)) continue
+      const fallback = beatChangeFromToolArgs(m.tool, m.args)
+      if (fallback) {
+        out.push({ ...m, role: 'beat_change', content: '', beatChange: fallback })
+        continue
+      }
+    }
     const prev = out.at(-1)
     if (m.role === 'tool' && prev?.role === 'tool' && prev.content === m.content) prev.repeat = (prev.repeat ?? 1) + 1
     else out.push(m.role === 'tool' ? { ...m } : m)
@@ -228,75 +338,94 @@ const displayMessages = computed(() => {
         </div>
       </div>
 
-      <div ref="messagesContainer" class="chat-messages">
-        <div v-if="!state.activeConversationId" class="chat-empty">
-          Start a new conversation to chat with Quill.
-        </div>
+      <div class="chat-messages-wrap">
+        <div ref="messagesContainer" class="chat-messages" @scroll="onMessagesScroll">
+          <div ref="messagesInner" class="chat-messages-inner">
+            <div v-if="!state.activeConversationId" class="chat-empty">
+              Start a new conversation to chat with Quill.
+            </div>
 
-        <template v-for="(msg, idx) in displayMessages" :key="msg.id">
-          <!-- Speaker change divider -->
-          <div
-            v-if="idx > 0
-              && displayMessages[idx - 1]!.role !== msg.role
-              && msg.role !== 'tool'
-              && displayMessages[idx - 1]!.role !== 'tool'"
-            class="speaker-divider"
-          />
+            <template v-for="(msg, idx) in displayMessages" :key="msg.id">
+              <!-- Speaker change divider -->
+              <div
+                v-if="idx > 0
+                  && displayMessages[idx - 1]!.role !== msg.role
+                  && msg.role !== 'tool'
+                  && displayMessages[idx - 1]!.role !== 'tool'"
+                class="speaker-divider"
+              />
 
-          <div v-if="msg.role === 'user'" class="msg msg-user">
-            <div class="ui-label msg-label-user">You</div>
-            <div v-if="msg.attachments?.length" class="message-attachments">
-              <template v-for="att in msg.attachments" :key="att.id">
-                <template v-if="att.type === 'image'">
-                  <a v-if="!brokenImages.has(att.id)" :href="att.url" target="_blank" class="message-image">
-                    <img :src="att.url" :alt="att.filename" @error="onImageError(att.id)" />
-                  </a>
-                  <div v-else class="image-expired ui-muted">Image expired</div>
-                </template>
-                <div v-else class="file-chip">
-                  <FileText v-if="att.type === 'pdf'" :size="14" class="file-chip-icon" />
-                  <FileSpreadsheet v-else-if="att.filename.endsWith('.csv')" :size="14" class="file-chip-icon" />
-                  <FileText v-else :size="14" class="file-chip-icon" />
-                  <span class="file-chip-name">{{ att.filename }}</span>
+              <div v-if="msg.role === 'user'" class="msg msg-user">
+                <div class="ui-label msg-label-user">You</div>
+                <div v-if="msg.attachments?.length" class="message-attachments">
+                  <template v-for="att in msg.attachments" :key="att.id">
+                    <template v-if="att.type === 'image'">
+                      <a v-if="!brokenImages.has(att.id)" :href="att.url" target="_blank" class="message-image">
+                        <img :src="att.url" :alt="att.filename" @error="onImageError(att.id)" />
+                      </a>
+                      <div v-else class="image-expired ui-muted">Image expired</div>
+                    </template>
+                    <div v-else class="file-chip">
+                      <FileText v-if="att.type === 'pdf'" :size="14" class="file-chip-icon" />
+                      <FileSpreadsheet v-else-if="att.filename.endsWith('.csv')" :size="14" class="file-chip-icon" />
+                      <FileText v-else :size="14" class="file-chip-icon" />
+                      <span class="file-chip-name">{{ att.filename }}</span>
+                    </div>
+                  </template>
                 </div>
-              </template>
+                <div class="msg-content">{{ msg.content }}</div>
+                <button
+                  v-if="msg.attachments?.some(a => a.type === 'image' && !brokenImages.has(a.id))"
+                  class="attach-button ui-text-btn"
+                  @click="openEntityPicker(msg.attachments!.find(a => a.type === 'image')!.id, msg.attachments!.find(a => a.type === 'image')!.filename)"
+                >
+                  <Link :size="14" />
+                  Attach to entity
+                </button>
+              </div>
+
+              <div v-else-if="msg.role === 'assistant'" class="msg msg-assistant">
+                <div class="ui-label ui-label-accent msg-label">Quill</div>
+                <div class="msg-content markdown-body" v-html="renderMarkdown(msg.content)" />
+              </div>
+
+              <div v-else-if="msg.role === 'tool'" class="msg msg-tool">
+                <div class="tool-indicator">
+                  <span class="tool-icon">~</span>
+                  {{ msg.content }}<span v-if="msg.repeat" class="tool-repeat">×{{ msg.repeat }}</span>
+                </div>
+              </div>
+
+              <div v-else-if="msg.role === 'proposal'" class="msg msg-proposal">
+                <AiProposalCard :proposal-id="msg.proposalId!" />
+              </div>
+
+              <div v-else-if="msg.role === 'beat_change' && msg.beatChange" class="msg msg-beat-change">
+                <AiBeatChangeCard :change="msg.beatChange" />
+              </div>
+
+              <div v-else-if="msg.role === 'error'" class="msg msg-error">
+                <div class="msg-error-content ui-error">{{ msg.content }}</div>
+              </div>
+            </template>
+
+            <div v-if="state.isStreaming" class="streaming-indicator">
+              <span class="dot" /><span class="dot" /><span class="dot" />
+              <span class="streaming-label">Quill is writing...</span>
             </div>
-            <div class="msg-content">{{ msg.content }}</div>
-            <button
-              v-if="msg.attachments?.some(a => a.type === 'image' && !brokenImages.has(a.id))"
-              class="attach-button ui-text-btn"
-              @click="openEntityPicker(msg.attachments!.find(a => a.type === 'image')!.id, msg.attachments!.find(a => a.type === 'image')!.filename)"
-            >
-              <Link :size="14" />
-              Attach to entity
-            </button>
           </div>
-
-          <div v-else-if="msg.role === 'assistant'" class="msg msg-assistant">
-            <div class="ui-label ui-label-accent msg-label">Quill</div>
-            <div class="msg-content markdown-body" v-html="renderMarkdown(msg.content)" />
-          </div>
-
-          <div v-else-if="msg.role === 'tool'" class="msg msg-tool">
-            <div class="tool-indicator">
-              <span class="tool-icon">~</span>
-              {{ msg.content }}<span v-if="msg.repeat" class="tool-repeat">×{{ msg.repeat }}</span>
-            </div>
-          </div>
-
-          <div v-else-if="msg.role === 'proposal'" class="msg msg-proposal">
-            <AiProposalCard :proposal-id="msg.proposalId!" />
-          </div>
-
-          <div v-else-if="msg.role === 'error'" class="msg msg-error">
-            <div class="msg-error-content ui-error">{{ msg.content }}</div>
-          </div>
-        </template>
-
-        <div v-if="state.isStreaming" class="streaming-indicator">
-          <span class="dot" /><span class="dot" /><span class="dot" />
-          <span class="streaming-label">Quill is writing...</span>
         </div>
+
+        <button
+          v-if="!isNearBottom"
+          type="button"
+          class="scroll-bottom-btn"
+          aria-label="Scroll to bottom"
+          title="Scroll to bottom"
+          @click="scrollToBottom('smooth')"
+        >
+          <ArrowDown :size="14" />
+        </button>
       </div>
 
       <div v-if="state.activeConversationId" class="chat-input-area">
@@ -321,6 +450,12 @@ const displayMessages = computed(() => {
           </template>
           <button class="file-preview-remove" @click="clearPendingFile">
             <X :size="14" />
+          </button>
+        </div>
+        <div v-if="attachedActiveEntity" class="active-context-bar">
+          <span class="active-context-label ui-muted">Context: {{ attachedActiveEntity.entityType }}/{{ attachedActiveEntity.entitySlug }}</span>
+          <button class="active-context-dismiss" title="Omit current page context" @click="dismissActiveContext">
+            <X :size="12" />
           </button>
         </div>
         <div class="chat-input-row">
@@ -435,7 +570,35 @@ const displayMessages = computed(() => {
 .convo-row:hover .convo-delete { opacity: 1; }
 .convo-delete:hover { color: var(--red); }
 
-.chat-messages { flex: 1; overflow-y: auto; padding: 16px 20px; display: flex; flex-direction: column; gap: 14px; }
+.chat-messages-wrap {
+  flex: 1;
+  min-height: 0;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+}
+.chat-messages { flex: 1; overflow-y: auto; padding: 16px 20px; }
+.chat-messages-inner { display: flex; flex-direction: column; gap: 14px; }
+.scroll-bottom-btn {
+  position: absolute;
+  right: 16px;
+  bottom: 12px;
+  z-index: 2;
+  width: 30px;
+  height: 30px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  background: var(--bg-secondary);
+  border: 1px solid var(--accent-line-strong);
+  color: var(--accent);
+  cursor: pointer;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.35);
+  transition: background var(--transition-fast), transform var(--transition-fast);
+}
+.scroll-bottom-btn:hover { background: var(--accent-bg); transform: translateY(1px); }
 .chat-empty {
   color: var(--text-muted); font-size: 13px; text-align: center; margin-top: 40px;
   font-family: var(--font-display);
@@ -452,6 +615,7 @@ const displayMessages = computed(() => {
 .msg-assistant { text-align: left; }
 .msg-tool { text-align: left; }
 .msg-proposal { width: 100%; }
+.msg-beat-change { width: 100%; }
 .msg-error { text-align: left; }
 
 .msg-label, .msg-label-user { margin-bottom: 6px; } /* text style from .ui-label */
@@ -503,6 +667,34 @@ const displayMessages = computed(() => {
   border-color: transparent; border-bottom-color: var(--accent); outline: none; box-shadow: none;
 }
 .chat-input::placeholder { color: var(--text-muted); }
+.active-context-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 8px;
+  margin-bottom: 6px;
+  background: var(--bg-secondary);
+  border: 1px solid var(--border-subtle, var(--border));
+  border-radius: var(--radius-sm);
+  font-size: 11px;
+}
+.active-context-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.active-context-dismiss {
+  background: none;
+  border: none;
+  padding: 2px;
+  color: var(--text-muted);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+.active-context-dismiss:hover { color: var(--text-primary); }
 .send-btn { width: 34px; height: 34px; padding: 0; justify-content: center; flex-shrink: 0; } /* outline look from .ui-btn-outline */
 
 .markdown-body :deep(p) { margin: 0 0 8px; }
